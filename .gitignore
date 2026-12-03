@@ -1,0 +1,21 @@
+# 依赖与构建产物
+node_modules/
+__pycache__/
+*.pyc
+
+# 打包与临时产物
+*.tgz
+dist/
+
+# 本机配置与数据（插件本身不该含任何数据）
+*.local.json
+dumate-models.json
+dumate-model-usage.json
+test-center-state.json
+runs/
+
+# 编辑器/系统
+.DS_Store
+.idea/
+.vscode/
+*.log

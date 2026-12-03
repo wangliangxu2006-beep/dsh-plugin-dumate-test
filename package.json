@@ -1,0 +1,52 @@
+{
+  "name": "@dumate/harness-test-workbench",
+  "version": "1.0.1",
+  "type": "module",
+  "description": "统一测试中心：页面扫描 → 用例设计 → 白盒接口测试 → 真实浏览器评审录屏",
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "exports": {
+    ".": "./host.mjs",
+    "./client": "./client.js",
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-client-ui-workspace",
+        "@deepseek-ai/dsh-client-ui-settings-general",
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-model-selection"
+      ]
+    }
+  },
+  "engines": {
+    "dsh": ">=0.2.0"
+  },
+  "files": [
+    "*.mjs",
+    "!*.test.mjs",
+    "*.py",
+    "client.js",
+    "cordis.patch.yml",
+    "locale",
+    "docs",
+    "README.zh.md"
+  ],
+  "keywords": [
+    "testing",
+    "test-center",
+    "playwright",
+    "whitebox",
+    "qa"
+  ],
+  "license": "MIT"
+}

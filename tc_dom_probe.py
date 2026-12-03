@@ -1,0 +1,287 @@
+# -*- coding: utf-8 -*-
+"""
+Real DOM element inventory prober for the Unified Test Center (stage: 生成测试代码).
+
+Why this exists
+---------------
+The LLM used to invent CSS selectors (".post-list", "#username", "button:has-text('上传图片')")
+because the only context it received was a Java Controller source file, which contains no
+markup at all. Those cases then failed instantly at runtime.
+
+This prober opens each real page in Chromium (with a real login session), harvests the
+elements that actually exist, and returns them as a selector whitelist. The generator then
+only allows selectors from this whitelist, and validates the produced code against it.
+
+Protocol
+--------
+stdin  : JSON payload { baseUrl, loginPath, loginBaseUrl, username, password, routes[] }
+stdout : JSON result  { ok, loggedIn, loginDetail, routes: { route: { url, status, title, selectors[], elements{} } } }
+"""
+import json
+import re
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent))
+
+try:
+    from tc_review_recorder import _login_probe_path, _origin_of, _try_auto_login
+except Exception:  # pragma: no cover - fallback keeps the script standalone
+    from urllib.parse import urlparse
+
+    def _origin_of(url):
+        raw = str(url or "").strip()
+        try:
+            parsed = urlparse(raw)
+            if parsed.scheme and parsed.netloc:
+                return "%s://%s" % (parsed.scheme, parsed.netloc)
+        except Exception:
+            pass
+        return raw.rstrip("/")
+
+    def _login_probe_path(base_url, login_base_url=None):
+        return _origin_of(login_base_url or base_url) + "/"
+
+    def _try_auto_login(*args, **kwargs):
+        return False
+
+
+COLLECT_JS = r"""
+() => {
+  const clean = (s) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
+  // 只收录「页面上真正可见、能被交互」的元素：
+  // display:none / hidden / opacity:0 / 零尺寸的节点会让 visible 断言必然超时，
+  // 例如 <input type="file" style="display:none">，交给模型只会产出必失败的用例。
+  const isVisible = (el) => {
+    if (!el) return false;
+    const style = window.getComputedStyle(el);
+    if (!style || style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') return false;
+    if (el.hasAttribute('hidden')) return false;
+    const type = (el.getAttribute('type') || '').toLowerCase();
+    if (type === 'hidden') return false;
+    const rect = el.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0;
+  };
+  // 导航/页头/页脚里的链接与按钮不是测试目标，排除后清单能压到几十条，
+  // 既避免污染提示词，也避免推理模型被超长输入拖到超时。
+  const inChrome = (el) => !!(el.closest && el.closest('nav, header, footer, .navbar, .nav, .sidebar, .footer, .header'));
+  const out = { inputs: [], buttons: [], links: [], selects: [], containers: [], classes: [] };
+  const classCount = {};
+  const bump = (cls) => {
+    String(cls || '').split(/\s+/).filter(Boolean).forEach((c) => {
+      classCount[c] = (classCount[c] || 0) + 1;
+    });
+  };
+  document.querySelectorAll('*').forEach((el) => bump(el.getAttribute('class')));
+  document.querySelectorAll('input, textarea').forEach((el) => {
+    if (!isVisible(el) || inChrome(el)) return;
+    out.inputs.push({
+      tag: el.tagName.toLowerCase(),
+      name: el.getAttribute('name') || '',
+      id: el.id || '',
+      type: el.getAttribute('type') || '',
+      placeholder: el.getAttribute('placeholder') || '',
+      aria: el.getAttribute('aria-label') || '',
+    });
+  });
+  document.querySelectorAll('select').forEach((el) => {
+    if (!isVisible(el) || inChrome(el)) return;
+    out.selects.push({ id: el.id || '', name: el.getAttribute('name') || '' });
+  });
+  document.querySelectorAll('button, input[type=submit], input[type=button], [role=button]').forEach((el) => {
+    if (!isVisible(el) || inChrome(el)) return;
+    out.buttons.push({
+      tag: el.tagName.toLowerCase(),
+      text: clean(el.innerText || el.value || '').slice(0, 40),
+      id: el.id || '',
+      cls: clean(el.getAttribute('class')).slice(0, 80),
+      type: el.getAttribute('type') || '',
+      disabled: el.disabled === true || el.getAttribute('aria-disabled') === 'true',
+    });
+  });
+  document.querySelectorAll('a').forEach((el) => {
+    if (!isVisible(el) || inChrome(el)) return;
+    out.links.push({
+      text: clean(el.innerText).slice(0, 40),
+      href: el.getAttribute('href') || '',
+      id: el.id || '',
+      cls: clean(el.getAttribute('class')).slice(0, 80),
+    });
+  });
+  // 可点击的容器（如拖拽上传区 #uploadArea）也要收，否则模型无从下手
+  document.querySelectorAll('div[id], span[id], section[id], div[onclick], label[for]').forEach((el) => {
+    if (!isVisible(el) || inChrome(el)) return;
+    out.containers.push({
+      tag: el.tagName.toLowerCase(),
+      id: el.id || '',
+      cls: clean(el.getAttribute('class')).slice(0, 80),
+      text: clean(el.innerText).slice(0, 30),
+    });
+  });
+  out.classes = Object.keys(classCount)
+    .filter((c) => c && c.length <= 60 && !/^(ng-|css-|sc-)/.test(c))
+    .sort((a, b) => classCount[b] - classCount[a])
+    .slice(0, 40)
+    .map((c) => ({ name: c, count: classCount[c] }));
+  return out;
+}
+"""
+
+# 纯布局/工具类（Bootstrap/Tailwind 风格）：对写选择器没有帮助，只会撑大提示词
+LAYOUT_CLASS_RE = re.compile(
+    r"^(?:navbar|nav|brand|container|row|col|flex|justify|align|gap|order|float|clear|"
+    r"d-|m[btsepx]?-|p[btsepx]?-|w-|h-|text-|bg-|border|rounded|shadow|fs-|fw-|font-|"
+    r"leading|tracking|opacity|duration|transition|overflow|position|top-|left-|right-|"
+    r"bottom-|inset|z-|pe-|ps-|user-|visible|invisible|collapse|show)$",
+    re.IGNORECASE,
+)
+
+
+def _selector_candidates(elements):
+    """Turn harvested elements into a selector whitelist the model is allowed to use."""
+    seen = set()
+    out = []
+
+    def add(sel):
+        s = str(sel or "").strip()
+        if not s or s in seen:
+            return
+        seen.add(s)
+        out.append(s)
+
+    def add_class(cls):
+        """只收语义类名；布局/工具类对写选择器没有帮助，只会撑大提示词。"""
+        for c in str(cls or "").split()[:2]:
+            c = c.strip()
+            if not c or LAYOUT_CLASS_RE.match(c):
+                continue
+            add("." + c)
+
+    for el in elements.get("inputs", []):
+        if el.get("id"):
+            add("#" + el["id"])
+        if el.get("name"):
+            add("[name='%s']" % el["name"])
+        if el.get("placeholder"):
+            add("[placeholder='%s']" % el["placeholder"])
+        if el.get("aria"):
+            add("[aria-label='%s']" % el["aria"])
+    for el in elements.get("selects", []):
+        if el.get("id"):
+            add("#" + el["id"])
+        if el.get("name"):
+            add("[name='%s']" % el["name"])
+    for el in elements.get("buttons", []):
+        if el.get("id"):
+            add("#" + el["id"])
+        text = el.get("text") or ""
+        if text:
+            add("%s:has-text('%s')" % (el.get("tag") or "button", text))
+        add_class(el.get("cls"))
+    for el in elements.get("containers", []):
+        if el.get("id"):
+            add("#" + el["id"])
+        add_class(el.get("cls"))
+    link_text_count = 0
+    for el in elements.get("links", []):
+        if el.get("id"):
+            add("#" + el["id"])
+        text = el.get("text") or ""
+        # 列表页的帖子标题可能有几十条，只留前面几个代表，避免提示词被内容数据撑爆
+        if text and link_text_count < 12:
+            add("a:has-text('%s')" % text)
+            link_text_count += 1
+        add_class(el.get("cls"))
+    for c in elements.get("classes", []):
+        if c.get("count", 0) >= 1:
+            add_class(c.get("name"))
+    return out[:45]
+
+
+def _probe_routes(page, origin, routes, per_route_timeout=12000):
+    result = {}
+    for route in routes:
+        path = route if str(route).startswith("/") else "/" + str(route)
+        url = origin + path
+        entry = {"url": url, "status": 0, "title": "", "selectors": [], "elements": {}, "error": ""}
+        try:
+            resp = page.goto(url, wait_until="domcontentloaded", timeout=per_route_timeout)
+            entry["status"] = int(resp.status) if resp else 0
+            page.wait_for_timeout(450)
+            try:
+                entry["title"] = page.title()
+            except Exception:
+                entry["title"] = ""
+            try:
+                elements = page.evaluate(COLLECT_JS) or {}
+            except Exception as exc:
+                elements = {}
+                entry["error"] = "collect_failed: %s" % str(exc)[:120]
+            entry["elements"] = elements
+            entry["selectors"] = _selector_candidates(elements)
+            disabled = []
+            for b in (elements.get("buttons") or []):
+                if not b.get("disabled"):
+                    continue
+                if b.get("id"):
+                    disabled.append("#" + str(b["id"]))
+                elif b.get("text"):
+                    disabled.append("%s:has-text('%s')" % (b.get("tag") or "button", b["text"]))
+            entry["disabledSelectors"] = disabled
+            entry["buttons"] = elements.get("buttons") or []
+        except Exception as exc:
+            entry["error"] = "goto_failed: %s" % str(exc)[:160]
+        result[path] = entry
+    return result
+
+
+def main():
+    try:
+        payload = json.loads(sys.stdin.read() or "{}")
+    except Exception as exc:
+        print(json.dumps({"ok": False, "error": "bad_payload: %s" % str(exc)[:120]}, ensure_ascii=False))
+        return
+
+    base_url = str(payload.get("baseUrl") or "http://127.0.0.1:8080")
+    login_path = str(payload.get("loginPath") or "/login")
+    login_base_url = str(payload.get("loginBaseUrl") or "").strip() or None
+    username = str(payload.get("username") or "")
+    password = str(payload.get("password") or "")
+    routes = [str(r) for r in (payload.get("routes") or []) if str(r).strip()]
+
+    if not routes:
+        print(json.dumps({"ok": True, "loggedIn": False, "routes": {}}, ensure_ascii=False))
+        return
+
+    from playwright.sync_api import sync_playwright
+
+    origin = _origin_of(login_base_url or base_url)
+    out = {"ok": True, "loggedIn": False, "loginDetail": "", "routes": {}}
+    try:
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(headless=True)
+            ctx = browser.new_context(viewport={"width": 1440, "height": 900})
+            page = ctx.new_page()
+            try:
+                if username and password:
+                    probe = _login_probe_path(base_url, login_base_url)
+                    logged = _try_auto_login(page, base_url, username, password, login_path, probe, login_base_url)
+                    out["loggedIn"] = bool(logged)
+                    out["loginDetail"] = "已登录" if logged else "自动登录未成功（未提供账号或登录失败）"
+                else:
+                    out["loginDetail"] = "未提供账号密码，未登录"
+                out["routes"] = _probe_routes(page, origin, routes)
+            finally:
+                try:
+                    browser.close()
+                except Exception:
+                    pass
+    except Exception as exc:
+        out["ok"] = False
+        out["error"] = "probe_failed: %s" % str(exc)[:200]
+    print(json.dumps(out, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()

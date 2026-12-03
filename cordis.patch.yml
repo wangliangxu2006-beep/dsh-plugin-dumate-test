@@ -1,0 +1,6 @@
+# 统一测试中心 —— DeepSeek Harness 插件装配文件
+# 由 dsh 插件管理器读取（package.json 的 dsh.bundle.patch 声明此文件）。
+# name 为相对本文件所在目录的模块路径。
+- insert:
+    - id: dumate-test-workbench
+      name: './host.mjs'

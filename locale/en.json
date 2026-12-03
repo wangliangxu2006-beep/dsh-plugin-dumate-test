@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Unified Test Center",
+    "description": "End-to-end test workbench: page scanning, case design, white-box API testing, and real-browser review recording.",
+    "detail": "A complete testing workbench inside DeepSeek Harness: (1) Configure - auto-resolves the login path and API catalog; (2) Design - read-only source scanning yields real pages and business modules, then generates review-ready business cases; (3) White-box - scans backend endpoints and produces an API catalog with gate verdicts; (4) Review - real Chromium executes the cases, capturing per-step screenshots and .webm recordings, producing traceable pass/fail evidence and a review report. All project data, credentials, model usage and review artifacts stay in the local state directory; the plugin itself ships no data."
+  }
+}
