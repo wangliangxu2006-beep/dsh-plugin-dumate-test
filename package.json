@@ -38,8 +38,7 @@
     "client.js",
     "cordis.patch.yml",
     "locale",
-    "docs",
-    "README.zh.md"
+    "docs"
   ],
   "keywords": [
     "testing",
@@ -48,5 +47,9 @@
     "whitebox",
     "qa"
   ],
-  "license": "MIT"
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/REPLACE_ME/dsh-plugin-dumate-test.git"
+  }
 }
