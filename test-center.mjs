@@ -11,7 +11,8 @@ import { access, mkdir, readFile, readdir, rename, rm, stat, unlink, writeFile }
 import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
-import { pythonExecutable } from './workflow.mjs'
+import { pythonExecutable, setResolvedPython } from './workflow.mjs'
+import { detectPythons, installRuntime, probePythonRuntime, readRuntimeStatus, runtimePaths } from './python-runtime.mjs'
 import { HARNESS_DEFAULT_MODEL_ID, callCustomModel, getWorkbenchSettings, listCustomModels, recordModelUsage } from './model-store.mjs'
 import { createGiteeEnterpriseIssue as createGiteeEnterpriseIssueViaSync } from './gitee-sync.mjs'
 
@@ -1968,6 +1969,8 @@ export function createTestCenterManager({
   dshHome = '',
   // Harness（DSH 宿主）上下文：提供 ctx.llm 时可让 DSH 自己的模型与用户自配模型并列进同一个池子
   harnessCtx = null,
+  // 运行时解析接缝：默认走真实探测；测试可注入以摆脱本机 Playwright 安装情况的差异
+  runtimeReadyCheck = null,
 }) {
   // 插件标准存储隔离：显式传入 DSH_HOME 时把插件状态与凭据放进去；
   // 单元测试不传 dshHome 时退回 projectDirectory/runtime/harness-home，保证测试 100% 隔离。
@@ -1976,6 +1979,137 @@ export function createTestCenterManager({
   const stateFile = join(stateHomeDir, 'test-center-state.json')
   const credsFile = join(stateHomeDir, '.test-center-creds.local.json')
   const caseRunsRoot = join(projectDirectory, 'runs', 'project-cases')
+
+  // ---- Python / Playwright 运行时 ------------------------------------------------
+  // 评审录屏与 DOM 抓取都依赖 Python + Playwright + Chromium。
+  // 跑之前先确认「真的有能跑的解释器」：找到已安装 playwright 的解释器就用它；
+  // 一个都没有时给出可操作的错误，而不是让录制器静默失败、最后只报一句笼统的"未产出结果"。
+  let runtimeProbe = { at: 0, python: '' }
+
+  async function resolveRuntimePython({ refresh = false } = {}) {
+    const now = Date.now()
+    if (!refresh && runtimeProbe.python && now - runtimeProbe.at < 30_000) return runtimeProbe.python
+    const paths = runtimePaths(stateHomeDir)
+    // 优先级：显式指定 > 托管运行时 > 工作区/系统 Python。
+    // 关键：解释器与浏览器目录必须成套。托管解释器配托管 Chromium；
+    // 反之若用别人的解释器却强推托管浏览器目录，playwright 版本与浏览器构建号不匹配会直接启动失败。
+    const candidates = []
+    const explicit = String(process.env.DUMATE_PYTHON || '').trim()
+    if (explicit) candidates.push({ bin: explicit, managed: false })
+    if (existsSync(paths.python)) candidates.push({ bin: paths.python, managed: true })
+    for (const item of await detectPythons(stateHomeDir)) {
+      if (item.source === 'managed') continue
+      candidates.push({ bin: item.path, managed: false })
+    }
+    const seen = new Set()
+    for (const candidate of candidates) {
+      const bin = candidate.bin
+      if (!bin || seen.has(bin.toLowerCase())) continue
+      seen.add(bin.toLowerCase())
+      const probe = await probePythonRuntime(bin)
+      if (!probe.ok) continue
+      setResolvedPython(bin)
+      if (candidate.managed) process.env.PLAYWRIGHT_BROWSERS_PATH = paths.browsers
+      runtimeProbe = { at: now, python: bin }
+      return bin
+    }
+    setResolvedPython('')
+    runtimeProbe = { at: now, python: '' }
+    return ''
+  }
+
+  async function buildRuntimeReport() {
+    const status = await readRuntimeStatus(stateHomeDir)
+    const python = await resolveRuntimePython()
+    return {
+      ...status,
+      ready: Boolean(python),
+      effectivePython: python,
+      paths: runtimePaths(stateHomeDir),
+    }
+  }
+
+  function runtimeUnavailableMessage(status) {
+    const hint = '请打开「⚙ 模型与设置」→「运行环境」点击「一键安装」（会自动创建虚拟环境、安装 Playwright 并下载 Chromium）';
+    if (!status?.python?.found) {
+      return '本机未检测到可用的 Python（需要 3.9 及以上），无法执行真实浏览器评审。'
+        + '请先安装 Python（安装时勾选 "Add python.exe to PATH"），' + hint
+        + '；也可设置环境变量 DUMATE_PYTHON 指向已有的 python.exe。';
+    }
+    return '找到 Python ' + (status.python.base?.version || '') + '，但它没有安装 Playwright，无法执行真实浏览器评审。'
+      + hint + '；也可设置环境变量 DUMATE_PYTHON 指向已装 Playwright 的解释器。';
+  }
+
+  async function ensureRuntimeReady({ refresh = false } = {}) {
+    // 注入接缝：测试可提供确定的解释器，避免依赖本机是否装了 Playwright
+    if (typeof runtimeReadyCheck === 'function') {
+      const injected = await runtimeReadyCheck({ stateHomeDir, projectDirectory })
+      if (injected) {
+        setResolvedPython(injected)
+        return injected
+      }
+      throw new TestCenterError(runtimeUnavailableMessage(await readRuntimeStatus(stateHomeDir)), 409)
+    }
+    const python = await resolveRuntimePython({ refresh })
+    if (python) return python
+    throw new TestCenterError(runtimeUnavailableMessage(await readRuntimeStatus(stateHomeDir)), 409)
+  }
+
+  // 一键安装是长任务（建 venv、装包、下 Chromium 可能几分钟），做成后台作业 + 进度查询，
+  // 避免 HTTP 长连接超时，也方便界面上实时显示日志。
+  let runtimeInstall = {
+    running: false, step: '', label: '', log: [], startedAt: '', finishedAt: '', error: '', ok: false,
+  }
+
+  async function runtimeStatus() {
+    const report = await buildRuntimeReport()
+    return {
+      ...report,
+      install: {
+        running: runtimeInstall.running,
+        step: runtimeInstall.step,
+        label: runtimeInstall.label,
+        startedAt: runtimeInstall.startedAt,
+        finishedAt: runtimeInstall.finishedAt,
+        error: runtimeInstall.error,
+        ok: runtimeInstall.ok,
+        log: runtimeInstall.log.slice(-40),
+      },
+    }
+  }
+
+  async function setupRuntime({ force = false } = {}) {
+    if (runtimeInstall.running) return { started: false, running: true }
+    runtimeInstall = {
+      running: true, step: 'starting', label: '准备中', log: [], startedAt: new Date().toISOString(), finishedAt: '', error: '', ok: false,
+    }
+    const push = line => {
+      runtimeInstall.log.push(String(line))
+      if (runtimeInstall.log.length > 500) runtimeInstall.log = runtimeInstall.log.slice(-500)
+    }
+    // 后台执行，不阻塞请求
+    (async () => {
+      try {
+        const status = await installRuntime(stateHomeDir, {
+          force,
+          onStep: (step, label) => { runtimeInstall.step = step; runtimeInstall.label = label; push('=== ' + label) },
+          onLog: push,
+        })
+        runtimeInstall.ok = Boolean(status.ready)
+        // 安装产物变了，清掉解释器缓存并按新路径重新自检
+        runtimeProbe = { at: 0, python: '' }
+        await resolveRuntimePython({ refresh: true })
+      } catch (error) {
+        runtimeInstall.error = String(error?.message || error)
+        runtimeInstall.ok = false
+        push('安装失败：' + runtimeInstall.error)
+      } finally {
+        runtimeInstall.running = false
+        runtimeInstall.finishedAt = new Date().toISOString()
+      }
+    })()
+    return { started: true, running: true }
+  }
 
   // Singleton RunManager: only 1 active run at a time, with pre-run snapshot for safe cancel/rollback
   let activeRun = null // { id, projectId, stage, label, progress, detail, startedAt, snapshot }
@@ -4179,7 +4313,9 @@ export function createTestCenterManager({
       const loginConfig = await resolveLoginConfig(project, state, { save: false })
       const credsMap = await readCredsMap()
       const password = credsMap['proj:' + project.id + ':password'] || ''
-      const pyBin = pythonExecutable(projectDirectory)
+      // 抓真实 DOM 同样依赖 Playwright：不可用时明确报错，
+      // 否则选择器白名单会变空、模型又开始凭空猜选择器。
+      const pyBin = await ensureRuntimeReady()
       probed = await runTcDomProbe(pyBin, {
         baseUrl: project.env.frontendUrl || project.env.backendUrl || '',
         loginPath: loginConfig.path || project.env.loginPath || '/login',
@@ -4188,7 +4324,10 @@ export function createTestCenterManager({
         password,
         routes: list,
       }, { signal: options.signal, timeoutMs: options.timeoutMs })
-    } catch {}
+    } catch (error) {
+      // 运行环境缺失是「必须先解决」的问题，不能被这里的容错吞掉，否则会退化成"凭空猜选择器"。
+      if (error instanceof TestCenterError && error.status === 409) throw error
+    }
     const routesMap = (probed && probed.routes) || {}
     if (Object.keys(routesMap).length) {
       try {
@@ -5698,6 +5837,14 @@ export function createTestCenterManager({
     let passCount = 0
     let failCount = 0
 
+    // 运行环境必须先就绪：后面会先写入占位状态再等录制结果覆盖，
+    // 若运行时缺失却继续，占位状态就会原样留下（假通过）。
+    // 放在占位之前，缺 Python/Playwright 时直接中止，不改动任何用例状态。
+    const runtimePython = await ensureRuntimeReady()
+    if (!existsSync(TC_RECORDER_SCRIPT)) {
+      throw new TestCenterError('录制器脚本缺失：插件包不完整（缺少 tc_review_recorder.py），请重新安装插件后再试。', 500)
+    }
+
     // Ensure project has a valid linked reviewRunId inside runs/auto-review-runs/<reviewRunId>
     const safeProjSlug = String(project.id || 'default').replace(/[^a-zA-Z0-9_-]/g, '-')
     if (!project.links.reviewRunId || !/^[a-zA-Z0-9_-]{4,80}$/.test(project.links.reviewRunId)) {
@@ -5815,7 +5962,8 @@ export function createTestCenterManager({
     }
 
     // Record real Chromium .webm video & .png step screenshots when Python Playwright is available
-    const pyBin = pythonExecutable(projectDirectory)
+    // 复用前面已自检过的解释器（ensureRuntimeReady 已保证可用）
+    const pyBin = runtimePython
     if (existsSync(pyBin) && existsSync(TC_RECORDER_SCRIPT)) {
       // 从本地凭据读取项目密码，随 payload 传给 Playwright 执行器（默认不自动登录，绝不掩盖真实 401）
       const creds = await readCredsMap()
@@ -7053,6 +7201,8 @@ export function createTestCenterManager({
     createProject,
     switchProject,
     deleteProject,
+    runtimeStatus,
+    setupRuntime,
     updateProject,
     testConnectivity,
     resolveLoginConfigForProject,

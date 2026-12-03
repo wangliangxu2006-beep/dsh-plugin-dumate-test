@@ -167,10 +167,50 @@ function timelineMarkdown(report) {
   return lines.join('\n')
 }
 
+// 已确认可用的解释器（由 test-center 运行时自检后写入），优先于按目录猜测
+let resolvedPython = ''
+
+/** 记录自检通过的解释器，后续所有 spawn 都用它 */
+export function setResolvedPython(bin) {
+  resolvedPython = String(bin || '')
+}
+
+/** 当前已确认的解释器（空串表示尚未自检） */
+export function getResolvedPython() {
+  return resolvedPython
+}
+
 export function pythonExecutable(project) {
+  if (resolvedPython && existsSync(resolvedPython)) return resolvedPython
   const executable = process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python'
-  return process.env.DUMATE_PYTHON || [join(project, '.venv', executable),
-    join(dirname(project), '.venv', executable)].find(file => existsSync(file)) || 'python'
+  const explicit = String(process.env.DUMATE_PYTHON || '').trim()
+  if (explicit && existsSync(explicit)) return explicit
+  // 插件托管的运行时（一键安装产物）优先于工作区里的旧 venv：它保证装了 playwright 与 chromium
+  const stateHome = String(process.env.DSH_HOME || '').trim()
+  if (stateHome) {
+    const managed = join(stateHome, 'python', '.venv', executable)
+    if (existsSync(managed)) return managed
+  }
+  return [join(project, '.venv', executable),
+    join(dirname(project), '.venv', executable)].find(file => existsSync(file))
+    || findPythonOnPath()
+    || 'python'
+}
+
+/** 在 PATH 里找 python 的绝对路径（existsSync 才能判断，裸命令名会误判为不存在） */
+function findPythonOnPath() {
+  const rawPath = process.env.PATH || process.env.Path || ''
+  const dirs = rawPath.split(process.platform === 'win32' ? ';' : ':').filter(Boolean)
+  const exts = process.platform === 'win32' ? (process.env.PATHEXT || '.EXE;.CMD').split(';').filter(Boolean) : ['']
+  for (const name of (process.platform === 'win32' ? ['python', 'python3'] : ['python3', 'python'])) {
+    for (const dir of dirs) {
+      for (const ext of exts) {
+        const full = join(dir, name + ext)
+        if (existsSync(full)) return full
+      }
+    }
+  }
+  return ''
 }
 
 function attachNativeTransport(child, job, nativeModel) {

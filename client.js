@@ -8039,6 +8039,61 @@ window.__ModuleLoader__.load({
       return result.workspaceId;
     }
 
+    // 运行环境：真实浏览器评审依赖 Python + Playwright + Chromium。
+    // 这里给出状态与"一键安装"，让用户在跑之前就能自查，而不是等到评审失败才看到报错。
+    function RuntimeEnv() {
+      const [info, setInfo] = useState(null);
+      const [busy, setBusy] = useState(false);
+      const load = async () => {
+        try {
+          const res = await request({ action: "tcRuntimeStatus" });
+          if (res && !res.error) { setInfo(res); return res; }
+        } catch {}
+        return null;
+      };
+      useEffect(() => { void load(); }, []);
+      const install = async (force) => {
+        if (busy) return;
+        setBusy(true);
+        try {
+          await request({ action: "tcSetupRuntime", force: Boolean(force) });
+          const tick = async () => {
+            const res = await load();
+            if (res && res.install && res.install.running) { window.setTimeout(() => void tick(), 2000); return; }
+            setBusy(false);
+          };
+          window.setTimeout(() => void tick(), 1500);
+        } catch { setBusy(false); }
+      };
+      const row = (k, v) => h("div", { className: "qa-row", style: { justifyContent: "space-between", gap: "10px", fontSize: "12.5px" } },
+        h("span", { className: "qa-muted", style: { flex: "none" } }, k),
+        h("code", { style: { textAlign: "right", wordBreak: "break-all" } }, String(v)));
+      const installInfo = (info && info.install) || {};
+      const running = Boolean(installInfo.running);
+      return h("div", { className: "qa-field" },
+        h("div", { className: "qa-row", style: { alignItems: "center", gap: "8px" } },
+          h("label", { style: { margin: 0 } }, "运行环境"),
+          h("span", { style: { fontSize: "12px", fontWeight: 600, color: info && info.ready ? "#067647" : "#B54708" } },
+            info ? (info.ready ? "就绪" : "未就绪") : "检测中…")),
+        row("Python", info && info.python ? (info.python.base ? ("v" + info.python.base.version + "（" + info.python.base.source + "）") : ("未找到，需要 " + (info.python.minVersion || "3.9") + "+")) : "…"),
+        row("Playwright", info && info.playwright ? (info.playwright.installed ? ("v" + info.playwright.version) : "未安装") : "…"),
+        row("Chromium", info && info.chromium ? (info.chromium.installed ? ((info.chromium.versions || []).join("、") || "已下载") : "未下载") : "…"),
+        row("实际使用", info && info.effectivePython ? info.effectivePython : "无可用解释器"),
+        (info && Array.isArray(info.notes) && info.notes.length > 0)
+          ? h("p", { className: "qa-muted", style: { margin: 0, fontSize: "11.5px" } }, info.notes.join("；"))
+          : null,
+        h("div", { className: "qa-row", style: { gap: "8px", flexWrap: "wrap" } },
+          h("button", { type: "button", className: "qa-primary", disabled: busy || running, onClick: () => void install(false) },
+            running ? ((installInfo.label || "安装中") + "…") : (info && info.ready ? "检测并修复" : "一键安装运行环境")),
+          h("button", { type: "button", disabled: busy || running, onClick: () => void install(true) }, "强制重装"),
+          h("button", { type: "button", disabled: busy || running, onClick: () => void load() }, "重新检测")),
+        h("p", { className: "qa-muted", style: { margin: 0, fontSize: "11px" } }, "安装产物落在 DSH_HOME，不会写进项目目录。"),
+        (installInfo.log && installInfo.log.length > 0)
+          ? h("pre", { style: { maxHeight: "150px", overflow: "auto", fontSize: "11px", background: "#0f172a", color: "#e2e8f0", borderRadius: "8px", padding: "8px 10px", margin: 0, whiteSpace: "pre-wrap" } }, installInfo.log.slice(-20).join("\n"))
+          : null,
+        installInfo.error ? h("p", { style: { margin: 0, fontSize: "11.5px", color: "#B42318" } }, installInfo.error) : null);
+    }
+
     function Defaults({ data, pickDirectory, close, afterSave }) {
       const [workspaceId, setWorkspace] = useState(data.defaults.workspaceId);
       const [output, setOutput] = useState(data.defaults.output);
@@ -8073,6 +8128,7 @@ window.__ModuleLoader__.load({
             const path = await pickDirectory();
             if (path) setOutput(path);
           }) }),
+        h(RuntimeEnv, null),
         h("div", { className: "qa-row" },
           close ? h("button", { type: "button", onClick: close, disabled: pending }, "取消") : null,
           h("button", { type: "submit", className: "qa-primary", disabled: pending || !output.trim() },
@@ -9693,6 +9749,9 @@ window.__ModuleLoader__.load({
       const [gitForm, setGitForm] = useState({ platform: "gitee", name: "", url: "", defaultBranch: "main", token: "" });
       const [gitModalOpen, setGitModalOpen] = useState(false);
       const [modelPool, setModelPool] = useState(null);
+      // 运行环境（Python / Playwright / Chromium）状态与安装进度
+      const [runtimeInfo, setRuntimeInfo] = useState(null);
+      const [runtimeBusy, setRuntimeBusy] = useState(false);
 
       // 真实百分比进度：② 生成用例 / ④ 生成测试代码 / ④ 运行评审（读取后端 activeRun.progress）
       const [designJustDone, setDesignJustDone] = useState(false);
@@ -10658,6 +10717,37 @@ window.__ModuleLoader__.load({
           const pool = await request(undefined, undefined, "?harnessModels=1&fast=1");
           setModelPool(pool);
         } catch {}
+        void loadRuntimeStatus();
+      }
+
+      // 读取运行环境状态；安装中时由轮询驱动，直到 running 结束
+      async function loadRuntimeStatus() {
+        try {
+          const info = await request({ action: "tcRuntimeStatus" });
+          if (info && !info.error) setRuntimeInfo(info);
+          return info;
+        } catch { return null; }
+      }
+
+      // 一键安装：后端是后台作业，这里按 2 秒轮询刷新日志与状态
+      async function startRuntimeInstall(force = false) {
+        if (runtimeBusy) return;
+        setRuntimeBusy(true);
+        try {
+          await request({ action: "tcSetupRuntime", force: Boolean(force) });
+          showToast("已开始安装运行环境，过程可能持续几分钟");
+          const tick = async () => {
+            const info = await loadRuntimeStatus();
+            if (info && info.install && info.install.running) { setTimeout(() => void tick(), 2000); return; }
+            setRuntimeBusy(false);
+            if (info && info.install && info.install.ok) showToast("运行环境已就绪");
+            else if (info && info.install && info.install.error) showToast("安装失败：" + info.install.error);
+          };
+          setTimeout(() => void tick(), 1500);
+        } catch (err) {
+          setRuntimeBusy(false);
+          setError(err?.message || "启动运行环境安装失败。");
+        }
       }
 
       async function handleScanPages(autoOpenModal = true) {
@@ -13011,6 +13101,7 @@ window.__ModuleLoader__.load({
                 [
                   { id: "models", label: " 模型管理" },
                   { id: "routing", label: "🔀 阶段模型分配" },
+                  { id: "runtime", label: "🐍 运行环境" },
                   { id: "git", label: "⎇ Git 仓库与凭据" },
                   { id: "usage", label: " 用量与额度" },
                 ].map(t => h("button", {
@@ -13027,6 +13118,57 @@ window.__ModuleLoader__.load({
                 h("div", { style: { padding: "12px 8px 0", fontSize: "11px", color: "#9CA3AF", lineHeight: 1.55 } },
                   "模型已从 DeepSeek Harness 移植至此独立管理；项目级仓库绑定请在每个项目的 ① 配置中设置。")),
               h("div", { style: { flex: 1, overflowY: "auto", padding: "14px 16px" } },
+                settingsTab === "runtime" && h("div", { style: { display: "grid", gap: "12px" } },
+                  h("div", { style: { display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" } },
+                    h("h4", { style: { margin: 0, fontSize: "15.5px" } }, "🐍 运行环境"),
+                    h("span", { className: "tc-chip " + (runtimeInfo && runtimeInfo.ready ? "ok" : "warn") },
+                      runtimeInfo ? (runtimeInfo.ready ? "就绪" : "未就绪") : "检测中"),
+                    h("span", { style: { fontSize: "12px", color: "#667085" } }, "真实浏览器评审依赖 Python + Playwright + Chromium"),
+                    h("button", {
+                      type: "button", className: "tc-btn sm", style: { marginLeft: "auto" }, disabled: runtimeBusy,
+                      onClick: () => void loadRuntimeStatus(),
+                    }, "↻ 重新检测")),
+                  ...[
+                    ["Python", runtimeInfo && runtimeInfo.python
+                      ? (runtimeInfo.python.base
+                        ? ("v" + runtimeInfo.python.base.version + " · " + (runtimeInfo.python.base.source === "managed" ? "插件托管" : runtimeInfo.python.base.source))
+                        : ("未找到（需要 " + (runtimeInfo.python.minVersion || "3.9") + "+）"))
+                      : "检测中…"],
+                    ["虚拟环境", runtimeInfo && runtimeInfo.venv
+                      ? (runtimeInfo.venv.exists ? ("已创建 · " + runtimeInfo.venv.dir) : "未创建")
+                      : "检测中…"],
+                    ["Playwright", runtimeInfo && runtimeInfo.playwright
+                      ? (runtimeInfo.playwright.installed ? ("v" + runtimeInfo.playwright.version) : "未安装")
+                      : "检测中…"],
+                    ["Chromium", runtimeInfo && runtimeInfo.chromium
+                      ? (runtimeInfo.chromium.installed ? ((runtimeInfo.chromium.versions || []).join("、") || "已下载") : "未下载")
+                      : "检测中…"],
+                    ["实际使用", runtimeInfo && runtimeInfo.effectivePython ? runtimeInfo.effectivePython : "无可用解释器"],
+                  ].map(([k, v]) => h("div", {
+                    key: k,
+                    style: { display: "flex", gap: "10px", padding: "8px 10px", border: "1px solid #EEF2F7", borderRadius: "8px", background: "#fff" },
+                  },
+                    h("div", { style: { width: "82px", flex: "none", color: "#667085", fontSize: "12.5px" } }, k),
+                    h("div", { style: { minWidth: 0, fontSize: "12.5px", color: "#0f172a", wordBreak: "break-all", fontFamily: k === "实际使用" ? "ui-monospace,monospace" : "inherit" } }, String(v)))),
+                  (runtimeInfo && Array.isArray(runtimeInfo.notes) && runtimeInfo.notes.length > 0) && h("div", {
+                    style: { fontSize: "12px", color: "#B54708", background: "#FFFAEB", border: "1px solid #FEDF89", borderRadius: "8px", padding: "8px 10px", lineHeight: 1.6 },
+                  }, runtimeInfo.notes.map(n => h("div", { key: n }, "· " + n))),
+                  h("div", { style: { display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" } },
+                    h("button", {
+                      type: "button", className: "tc-btn pri",
+                      disabled: runtimeBusy || Boolean(runtimeInfo && runtimeInfo.install && runtimeInfo.install.running),
+                      onClick: () => void startRuntimeInstall(false),
+                    }, (runtimeInfo && runtimeInfo.install && runtimeInfo.install.running)
+                      ? ((runtimeInfo.install.label || "安装中") + "…")
+                      : (runtimeInfo && runtimeInfo.ready ? "检测并修复" : "一键安装运行环境")),
+                    h("button", { type: "button", className: "tc-btn sm", disabled: runtimeBusy, onClick: () => void startRuntimeInstall(true) }, "强制重装"),
+                    h("span", { style: { fontSize: "11.5px", color: "#9CA3AF" } }, "安装产物落在 DSH_HOME，不会写进你的项目目录")),
+                  (runtimeInfo && runtimeInfo.install && (runtimeInfo.install.log || []).length > 0) && h("div", {
+                    style: { background: "#0f172a", color: "#e2e8f0", borderRadius: "8px", padding: "10px 12px", fontSize: "11.5px", fontFamily: "ui-monospace,monospace", maxHeight: "220px", overflow: "auto", whiteSpace: "pre-wrap", lineHeight: 1.55 },
+                  }, (runtimeInfo.install.log || []).join("\n")),
+                  (runtimeInfo && runtimeInfo.install && runtimeInfo.install.error) && h("div", {
+                    style: { fontSize: "12px", color: "#B42318", background: "#FEF3F2", border: "1px solid #FECDCA", borderRadius: "8px", padding: "8px 10px", lineHeight: 1.6 },
+                  }, runtimeInfo.install.error)),
                 settingsTab === "models" && h("div", { style: { display: "grid", gap: "12px" } },
                   h("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", flexWrap: "wrap" } },
                     h("div", { style: { display: "flex", alignItems: "center", gap: "8px" } },

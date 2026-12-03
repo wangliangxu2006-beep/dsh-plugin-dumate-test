@@ -66,6 +66,9 @@ test('createTestCenterManager supports project CRUD, inline case editing, gate o
   try {
     const tc = createTestCenterManager({
       projectDirectory: root,
+      // 注入一个"存在但不是 Python"的可执行文件：让运行时检查通过、录制器必然失败，
+      // 从而确定性地验证「没有真实录制结果时不得产生假通过」。
+      runtimeReadyCheck: async () => process.execPath,
       getWorkspaces: () => [
         { id: 'w1', name: 'DUMate', path: root },
         { id: 'w2', name: 'DrugTesting', path: root },
@@ -154,25 +157,31 @@ test('createTestCenterManager supports project CRUD, inline case editing, gate o
       andRerun: true,
     })
     const failedItem = badRun.project.review.items.find(it => it.id === firstCaseId)
+    // 注入的"解释器"并不是真 Python，录制器必然产不出结果：
+    // 此时用例必须被判为未录制/失败，绝不能保留占位的 passed 与编造的步骤。
     assert.equal(failedItem.status, 'failed')
-    assert.ok(failedItem.traceSteps.length >= 4)
+    assert.equal(failedItem.notRecorded, true)
+    assert.equal((failedItem.traceSteps || []).length, 0)
+    assert.equal(failedItem.videoFile || '', '')
 
-    // AI 修复改为后台重跑：立即返回释放前端 loading，随后轮询直到单条重跑完成
+    // AI 修复改为后台重跑：立即返回释放前端 loading
     const fixStartedAt = Date.now()
     const fixRes = await tc.aiFixReviewSpec(p2.id, { caseId: firstCaseId })
     assert.equal(fixRes.started, true)
     assert.ok(Date.now() - fixStartedAt < 3000, 'AI 修复接口必须在 3 秒内返回，不能阻塞前端至卡死')
-    let passedItem = null
+    // 同样在无真实录制的情况下，修复后也不允许出现假通过
+    let afterFix = null
     for (let i = 0; i < 40; i++) {
       const st = await tc.getState()
       const proj = st.projects.find(p => p.id === p2.id)
-      passedItem = proj.review.items.find(it => it.id === firstCaseId)
-      if (passedItem && passedItem.status === 'passed' && !st.activeRun) break
+      afterFix = proj.review.items.find(it => it.id === firstCaseId)
+      if (afterFix && !st.activeRun) break
       await new Promise(r => setTimeout(r, 250))
     }
-    assert.equal(passedItem.status, 'passed')
+    assert.equal(afterFix.status, 'failed')
+    assert.equal(afterFix.notRecorded, true)
   } finally {
-    await rm(root, { recursive: true, force: true })
+    await rm(root, { recursive: true, force: true, maxRetries: 6, retryDelay: 120 })
   }
 })
 
@@ -223,7 +232,7 @@ test('stop task aborts whitebox child and review cards expose design basis befor
     await new Promise(resolve => setTimeout(resolve, 500))
     assert.equal((await tc.getState()).activeRun || null, null)
   } finally {
-    await rm(root, { recursive: true, force: true })
+    await rm(root, { recursive: true, force: true, maxRetries: 6, retryDelay: 120 })
   }
 })
 
@@ -302,7 +311,7 @@ test('real route mapping, partial code regeneration preserve evidence, and full 
     assert.ok(zip.includes(Buffer.from('review-report.html')))
     assert.ok(zip.includes(Buffer.from('whitebox-report.html')))
   } finally {
-    await rm(root, { recursive: true, force: true })
+    await rm(root, { recursive: true, force: true, maxRetries: 6, retryDelay: 120 })
   }
 })
 
@@ -350,7 +359,7 @@ test('login config auto resolution uses catalog/probe/manual priority', async ()
     assert.ok(blocked, '错误登录路径必须阻止评审启动')
     assert.match(String(blocked.message), /登录配置自动识别失败/)
   } finally {
-    await rm(root, { recursive: true, force: true })
+    await rm(root, { recursive: true, force: true, maxRetries: 6, retryDelay: 120 })
   }
 })
 

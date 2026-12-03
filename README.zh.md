@@ -96,11 +96,34 @@ dsh-plugin-dumate-test/
 
 - 测试文件里的临时目录会优先用 `<仓库>/../runtime`，该目录不存在时自动回退到系统临时目录。
 
+## 运行环境（Python + Playwright + Chromium）
+
+真实浏览器评审需要 Python 3.9+、Playwright 和 Chromium。插件**不打包**这些，
+但提供一键安装：打开 **测试设置 → 运行环境**，点「一键安装运行环境」，或直接调接口：
+
+```json
+POST {"action":"tcSetupRuntime"}     // 202，后台安装
+POST {"action":"tcRuntimeStatus"}    // 查状态与实时日志
+```
+
+安装会做四件事：建虚拟环境 → `pip install playwright` → `playwright install chromium` → 真实启动一次 Chromium 自检。
+产物都在状态目录，**不写进项目目录、不写系统盘**：
+
+| 内容 | 位置 |
+|---|---|
+| 虚拟环境 | `<DSH_HOME>/python/.venv` |
+| Chromium | `<DSH_HOME>/python/browsers`（通过 `PLAYWRIGHT_BROWSERS_PATH` 指定） |
+
+解释器选择顺序：`DUMATE_PYTHON`（显式）> 托管运行时 > 工作区 `.venv` > PATH 上的 python。
+解释器与浏览器目录**成套使用**——托管解释器配托管 Chromium，避免版本不匹配导致启动失败。
+
+评审前会做一次运行时自检：找不到可用解释器时**直接报错并指出去点哪个按钮**，
+而不是让录制器静默跳过（那样会留下不可信的"通过"状态）。
+
 ## 依赖
 
 - **DeepSeek Harness**（提供宿主运行时与模型服务 `ctx.llm`）
-- **Python 3 + Playwright + Chromium**（执行真实浏览器操作与录制）
-  - Python 需在 `DSH_HOME` 上溯两级的 `.venv`，或用 `DUMATE_PYTHON` 指定解释器
+- **Python 3.9+**（可用上面的一键安装；也可用 `DUMATE_PYTHON` 指定既有解释器）
 
 ## 与原项目的差异
 

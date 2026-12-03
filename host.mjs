@@ -843,6 +843,12 @@ export function createWorkbench(projectDirectory, registry, sessions, setReadOnl
         await deleteModelUsage(projectDirectory, body.key)
         return json(await buildModelPoolPayload())
       }
+      if (body.action === 'tcRuntimeStatus') {
+        return json(await testCenter.runtimeStatus())
+      }
+      if (body.action === 'tcSetupRuntime') {
+        return json(await testCenter.setupRuntime({ force: Boolean(body.force) }), 202)
+      }
       if (body.action === 'tcCreateProject') {
         return json(await testCenter.createProject(body), 201)
       }
