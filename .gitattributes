@@ -1,0 +1,4 @@
+# 统一换行符，避免 Windows 检出的 CRLF 影响 .py / .yml
+* text=auto eol=lf
+*.png binary
+*.tgz binary
