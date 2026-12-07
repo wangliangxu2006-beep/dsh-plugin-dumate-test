@@ -13,6 +13,7 @@ import { templateHandlers } from './design/template.mjs'
 import { designHandlers } from './design/page-scan.mjs'
 import { loginHandlers } from './login/probe.mjs'
 import { modelsHandlers, settingsHandlers } from './models/handlers.mjs'
+import { stepsHandlers } from './review/steps-gen.mjs'
 import {
   browseDirectories,
   getProject,
@@ -132,7 +133,7 @@ export function validate(schema, params) {
  * deps.queue 后台任务队列（默认惰性使用 taskQueue）；deps.confirm 确认令牌存储；
  * deps.log 日志实现；deps.download 下载处理函数；deps.fetchImpl 测试注入的 fetch；
  * deps.ctx 宿主上下文（深度模式会话需要）；deps.callModel / deps.hostSession 测试注入的模型依赖；
- * deps.extraActions 追加的路由。
+ * deps.probeDom 测试注入的元素抓取实现；deps.extraActions 追加的路由。
  */
 export function createRouter(deps = {}) {
   let lazyQueue = null
@@ -255,6 +256,17 @@ export function createRouter(deps = {}) {
     now: deps.now,
     callModel: deps.callModel,
     hostSession: deps.hostSession,
+  }))
+  Object.assign(routes, stepsHandlers({
+    queueOf,
+    queue: deps.queue,
+    log: deps.log,
+    ctx: deps.ctx,
+    stateDir: deps.stateDir,
+    now: deps.now,
+    callModel: deps.callModel,
+    hostSession: deps.hostSession,
+    probeDom: deps.probeDom,
   }))
   Object.assign(routes, modelsHandlers({ ctx: deps.ctx, fetchImpl: deps.fetchImpl, confirm }))
   Object.assign(routes, settingsHandlers({ confirm }))

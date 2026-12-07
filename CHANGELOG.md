@@ -25,6 +25,7 @@
 - T17 接口执行：新增 `server/apitest/run.mjs`（`apitest.runPreview` 只读/写/拦截分类与确认令牌、`apitest.run` 任务、登录一次复用会话、逐请求安全检查、并发 4/超时 10 秒/响应 4KB 脱敏、判定表、运行记录与 `stages.apitest.lastRunId`、清除门禁放行理由）；`login/probe.mjs` 新增 `loginForSession`；`router.mjs` 接入两个 action；新增 `test/apitest-run.test.mjs` 11 项测试。
 - T18 接口失败诊断：新增 `server/apitest/diagnose.mjs`（只诊断失败结果、来源文件:行号、请求/响应摘要、源码前后 40 行、宿主会话优先/模型池退回、`diagnosis[endpointId] = { text, model, generatedBy: 'model', at }`）、`server/apitest/prompts.mjs`（附录 A4 提示词）；`router.mjs` 接入 `apitest.diagnose` 任务；新增 `test/diagnose.test.mjs` 5 项测试。
 - T19 门禁：新增 `server/gate.mjs`（`evaluate` 五态判定严格按 8.3：strict 全跳过为 `pending` 而非 `open`、已执行数为 0 不能放行、`warn`/`off`/`overridden`、按 `startedAt` 取最新运行、放行理由 5~200 字、`ensureReviewAllowed` 供 T22 后端强制）；`router.mjs` 接入 `gate.get`/`gate.override`；新增 `test/gate.test.mjs` 9 项测试。
+- T20 执行步骤生成：新增 `server/review/prompts.mjs`（A3/A5 提示词）、`server/review/steps-gen.mjs`（DOM 白名单抓取、每批 ≤6 条生成、op/选择器/goto 同源/必须含断言校验、失败带问题清单重试 1 次、模型失败不造步骤、`review.aiFixSteps` 只写建议不覆盖）；`router.mjs` 接入 `review.generateSteps`/`review.updateSteps`/`review.aiFixSteps`/`review.getSteps`；新增 `test/steps-gen.test.mjs` 10 项测试（含真实 `dom_probe.py` 冒烟）。
 
 ### 移除
 
@@ -112,6 +113,10 @@
 - T19：任务原文写 `override(project, reason)`，按 6.4/细化要求实现为 `override(projectId, reason)`；`getProject()` 的 `normalizePolicy` 会丢 `policy.gateOverride`，因此 `gate.get`/`ensureReviewAllowed` 会额外读原始 `project.json` 合并，T22 必须调用 `ensureReviewAllowed(projectId)`。
 - T19：`override` 只写 `policy.gateOverride`、不更新 `updatedAt`（避免影响项目列表排序）；非严格模式且无运行记录时的放行文案按 R10 自拟。
 - T19：`apitestSummary.total` 优先用 `results.length`；`blocked` 与 `skipped` 可能重叠（T17 把被拦截接口记为 `skipped`），门禁判定只依赖 `passed`/`failed`。
+- T20：`review.updateSteps` 按 6.4 是同步 action，但校验需重新抓取页面元素（可能超过 2 秒），与 R11 的后台任务门槛冲突；当前按说明书同步实现。
+- T20：`dataDependentIssues` 只作为任务日志软提示、不进入 `validation.ok`（避免误伤合法的列表容器断言）；`hardenSemanticExecSteps` 不再补写固定选择器/登录断言（避免白名单外发明元素）。
+- T20：整批失败时仍写出空 `steps.json`（`items: {}`）以保证界面可读且 `resultRef` 有效，不写任何占位步骤；所有路由合并为一次 `dom_probe.py` 调用。
+- T20：`review.getSteps` 为 T28 界面读取补充（6.4 未列，按 R10）；`steps-gen.mjs` 593 行接近上限，后续扩展需先拆分。
 
 ### 偏离说明
 
