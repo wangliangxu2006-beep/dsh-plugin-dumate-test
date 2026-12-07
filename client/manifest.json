@@ -20,6 +20,7 @@
     "37-report.js",
     "40-settings.js",
     "41-settings-more.js",
+    "45-legacy-banner.js",
     "50-dialogs.js",
     "99-register.js"
   ]

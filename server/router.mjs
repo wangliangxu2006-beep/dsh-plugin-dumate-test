@@ -22,6 +22,7 @@ import { stepsHandlers } from './review/steps-gen.mjs'
 import { reviewHandlers } from './review/run.mjs'
 import { gitExportHandlers } from './integrations/git-export.mjs'
 import { defectHandlers, repoHandlers } from './integrations/repo.mjs'
+import { detectLegacyData, legacyHandlers } from './migrate-v1.mjs'
 import {
   browseDirectories,
   getProject,
@@ -155,6 +156,8 @@ export function createRouter(deps = {}) {
   }
 
   const confirm = deps.confirm ?? defaultConfirmStore
+  // 旧数据迁移：deps.migrate 可注入旧版目录（测试用），默认按 DSH_HOME / 启动目录解析。
+  const migrateDeps = deps.migrate && typeof deps.migrate === 'object' ? deps.migrate : {}
   let lazySettings = null
   function settingsOf() {
     if (deps.settings) return Promise.resolve(deps.settings)
@@ -178,12 +181,19 @@ export function createRouter(deps = {}) {
       projects.push(summarizeProject(project, await getProjectData(project.id)))
     }
     const runtimeModule = await runtimeOf()
-    return {
+    const data = {
       settings,
       projects,
       runtime: await runtimeModule.status(),
       tasks: await (await queueOf()).list(),
     }
+    // 旧版数据提示（T32）：导入过（旧目录已有迁移说明）或用户点过"不再提示"后不再返回。
+    const legacy = await detectLegacyData(migrateDeps)
+    const dismissed = Boolean(settings && settings.ui && settings.ui.legacyDismissed === true)
+    data.legacy = legacy.found && legacy.migrated !== true && !dismissed
+      ? { found: true, projects: legacy.counts.projects, models: legacy.counts.models }
+      : { found: false }
+    return data
   }
 
   async function listHistory({ projectId, limit }) {
@@ -345,6 +355,7 @@ export function createRouter(deps = {}) {
     getSecret: deps.getSecret,
   }))
   Object.assign(routes, gitExportHandlers({ confirm, log: deps.log }))
+  Object.assign(routes, legacyHandlers({ ...migrateDeps, log: deps.log }))
   if (deps.extraActions && typeof deps.extraActions === 'object') {
     Object.assign(routes, deps.extraActions)
   }

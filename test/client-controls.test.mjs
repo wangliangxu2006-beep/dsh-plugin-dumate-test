@@ -643,5 +643,45 @@ test('余额安全：未授权时不查询宿主余额（need_consent 与 hostBa
   assert.ok(texts.includes('未授权查询'), '未授权时应显示「未授权查询」')
 })
 
+// ---- T32 旧版数据迁移提示条 ----
+
+test('旧版数据提示条：控件 id、文案与 manifest 顺序都存在', () => {
+  const banner = source('45-legacy-banner.js')
+  for (const id of ['legacy.import', 'legacy.dismiss']) {
+    assert.ok(banner.includes(`"${id}"`), `45-legacy-banner.js 缺少控件 id：${id}`)
+  }
+  assert.ok(banner.includes('发现旧版数据'), '提示条缺少「发现旧版数据」文案')
+  assert.ok(banner.includes('旧文件会保留'), '提示条需要说明旧文件保留')
+  assert.ok(banner.includes('旧的评审记录'), '提示条需要说明哪些旧数据不导入')
+
+  const files = readManifest().files
+  const indexOf = name => files.indexOf(name)
+  assert.ok(indexOf('45-legacy-banner.js') >= 0, 'manifest 缺少 45-legacy-banner.js')
+  assert.ok(indexOf('45-legacy-banner.js') > indexOf('41-settings-more.js'), '45 应排在 41 之后')
+  assert.ok(indexOf('45-legacy-banner.js') < indexOf('50-dialogs.js'), '45 应排在 50 之前')
+  assert.ok(source('20-shell.js').includes('LegacyBanner'), '20-shell.js 需要渲染旧数据提示条')
+  assert.ok(readText(CLIENT_JS).includes('发现旧版数据'), 'client.js 缺少旧数据提示文案')
+})
+
+test('T32 新文件不超过 500 行、无字面颜色、无 emoji、无禁用词', () => {
+  const forbidden = [
+    'test' + '-agent',
+    'harness' + '-home',
+    '\u4e1d\u6ed1',
+    '\u9ad8\u8d28\u91cf',
+    '100' + '%',
+    '\u6c38\u4e45\u5c4f\u853d',
+  ]
+  const text = source('45-legacy-banner.js')
+  const lines = countLines(text)
+  assert.ok(lines <= 500, `client/src/45-legacy-banner.js 有 ${lines} 行，超过 500 行上限（R7）`)
+  const colorLine = text.split('\n').findIndex(line => COLOR_PATTERN.test(line))
+  assert.equal(colorLine, -1, `45-legacy-banner.js:${colorLine + 1} 出现字面颜色值（R9）`)
+  assert.equal(EMOJI_PATTERN.test(text), false, '45-legacy-banner.js 出现 emoji（R8）')
+  for (const term of forbidden) {
+    assert.equal(text.includes(term), false, `45-legacy-banner.js 出现禁用词「${term}」（R8）`)
+  }
+})
+
 
 

@@ -297,7 +297,7 @@ function RenameProjectDialog(props) {
 
 function App(props) {
   const { ctx } = props || {};
-  const [boot, setBoot] = useState({ loading: true, error: null, settings: null, projects: [], runtime: null, tasks: [] });
+  const [boot, setBoot] = useState({ loading: true, error: null, settings: null, projects: [], runtime: null, tasks: [], legacy: null });
   const [currentProjectId, setCurrentProjectId] = useState("");
   const [project, setProject] = useState(null);
   const [currentStep, setCurrentStep] = useState(readStoredStep);
@@ -331,7 +331,7 @@ function App(props) {
       const settings = data.settings && typeof data.settings === "object" ? data.settings : {};
       const projects = Array.isArray(data.projects) ? data.projects : [];
       const tasks = Array.isArray(data.tasks) ? data.tasks : [];
-      setBoot({ loading: false, error: null, settings, projects, runtime: data.runtime || null, tasks });
+      setBoot({ loading: false, error: null, settings, projects, runtime: data.runtime || null, tasks, legacy: data.legacy && typeof data.legacy === "object" ? data.legacy : null });
       const stored = readLocalStorage(LAST_PROJECT_KEY);
       const settingsId = settings.ui && typeof settings.ui.lastProjectId === "string" ? settings.ui.lastProjectId : "";
       const exists = id => projects.some(item => item.id === id);
@@ -480,13 +480,13 @@ function App(props) {
   });
   const taskbar = activeTaskId ? h(TaskBarHost, { ctx, activeTaskId, onTaskSettled, onDismiss: handleTaskDismiss }) : null;
   if (boot.projects.length === 0) {
-    return h("div", { className: "zc-app" }, topbar,
+    return h("div", { className: "zc-app" }, h(LegacyBanner, { legacy: boot.legacy, onImported: () => loadBootstrap({ showLoading: false }), onDismiss: () => loadBootstrap({ showLoading: false }) }), topbar,
       h("main", { className: "zc-main" },
         h(WelcomePage, { onNew: openNewProject, onCheckRuntime: () => openSettings("runtime") })),
       dialogView, h(ToastViewport));
   }
   const step = stepOf(currentStep) || STEPS[0];
-  return h("div", { className: "zc-app" }, topbar,
+  return h("div", { className: "zc-app" }, h(LegacyBanner, { legacy: boot.legacy, onImported: () => loadBootstrap({ showLoading: false }), onDismiss: () => loadBootstrap({ showLoading: false }) }), topbar,
     narrow ? null : h(ProjectList, {
       projects: boot.projects, currentId: currentProjectId, tasks: boot.tasks, narrow,
       onSelect: selectProject, onNew: openNewProject, onDelete: requestDelete, onRename: requestRename,
