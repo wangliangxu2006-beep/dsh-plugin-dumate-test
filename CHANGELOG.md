@@ -35,6 +35,8 @@
 - T27 外壳、项目列表、步骤导航、任务栏：新增 `02-layout-styles.js`（三栏布局与 899px/599px 窄屏规则）、`20-shell.js`（`App`/`TopBar`/`ProjectList`/`StepNav`/`Workspace`、欢迎页、上次项目与步骤记忆）、`21-taskbar.js`（任务进度、日志弹窗、停止、终态摘要 8 秒隐藏）、`99-register.js`（只注册 1 个 `main` 面板与 1 个侧边栏入口，key 沿用 `dumate-test-pipeline`，文字图标）；`01-styles.js` 拆分布局工具类并合并 `ZC_LAYOUT_CSS`；新增 `test/client-shell.test.mjs` 10 项静态测试。
 - T28 五个步骤页面与对话框：新增 `30-config.js`（S1 配置页与共用 `ProjectForm`，含源码目录/ZIP 上传/测试账号/连接检查/策略/脏状态）、`31-design-pages.js`（S2 页面清单与编排、七种状态）、`32-design-cases.js`（用例表/筛选/批量操作/生成对话框）、`33-case-editor.js`（用例编辑抽屉）、`34-apitest.js`（S3 接口页、门禁条、接口抽屉、写请求确认与诊断）、`35-review.js`（S4 评审页统计/筛选/主按钮与前置状态）、`36-review-detail.js`（评审详情抽屉：结果/执行步骤/日志、截图放大、AI 修复建议、改判/推缺陷/重跑）、`37-report.js`（S5 报告列表、生成对话框、`sandbox=""` iframe 预览、下载与导出）、`50-dialogs.js`（D1～D8 全部对话框）；`server/apitest/catalog-read.mjs` 新增只读 `apitest.getCatalog` 供 S3 读取接口目录；新增 `test/client-controls.test.mjs` 全量 `data-zc-id` 与页面契约断言。
 - T29 设置页：新增 `40-settings.js`（设置外壳 4 页签 + 模型页签：宿主/自配模型卡片、用量、上限进度条与"已达上限"、余额五态与授权、任务分配、并发数）、`41-settings-more.js`（运行环境页：状态/问题/一键安装实时日志；仓库页：平台/地址/分支/令牌/测试连接；安全规则页：写请求策略二次确认、拦截关键词、允许主机、默认门禁、时区）；新增 `server/python/runtime-handlers.mjs` 并登记 `runtime.status`/`runtime.install`；补充 `settings.updatePreview`（always 确认令牌）与只读 `models.getCustom`；`settings.update` 的 `concurrency` 同时写入顶层与 `models.concurrency`（修正模型池读不到新值的问题）。
+- T30 文案与无障碍：按附录 C 与术语表校对全部界面文案，`00-core.js` 新增 10 个错误码标准文案映射；`IconButton`/表单控件补 `aria-label` 与 `htmlFor` 关联、`DataTable` 表头与空/加载态可达文字、`Empty`/状态芯片补 `role` 语义；新增 `test/client-a11y.test.mjs` 9 项测试（含明暗主题状态色对比度均 ≥ 4.5:1）。
+- T31 文档与版本：重写 `README.md`（标题改为"智测工坊"，安装命令改为相对插件目录的路径并统一为 2.0.0，新增"数据与隐私"与"安全规则与限制"章节，删除个人电脑路径与宣传性说法）；重写 `docs/DETAIL.zh.md`（术语表、目录结构、后端分层、数据模型、状态与通过率、后台任务、确认令牌、模型调度、接口安全、评审流水线、报告结论、状态目录、开发测试与已知限制）；`locale/zh.json` 与 `locale/en.json` 的标题、描述与详情按附录 C 更新；新增 `test/docs.test.mjs`，把版本号、相对路径、隐私条目与旧术语等文档要求固化为测试。
 
 ### 移除
 
@@ -168,6 +170,8 @@
 - T29：`settings.update` 的 `concurrency` 原先只写顶层 `settings.concurrency`，而 `pool.mjs` 读取 `settings.models.concurrency`；已改为同时写两处（修正模型池并发上限不生效的问题）。
 - T29：设置页"一键安装运行环境"的实时日志由设置页本地轮询 `task.get`（1 秒）展示；宿主全局任务不显示在底部任务栏（任务栏按项目过滤）。"取消授权"入口放在宿主卡片余额行。
 - T29：`41-settings-more.js` 498 行、贴近 R7 上限，后续追加设置项需再拆文件；`test/client-build.test.mjs` 会重写 `client.js`，与其它读取 `client.js` 的测试存在轻微竞态（非本次引入）。
+- T31：README 的安装命令（`npm pack`、`dsh plugin add`、`dsh web`）需要在干净环境里逐条照抄验证；本环境按任务要求未执行打包与安装，说明书对本条的验收标准为手动项。
+- T31：旧 1.x 文档中与代码不符的表述（旧目录、旧术语、旧版本号）已从 README 与 DETAIL 中删除，历史版本的真实变更只保留在 CHANGELOG，不在新文档里复述。
 
 ### 偏离说明
 
