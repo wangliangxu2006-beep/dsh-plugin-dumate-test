@@ -3,6 +3,9 @@
 import { AppError, toResponse } from './errors.mjs'
 import { confirmStore as defaultConfirmStore } from './confirm.mjs'
 import { designGenerateHandler } from './design/case-gen.mjs'
+import { casesHandlers } from './design/cases.mjs'
+import { casesDownload } from './design/export.mjs'
+import { templateHandlers } from './design/template.mjs'
 import { designHandlers } from './design/page-scan.mjs'
 import { loginHandlers } from './login/probe.mjs'
 import {
@@ -220,6 +223,8 @@ export function createRouter(deps = {}) {
   Object.assign(routes, projectHandlers({ confirm, queueOf }))
   Object.assign(routes, loginHandlers({ fetchImpl: deps.fetchImpl }))
   Object.assign(routes, designHandlers({ queueOf, log: deps.log }))
+  Object.assign(routes, casesHandlers({ log: deps.log }))
+  Object.assign(routes, templateHandlers({ log: deps.log }))
   Object.assign(routes, designGenerateHandler({
     queueOf,
     log: deps.log,
@@ -246,12 +251,38 @@ export function createRouter(deps = {}) {
     return new AppError('BAD_INPUT', '下载功能尚未接入。', '请稍后再试。')
   }
 
+  /** 用例 CSV 下载（6.5）：响应头固定带 attachment、nosniff、no-store。 */
+  async function casesDownloadResponse(params) {
+    const projectId = String(params.get('projectId') || '').trim()
+    if (!projectId) {
+      throw new AppError('BAD_INPUT', '缺少参数 projectId。', '请从用例页面重新发起导出。')
+    }
+    const format = String(params.get('format') || 'csv').toLowerCase()
+    if (format !== 'csv') {
+      throw new AppError('BAD_INPUT', '用例导出目前只支持 CSV 格式。', '请使用 format=csv 后重试。')
+    }
+    const result = await casesDownload(projectId)
+    const encodedName = encodeURIComponent(result.fileName)
+    return new Response(result.body, {
+      status: 200,
+      headers: {
+        'Content-Type': result.contentType,
+        'Content-Disposition': `attachment; filename="cases.csv"; filename*=UTF-8''${encodedName}`,
+        'X-Content-Type-Options': 'nosniff',
+        'Cache-Control': 'no-store',
+      },
+    })
+  }
+
   async function handleGet(url) {
     if (url.pathname !== WORKBENCH_PATH) {
       throw new AppError('BAD_INPUT', 'GET 请求只支持工作台下载。', '请从界面重新发起下载。')
     }
     if (!url.searchParams.has('download')) {
       throw new AppError('BAD_INPUT', '缺少下载参数 download。', '请从界面重新发起下载。')
+    }
+    if (url.searchParams.get('download') === 'cases') {
+      return await casesDownloadResponse(url.searchParams)
     }
     if (typeof deps.download !== 'function') throw downloadUnavailable()
     const result = await deps.download(url.searchParams)

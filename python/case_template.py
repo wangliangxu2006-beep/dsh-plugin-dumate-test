@@ -122,7 +122,12 @@ def inspect(data, suffix):
         raise ValueError("请在首行填写 1 至 32 个连续、互不重复的表头，总长度不超过 480 个字符。")
     if not any(key in FIELDS for key in keys):
         raise ValueError("没有找到可识别的用例列，例如用例编号、测试场景、操作步骤或预期结果。")
-    return {"headers": headers, "unmapped": [header for header, key in zip(headers, keys) if key not in FIELDS]}
+    columns = [{"header": header, "field": FIELDS.get(key, "")} for header, key in zip(headers, keys)]
+    return {
+        "headers": headers,
+        "unmapped": [header for header, key in zip(headers, keys) if key not in FIELDS],
+        "columns": columns,
+    }
 
 
 if __name__ == "__main__":

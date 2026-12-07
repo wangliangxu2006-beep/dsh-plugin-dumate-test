@@ -1,8 +1,9 @@
 // 宿主入口（T06）：只负责接入 DeepSeek Harness。
 // 业务 action 在 server/router.mjs 的路由表里；本文件不读盘、不 import 宿主包。
 import { log } from './server/log.mjs'
-import { AppError, toResponse } from './server/errors.mjs'
+import { toResponse } from './server/errors.mjs'
 import { cleanupTmp } from './server/paths.mjs'
+import { handleTemplateRequest } from './server/design/template.mjs'
 import { cleanupUploads, handleUpload } from './server/store/upload.mjs'
 import { taskQueue } from './server/tasks/queue.mjs'
 import { confirmStore } from './server/confirm.mjs'
@@ -30,6 +31,16 @@ async function errorResponse(error) {
   return Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } })
 }
 
+/** 模板上传路由：成功与工作台 action 一致返回 { ok, data }，失败走统一错误响应。 */
+async function templateResponse(request) {
+  try {
+    const data = await handleTemplateRequest(request)
+    return Response.json({ ok: true, data }, { headers: { 'Cache-Control': 'no-store' } })
+  } catch (error) {
+    return await errorResponse(error)
+  }
+}
+
 function workbenchRoutes(router) {
   return [
     {
@@ -48,7 +59,7 @@ function workbenchRoutes(router) {
       path: '/api/dumate-case-template',
       methods: ['POST'],
       requestBody: 'buffered',
-      fetch: () => errorResponse(new AppError('BAD_INPUT', '模板解析功能还没有接入。', '请稍后再试。')),
+      fetch: request => templateResponse(request),
     },
   ]
 }

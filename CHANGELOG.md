@@ -18,6 +18,7 @@
 - T10 登录探测：新增 `server/login/probe.mjs`（源码识别登录接口、候选去重最多 4 个、JSON/表单/CSRF 三种判定、2xx HTML 一律判失败、成功写回 `source: "probe"`）与 `server/login/source-scan.mjs`；`router.mjs` 接入 `project.testConnection`（前端/后端/登录三项检查）；新增 `test/login.test.mjs` 9 项测试（本地 http server 模拟 SPA/JSON/CSRF/401）。
 - T11 页面扫描：新增 `server/design/page-scan.mjs`（`scanPages`/`mergeScannedPages`/`designHandlers`）、`router-scan.mjs`（Vue/React/Angular 路由与页面文件推测）、`source-scan.mjs`（Spring/Django/Flask/Express 控制器与技术栈）；`routeSource` 区分 `router`/`controller`/`guess`；删除"核心业务模块"假页面兜底与业务相关 `friendlyNameMap` 条目；`design.scanPages` 任务化（20000 文件/512KB 上限、`truncated`），`design.updatePages` 支持增删改选并保留人工页面/手工路由。
 - T12 用例生成：新增 `server/design/case-gen.mjs`（快速/深度/规则模板三种生成、`parseJsonReply`、`sanitizeBusinessCaseText`、`normalizeGeneratedCases`、`synthesizeCasesForPage`、`design.generate` 任务）、`server/design/prompts.mjs`（附录 A1/A2 提示词集中管理）、`server/models/host-session.mjs`（每次调用新建 `dumate-readonly` 会话、内存登记源码目录、只听本会话事件、240 秒超时取消、结束清理登记）；`host.mjs` 把宿主 `ctx` 传入路由供深度模式使用；新增 `test/case-gen.test.mjs` 8 项测试。
+- T13 用例编辑、模板与导出：新增 `server/design/cases.mjs`（`design.updateCases` 增删改/纳入排除、`design.confirm` 定稿版本、编号不复用）、`server/design/template.mjs`（唯一模板解析器，走 `python/case_template.py`，stdin 传字节不落临时文件）、`server/design/export.mjs`（CSV 默认列/模板列顺序、RFC 4180、UTF-8 BOM、步骤编号）；`python/case_template.py` 输出新增 `columns`；`router.mjs` 接入 `design.updateCases`/`design.confirm`/`design.updateTemplate` 与 GET `download=cases`；`host.mjs` 模板路由改为真实解析。
 
 ### 移除
 
@@ -77,6 +78,10 @@
 - T12：深度模式每次调用新建会话、结束即释放内存登记；宿主没有关闭/删除会话接口时保留会话（不再注入 CSS 隐藏）。
 - T12：规则模板用例 `included: false` 且不调用模型；模型返回空文本/非法 JSON 时该页面不写用例、任务为 `partial`，不把半截回复当成功。
 - T12：提示词集中在 `server/design/prompts.mjs`（附录 A 要求 `server/**/prompts.mjs`），A3/A5/A6 由 T20/T23 继续加入。
+- T13：`design.confirm` 的 `confirmedAt` 写入 `project.json` 的 `stages.design`，`cases.json` 只保留 `confirmedVersion`（与 8.2 阶段结构一致）；先写 cases.json 再写 project.json。
+- T13：`case_template.py` 的 `columns` 含未识别表头（`field` 为空字符串），导出时保留表头、值留空以保住列顺序；`design.updateTemplate` 同时给 `reset` 与 `template` 时 reset 优先。
+- T13：手工输入的步骤/预期若行首自带编号会先去掉，导出时统一重新加编号，避免双重编号。
+- T13：按任务要求未真正删除 `test-center.mjs` 里的旧模板解析函数（该文件 T25 整体删除）；本任务只保证新代码不引用、不复制其写工作区行为。
 
 ### 偏离说明
 
