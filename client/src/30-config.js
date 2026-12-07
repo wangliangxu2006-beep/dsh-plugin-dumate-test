@@ -141,7 +141,8 @@ function RadioOption({ name, value, checked, onChange, disabled, zcId, children 
     h("span", { className: "zc-check__label" }, children));
 }
 function ConfigSection({ title, hint, children }) {
-  return h("section", { className: "zc-field" }, h("span", { className: "zc-field__label-text" }, title),
+  return h("section", { className: "zc-card-section" },
+    h("h3", { className: "zc-card-section__title" }, title),
     hint ? h("p", { className: "zc-field__hint" }, hint) : null,
     h("div", { className: "zc-col" }, children));
 }
@@ -297,10 +298,11 @@ function ProjectForm({ initial, mode, onSubmit, onCancel, formRef, ctx, onTestCo
     if (event && event.target) event.target.value = "";
   };
 
+  const hasPassword = Boolean(initial && initial.target && initial.target.login && initial.target.login.hasPassword);
   const passwordHint = isCreate
     ? "可以留空。"
-    : (initial && initial.target && initial.target.login && initial.target.login.hasPassword
-      ? "已保存密码；不修改就留空。" : "还没有保存密码。");
+    : (hasPassword ? "已保存密码；不修改就留空。" : "还没有保存密码，可留空。");
+  const passwordPlaceholder = isCreate || !hasPassword ? "填写密码（可选）" : "已保存，留空不变";
   const textField = (label, field, zcId, placeholder, extra = {}) => h(Field, {
     label, error: errors[field], required: extra.required === true, hint: extra.hint,
   }, h(TextInput, {
@@ -321,97 +323,96 @@ function ProjectForm({ initial, mode, onSubmit, onCancel, formRef, ctx, onTestCo
     h("p", { className: "zc-field__hint" },
       (options.find(item => item.value === values[field]) || options[0]).hint));
 
+  const sourceSection = h(ConfigSection, { title: "源码" }, isCreate ? [
+    h("div", { className: "zc-row", key: "kind" },
+      h(RadioOption, { name: "zc-source-kind", value: "dir", zcId: "cfg.sourceKind.dir",
+        checked: values.sourceKind === "dir", onChange: () => update({ sourceKind: "dir" }) }, "本机目录"),
+      h(RadioOption, { name: "zc-source-kind", value: "zip", zcId: "cfg.sourceKind.zip",
+        checked: values.sourceKind === "zip", onChange: () => update({ sourceKind: "zip" }) }, "上传 ZIP")),
+    values.sourceKind === "dir"
+      ? h("div", { className: "zc-field", key: "dir" },
+        h("span", { className: "zc-field__label-text" }, "目录路径"),
+        h("div", { className: "zc-inline-input-row" },
+          h(TextInput, { value: values.sourcePath, zcId: "cfg.sourcePath", ariaLabel: "源码目录", placeholder: "例如 D:\\code\\shop-admin",
+            onChange: event => update({ sourcePath: event.target.value }), onBlur: () => showFieldError("sourcePath") }),
+          h(Button, { zcId: "cfg.pickDir", onClick: () => setPickerOpen(true) }, "选择…")),
+        errors.sourcePath ? h("p", { className: "zc-field__error" }, errors.sourcePath) : null)
+      : h("div", { className: "zc-field", key: "zip" },
+        h("span", { className: "zc-field__label-text" }, "源码 ZIP"),
+        h("div", { className: "zc-row" },
+          h(Button, { zcId: "cfg.uploadZip", disabled: values.uploadBusy, disabledReason: "正在上传，请稍候。",
+            onClick: () => { if (fileRef.current) fileRef.current.click(); } },
+          values.uploadBusy ? "上传中…" : "选择文件…"),
+          h("input", { ref: fileRef, type: "file", accept: ".zip,application/zip", style: { display: "none" },
+            "data-zc-id": "cfg.uploadFile", onChange: onFileChange })),
+        values.uploadBusy ? h(ProgressBar, { done: values.uploadPercent, total: 100, label: `上传进度 ${values.uploadPercent}%` }) : null,
+        values.uploadId ? h("p", { className: "zc-muted" }, `已上传：${values.uploadName} ${formatBytes(values.uploadSize)}`) : null,
+        values.uploadError ? h("p", { className: "zc-field__error" }, values.uploadError) : null,
+        errors.sourcePath ? h("p", { className: "zc-field__error" }, errors.sourcePath) : null,
+        h("p", { className: "zc-field__hint" }, "上传后会自动解压，单个 ZIP 不超过 1 GiB。")),
+  ] : [
+    h("div", { className: "zc-field", key: "path" },
+      h("span", { className: "zc-field__label-text" }, "源码目录（不可修改）"),
+      h("div", { className: "zc-readonly-box", "data-zc-id": "cfg.sourcePath" }, values.sourcePath || "—")),
+  ]);
+
+  const accountFields = h("div", { className: "zc-grid-2" },
+    h(Field, { label: "用户名", hint: "可选，用于需要登录的系统。" },
+      h(TextInput, { value: values.username, zcId: "cfg.username", ariaLabel: "用户名", placeholder: "输入测试账号",
+        onChange: event => update({ username: event.target.value }) })),
+    h(Field, { label: "密码", hint: passwordHint },
+      h(TextInput, { type: "password", value: values.password, zcId: "cfg.password", ariaLabel: "密码",
+        placeholder: passwordPlaceholder, onChange: event => update({ password: event.target.value }) })));
+
   return h("div", { className: "zc-stack" },
     topError ? h(Notice, { tone: "err", title: "保存没有成功" }, apiErrorMessage(topError)) : null,
-    textField("项目名称", "name", "cfg.name", undefined, { required: true, maxLength: 40 }),
-    h(ConfigSection, { title: "源码" }, isCreate ? [
-      h("div", { className: "zc-row", key: "kind" },
-        h(RadioOption, { name: "zc-source-kind", value: "dir", zcId: "cfg.sourceKind.dir",
-          checked: values.sourceKind === "dir", onChange: () => update({ sourceKind: "dir" }) }, "本机目录"),
-        h(RadioOption, { name: "zc-source-kind", value: "zip", zcId: "cfg.sourceKind.zip",
-          checked: values.sourceKind === "zip", onChange: () => update({ sourceKind: "zip" }) }, "上传 ZIP")),
-      values.sourceKind === "dir"
-        ? h("div", { className: "zc-field", key: "dir" },
-          h("span", { className: "zc-field__label-text" }, "目录路径"),
-          h("div", { className: "zc-row" },
-            h(TextInput, { value: values.sourcePath, zcId: "cfg.sourcePath", ariaLabel: "源码目录", placeholder: "例如 D:\\code\\shop-admin",
-              onChange: event => update({ sourcePath: event.target.value }), onBlur: () => showFieldError("sourcePath") }),
-            h(Button, { zcId: "cfg.pickDir", onClick: () => setPickerOpen(true) }, "选择…")),
-          errors.sourcePath ? h("p", { className: "zc-field__error" }, errors.sourcePath) : null)
-        : h("div", { className: "zc-field", key: "zip" },
-          h("span", { className: "zc-field__label-text" }, "源码 ZIP"),
-          h("div", { className: "zc-row" },
-            h(Button, { zcId: "cfg.uploadZip", disabled: values.uploadBusy, disabledReason: "正在上传，请稍候。",
-              onClick: () => { if (fileRef.current) fileRef.current.click(); } },
-            values.uploadBusy ? "上传中…" : "选择文件…"),
-            h("input", { ref: fileRef, type: "file", accept: ".zip,application/zip", style: { display: "none" },
-              "data-zc-id": "cfg.uploadFile", onChange: onFileChange })),
-          values.uploadBusy
-            ? h(ProgressBar, { done: values.uploadPercent, total: 100, label: `上传进度 ${values.uploadPercent}%` })
-            : null,
-          values.uploadId
-            ? h("p", { className: "zc-muted" }, `已上传：${values.uploadName} ${formatBytes(values.uploadSize)}`) : null,
-          values.uploadError ? h("p", { className: "zc-field__error" }, values.uploadError) : null,
-          errors.sourcePath ? h("p", { className: "zc-field__error" }, errors.sourcePath) : null,
-          h("p", { className: "zc-field__hint" }, "上传后会自动解压，单个 ZIP 不超过 1 GiB。")),
-    ] : [
-      h("div", { className: "zc-field", key: "path" },
-        h("span", { className: "zc-field__label-text" }, "源码目录"),
-        h(TextInput, { value: values.sourcePath, readOnly: true, zcId: "cfg.sourcePath", ariaLabel: "源码目录" })),
-      h("p", { className: "zc-field__hint", key: "note" }, "源码在创建后不可修改。"),
-    ]),
-    textField("前端地址", "frontendUrl", "cfg.frontendUrl", "http://127.0.0.1:5173", { required: true }),
-    textField("后端地址", "backendUrl", "cfg.backendUrl", "http://127.0.0.1:8080",
-      { hint: "可选。填写后接口测试才能扫描并发送请求。" }),
-    h(ConfigSection, { title: "测试账号" },
-      h("div", { className: "zc-row" },
-        h(Field, { label: "用户名", className: "zc-spacer" },
-          h(TextInput, { value: values.username, zcId: "cfg.username", ariaLabel: "用户名",
-            onChange: event => update({ username: event.target.value }) })),
-        h(Field, { label: "密码", hint: passwordHint },
-          h(TextInput, { type: "password", value: values.password, zcId: "cfg.password", ariaLabel: "密码",
-            placeholder: isCreate ? "可以留空" : "已保存，留空不变",
-            onChange: event => update({ password: event.target.value }) }))),
+    h(ConfigSection, { title: "基本信息" },
+      textField("项目名称", "name", "cfg.name", "输入项目名称", { required: true, maxLength: 40 }),
       isCreate
-        ? h("p", { className: "zc-field__hint" },
-          "登录接口路径与方式可以在创建后到「配置」页填写，也可以在测试连接时自动识别。")
-        : h(Fragment, null,
-          h("div", { className: "zc-row" },
-            h(Field, { label: "登录接口", className: "zc-spacer" },
-              h(TextInput, { value: values.loginPath, zcId: "cfg.loginPath", ariaLabel: "登录接口", placeholder: "/api/auth/login",
-                onChange: event => update({ loginPath: event.target.value }) })),
-            h(Field, { label: "方式" },
-              h(Select, { value: values.loginMode, zcId: "cfg.loginMode", ariaLabel: "登录方式",
-                options: [{ value: "json", label: "JSON" }, { value: "form", label: "表单" }],
-                onChange: event => update({ loginMode: event.target.value }) }))),
-          h("p", { className: "zc-muted" },
-            `来源：${LOGIN_SOURCE_LABELS[values.loginSource] || LOGIN_SOURCE_LABELS.manual}`))),
-    h(ConfigSection, { title: "连接检查" },
-      h("div", { className: "zc-row" },
-        isCreate
-          ? h(Button, { zcId: "cfg.testConnection", disabled: true, disabledReason: "保存后可以测试连接。" }, "测试连接")
-          : h(Button, { zcId: "cfg.testConnection", onClick: runCheck, disabled: checking,
-            disabledReason: "正在检查，请稍候。" }, checking ? "检查中…" : "测试连接"),
-        isCreate ? h("span", { className: "zc-muted" }, "保存后可以测试连接。") : null),
-      isCreate ? null : connectionRows(checkResult, initial),
-      checkError ? h(ErrorBox, { key: "check-error", error: checkError }) : null),
+        ? textField("前端地址", "frontendUrl", "cfg.frontendUrl", "http://127.0.0.1:5173", { required: true })
+        : h("div", { className: "zc-grid-2" },
+          textField("前端地址", "frontendUrl", "cfg.frontendUrl", "http://127.0.0.1:5173", { required: true }),
+          textField("后端地址", "backendUrl", "cfg.backendUrl", "http://127.0.0.1:8080",
+            { hint: "可选，填了才启用接口扫描。" }))),
+    sourceSection,
     isCreate
-      ? h("p", { className: "zc-field__hint" }, "门禁、用例模式等策略可以在创建后到「配置」页设置。")
-      : h(ConfigSection, { title: "策略" },
-        radioGroup("门禁", "cfg.gate", "zc-gate", "gate", GATE_OPTIONS),
-        radioGroup("用例模式", "cfg.caseMode", "zc-case-mode", "caseMode", CASE_MODE_OPTIONS),
-        h("div", { className: "zc-row" },
-          numberField("单条用例超时（秒）", "reviewTimeoutSec", "cfg.reviewTimeout"),
-          numberField("失败重试（次）", "retries", "cfg.retries"),
-          h(Field, { label: "自动登录" },
-            h(Switch, { checked: values.autoLogin, zcId: "cfg.autoLogin", ariaLabel: "自动登录",
-              onChange: next => update({ autoLogin: next }) }, values.autoLogin ? "开" : "关")))),
-    pickerOpen
-      ? h(DirectoryPickerDialog, {
-        open: true, initialPath: values.sourcePath, onClose: () => setPickerOpen(false),
-        onPick: path => { setPickerOpen(false); update({ sourcePath: path, sourceKind: "dir" }); },
-      })
-      : null);
+      ? h("details", { className: "zc-details" },
+        h("summary", { className: "zc-details__summary" }, "选填：后端地址与测试账号"),
+        h("div", { className: "zc-col" },
+          textField("后端地址", "backendUrl", "cfg.backendUrl", "http://127.0.0.1:8080",
+            { hint: "可选。填写后接口测试才能扫描并发送请求。" }),
+          accountFields))
+      : h(Fragment, null,
+        h(ConfigSection, { title: "测试账号与连接" },
+          accountFields,
+          h("div", { className: "zc-row" },
+            h(Button, { zcId: "cfg.testConnection", onClick: runCheck, disabled: checking,
+              disabledReason: "正在检查，请稍候。" }, checking ? "检查中…" : "测试连接")),
+          ...connectionRows(checkResult, initial),
+          checkError ? h(ErrorBox, { key: "check-error", error: checkError }) : null),
+        h("details", { className: "zc-details" },
+          h("summary", { className: "zc-details__summary" }, "高级选项（登录接口、门禁与超时策略）"),
+          h("div", { className: "zc-stack" },
+            h("div", { className: "zc-grid-2" },
+              h(Field, { label: "登录接口", hint: `来源：${LOGIN_SOURCE_LABELS[values.loginSource] || LOGIN_SOURCE_LABELS.manual}` },
+                h(TextInput, { value: values.loginPath, zcId: "cfg.loginPath", ariaLabel: "登录接口", placeholder: "/api/auth/login",
+                  onChange: event => update({ loginPath: event.target.value }) })),
+              h(Field, { label: "登录方式" },
+                h(Select, { value: values.loginMode, zcId: "cfg.loginMode", ariaLabel: "登录方式",
+                  options: [{ value: "json", label: "JSON" }, { value: "form", label: "表单" }],
+                  onChange: event => update({ loginMode: event.target.value }) }))),
+            radioGroup("门禁", "cfg.gate", "zc-gate", "gate", GATE_OPTIONS),
+            radioGroup("用例模式", "cfg.caseMode", "zc-case-mode", "caseMode", CASE_MODE_OPTIONS),
+            h("div", { className: "zc-row" },
+              numberField("单条用例超时（秒）", "reviewTimeoutSec", "cfg.reviewTimeout"),
+              numberField("失败重试（次）", "retries", "cfg.retries"),
+              h(Field, { label: "自动登录" },
+                h(Switch, { checked: values.autoLogin, zcId: "cfg.autoLogin", ariaLabel: "自动登录",
+                  onChange: next => update({ autoLogin: next }) }, values.autoLogin ? "开" : "关")))))),
+    pickerOpen ? h(DirectoryPickerDialog, {
+      open: true, initialPath: values.sourcePath, onClose: () => setPickerOpen(false),
+      onPick: path => { setPickerOpen(false); update({ sourcePath: path, sourceKind: "dir" }); },
+    }) : null);
 }
 function configSaveError(error) {
   const text = apiErrorMessage(error);

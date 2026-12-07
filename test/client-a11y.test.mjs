@@ -65,6 +65,7 @@ const DUMATE_WHITELIST = [
   'dumate-test-pipeline',
   '/api/dumate-workbench',
   '/api/dumate-case-upload',
+  '/api/dumate-case-template',
   'DUMATE_PYTHON',
 ]
 

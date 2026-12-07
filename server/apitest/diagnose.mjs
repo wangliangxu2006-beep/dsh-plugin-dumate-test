@@ -245,7 +245,9 @@ export async function diagnoseEndpoint(options = {}) {
       text = typeof reply === 'string' ? reply : ''
       model = hostModelOf(deps)
     } else {
-      const callModel = typeof deps.callModel === 'function' ? deps.callModel : defaultCallModel
+      const callModel = typeof deps.callModel === 'function'
+        ? deps.callModel
+        : (task, prompt, opts) => defaultCallModel(task, prompt, { ctx: deps.ctx, ...opts })
       const prompt = buildDiagnosePrompt({ ...basePromptOptions, sourceExcerpt })
       const reply = replyOf(await callModel('diagnose', prompt, { signal: ctl.signal }))
       text = reply.text

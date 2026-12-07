@@ -297,7 +297,10 @@ function modelReplyOf(result) {
   const text = typeof result.text === 'string'
     ? result.text
     : (typeof result.reply === 'string' ? result.reply : (typeof result.content === 'string' ? result.content : ''))
-  return { text, model: typeof result.model === 'string' ? result.model : '' }
+  return {
+    text,
+    model: typeof result.model === 'string' && result.model ? result.model : (typeof result.modelName === 'string' ? result.modelName : ''),
+  }
 }
 
 /** 执行一次用例生成任务；ctl 通过 deps.ctl 传入，失败页记录原因后继续，最终可能为 partial。 */
@@ -311,12 +314,14 @@ export async function generateCases(options = {}) {
   const log = deps.log ?? defaultLog
   const ctl = options.ctl ?? deps.ctl ?? null
   const signal = ctl?.signal
-  const callModel = typeof deps.callModel === 'function' ? deps.callModel : defaultCallModel
+  const callModel = typeof deps.callModel === 'function'
+    ? deps.callModel
+    : (task, prompt, opts) => defaultCallModel(task, prompt, { ctx: deps.ctx, ...opts })
 
   if (!projectId) throw badInput('缺少项目 ID。', '请从项目列表重新打开项目。')
   if (!MODES.has(mode)) throw badInput('生成方式只能是快速、深度或规则模板。', '请重新选择生成方式。')
-  if (!Number.isInteger(countPerPage) || countPerPage < 3 || countPerPage > 10) {
-    throw badInput('每页用例数量必须是 3 到 10 之间的整数。', '请调整数量后重试。')
+  if (!Number.isInteger(countPerPage) || (countPerPage !== 0 && (countPerPage < 1 || countPerPage > 20))) {
+    throw badInput('每页用例数量必须是 0（自适应）或 1 到 20 之间的整数。', '请调整数量后重试。')
   }
   if (textLength(focus) > 200) throw badInput('关注点最多允许 200 个字符。', '请缩短关注点后重试。')
   if (pageIds.length === 0) throw badInput('请至少选择一个页面。', '请在页面列表勾选页面后重试。')
@@ -346,6 +351,8 @@ export async function generateCases(options = {}) {
   for (let index = 0; index < selected.length; index += 1) {
     ensureNotAborted(signal)
     const page = selected[index]
+    notify(ctl, index, page.name)
+    note(ctl, `正在为页面「${page.name}」生成用例（${index + 1}/${selected.length}）...`)
     const pageStartedAt = nowIsoOf(deps)
     let normalized = []
     try {
@@ -457,7 +464,7 @@ export function designGenerateHandler(deps = {}) {
         pageIds: { type: 'array', max: 50, item: { type: 'string', min: 1, max: 64 } },
         mode: { type: 'enum', values: ['fast', 'deep', 'rule'] },
         focus: { type: 'string', min: 0, max: 200, optional: true },
-        countPerPage: { type: 'int', min: 3, max: 10, optional: true },
+        countPerPage: { type: 'int', min: 0, max: 20, optional: true },
       },
       async handler({ projectId, pageIds, mode, focus, countPerPage }) {
         const project = await getProject(projectId)
@@ -490,7 +497,7 @@ export function designGenerateHandler(deps = {}) {
             mode,
             focus: focus ?? '',
             countPerPage: countPerPage ?? DEFAULT_COUNT,
-            deps: { callModel, hostSession, log, ctl, now: deps.now },
+            deps: { callModel, hostSession, log, ctl, now: deps.now, ctx: deps.ctx },
           }),
         })
       },

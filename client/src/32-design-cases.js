@@ -6,9 +6,9 @@ var DESIGN_MODE_OPTIONS = Object.freeze([
   { value: "deep", label: "深度", hint: "模型会自己读取源码再写用例，更贴近真实逻辑，耗时和花费更高。" },
   { value: "rule", label: "规则模板（不用模型）", hint: "不调用模型，按固定规则生成，默认不纳入评审。" },
 ]);
-var DESIGN_GENERATE_MIN = 3;
-var DESIGN_GENERATE_MAX = 10;
-var DESIGN_GENERATE_DEFAULT = 5;
+var DESIGN_GENERATE_MIN = 0;
+var DESIGN_GENERATE_MAX = 20;
+var DESIGN_GENERATE_DEFAULT = 0;
 var DESIGN_BAR_STYLE = Object.freeze({
   display: "flex", alignItems: "center", gap: "var(--zc-sp-2)", flexWrap: "wrap",
   padding: "var(--zc-sp-2)", border: "1px solid var(--zc-border)",
@@ -98,8 +98,8 @@ function GenerateDialog(props) {
       setError("请先在左侧勾选至少 1 个页面。");
       return;
     }
-    if (!Number.isInteger(number) || number < DESIGN_GENERATE_MIN || number > DESIGN_GENERATE_MAX) {
-      setError(`每个页面的条数需要是 ${DESIGN_GENERATE_MIN}～${DESIGN_GENERATE_MAX} 之间的整数。`);
+    if (!Number.isInteger(number) || (number !== 0 && (number < 1 || number > DESIGN_GENERATE_MAX))) {
+      setError(`条数需为 0（自适应，有多少测多少）或 1～${DESIGN_GENERATE_MAX} 的整数。`);
       return;
     }
     if ([...focusText].length > 200) {
@@ -165,7 +165,7 @@ function GenerateDialog(props) {
       }, option.label))),
     h("p", { className: "zc-field__hint" },
       (DESIGN_MODE_OPTIONS.find(item => item.value === mode) || DESIGN_MODE_OPTIONS[0]).hint)),
-  h(Field, { label: "每个页面条数", required: true },
+  h(Field, { label: "每个页面条数", hint: "填 0 表示自适应（按页面复杂度有多少测多少，推荐）；也可填 1～20。" },
     h(TextInput, {
       ariaLabel: "每个页面条数",
       value: count,
@@ -198,6 +198,36 @@ function CasesPanel(props) {
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const tplFileRef = useRef(null);
+
+  const uploadTemplate = async file => {
+    if (!file || !projectId) return;
+    setBusy(true); setActionError(null);
+    try {
+      const resp = await fetch("/api/dumate-case-template", {
+        method: "POST",
+        headers: { "X-Zhice-Template-Name": encodeURIComponent(file.name) },
+        body: file,
+      });
+      const json = await resp.json().catch(parseErr => {
+        console.warn("[zhice] 模板响应解析失败：", parseErr);
+        return null;
+      });
+      if (!resp.ok || !json || json.ok !== true) {
+        throw new Error((json && json.error && json.error.message) || `模板解析失败（HTTP ${resp.status}）`);
+      }
+      const headers = Array.isArray(json.data && json.data.headers) ? json.data.headers : [];
+      const mappings = (json.data && json.data.mappings) || {};
+      await api("design.updateTemplate", { projectId, template: { headers, mappings, fileName: file.name } });
+      showToast(`已导入模板「${file.name}」（${headers.length} 列），生成与导出将优先使用该模板`, { tone: "ok" });
+      if (typeof onReload === "function") await onReload();
+    } catch (err) {
+      setActionError(err);
+      showToast(apiErrorMessage(err), { tone: "err" });
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const cases = casesFile && Array.isArray(casesFile.cases) ? casesFile.cases : [];
   const version = casesFile && Number(casesFile.version) ? Number(casesFile.version) : 0;
@@ -210,6 +240,15 @@ function CasesPanel(props) {
     ? caseSelection.size
     : (caseSelection && typeof caseSelection.size === "number" ? caseSelection.size : 0);
   const filtered = useMemo(() => filterCases(cases, filters || {}), [cases, filters]);
+  const casePageOptions = useMemo(() => {
+    const usedIds = new Set(cases.map(item => item && item.pageId).filter(Boolean));
+    const activeId = (filters && filters.pageId) || "";
+    return [{ value: "", label: "页面：全部" }].concat(
+      (pages || [])
+        .filter(page => page && (usedIds.has(page.id) || page.id === activeId))
+        .map(page => ({ value: page.id, label: page.name || page.route || page.id })),
+    );
+  }, [cases, pages, filters]);
   const selectedPages = useMemo(
     () => (pages || []).filter(page => (selectedPageIds || []).indexOf(page.id) >= 0),
     [pages, selectedPageIds],
@@ -275,20 +314,20 @@ function CasesPanel(props) {
   };
 
   const columns = [
-    { key: "id", title: "编号", width: 82 },
+    { key: "id", title: "编号", width: 76 },
     { key: "title", title: "标题", render: item => h("span", { title: item.title }, item.title || "—") },
-    { key: "page", title: "页面", width: 120, render: item => pageNameOf(pages, item.pageId) },
-    { key: "priority", title: "优先级", width: 74 },
-    { key: "origin", title: "来源", width: 136, render: item => caseOriginCell(item) },
+    { key: "page", title: "页面", width: 96, render: item => pageNameOf(pages, item.pageId) },
+    { key: "priority", title: "优先级", width: 68 },
+    { key: "origin", title: "来源", width: 108, render: item => caseOriginCell(item) },
     {
       key: "included",
-      title: "是否纳入",
-      width: 90,
+      title: "纳入",
+      width: 68,
       render: item => (item.included === true ? "纳入" : "已排除"),
     },
   ];
 
-  const filterRow = h("div", { className: "zc-row" },
+  const filterRow = h("div", { className: "zc-toolbar-filters" },
     h(TextInput, {
       ariaLabel: "搜索用例",
       value: (filters && filters.query) || "",
@@ -300,16 +339,14 @@ function CasesPanel(props) {
       ariaLabel: "按页面筛选",
       value: (filters && filters.pageId) || "",
       zcId: "design.filterPage",
-      options: [{ value: "", label: "全部页面" }].concat(
-        (pages || []).map(page => ({ value: page.id, label: page.name || page.route || page.id })),
-      ),
+      options: casePageOptions,
       onChange: event => setFilters({ ...(filters || {}), pageId: event.target.value }),
     }),
     h(Select, {
       ariaLabel: "按优先级筛选",
       value: (filters && filters.priority) || "",
       zcId: "design.filterPriority",
-      options: [{ value: "", label: "全部优先级" }].concat(
+      options: [{ value: "", label: "优先级：全部" }].concat(
         Object.keys(PRIORITY_LABELS).map(key => ({ value: key, label: PRIORITY_LABELS[key] })),
       ),
       onChange: event => setFilters({ ...(filters || {}), priority: event.target.value }),
@@ -318,7 +355,7 @@ function CasesPanel(props) {
       ariaLabel: "按来源筛选",
       value: (filters && filters.origin) || "",
       zcId: "design.filterOrigin",
-      options: [{ value: "", label: "全部来源" }].concat(
+      options: [{ value: "", label: "来源：全部" }].concat(
         Object.keys(ORIGIN_LABELS).map(key => ({ value: key, label: ORIGIN_LABELS[key] })),
       ),
       onChange: event => setFilters({ ...(filters || {}), origin: event.target.value }),
@@ -339,13 +376,18 @@ function CasesPanel(props) {
       h("strong", null, `用例（${formatNumber(cases.length)} 条，已纳入 ${formatNumber(includedCount)}）`),
       h("span", { className: "zc-muted" }, versionText),
       h("span", { className: "zc-spacer" }),
-      h(Button, {
-        zcId: "design.generate",
-        disabled: generateDisabled,
-        disabledReason: generateReason,
-        onClick: onOpenGenerate,
-      }, "生成用例…"),
       h(Button, { zcId: "design.addCase", onClick: () => onOpenEditor(null) }, "+ 新增"),
+      h(Button, {
+        zcId: "design.importTemplate",
+        disabled: busy,
+        disabledReason: "正在处理其它操作，请稍候。",
+        onClick: () => { if (tplFileRef.current) tplFileRef.current.click(); },
+      }, "导入模板…"),
+      h("input", {
+        ref: tplFileRef, type: "file", accept: ".csv,.xlsx,.xls", style: { display: "none" },
+        "data-zc-id": "design.templateFile",
+        onChange: e => { const f = e.target.files && e.target.files[0]; if (f) uploadTemplate(f); e.target.value = ""; },
+      }),
       h(Button, {
         zcId: "design.exportCsv",
         disabled: cases.length === 0 || busy,
@@ -372,17 +414,18 @@ function CasesPanel(props) {
       ? h(Notice, { tone: "ok", zcId: "design.confirmed" },
         `已定稿第 ${formatNumber(confirmedVersion)} 版，可以进入评审；定稿后再改用例需要重新定稿。`)
       : null,
-    h(DataTable, {
-      columns,
-      rows: filtered,
-      rowKey: "id",
-      selectable: true,
-      selectedIds: Array.from(caseSelection || []),
-      onSelectChange: selectRows,
-      onRowClick: item => onOpenEditor(item),
-      empty: casesEmptyState(pageCount || 0, cases.length),
-      zcId: "design.caseRow",
-    }),
+    h("div", { className: "zc-cases-table-wrap" },
+      h(DataTable, {
+        columns,
+        rows: filtered,
+        rowKey: "id",
+        selectable: true,
+        selectedIds: Array.from(caseSelection || []),
+        onSelectChange: selectRows,
+        onRowClick: item => onOpenEditor(item),
+        empty: casesEmptyState(pageCount || 0, cases.length),
+        zcId: "design.caseRow",
+      })),
     selectedCount > 0
       ? h("div", { className: "zc-row", style: DESIGN_BAR_STYLE, "data-zc-id": "design.bulk" },
         confirmDelete

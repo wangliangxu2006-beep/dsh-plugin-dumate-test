@@ -157,8 +157,12 @@ function Notice(props) {
       role: safeTone === "err" ? "alert" : "status",
       "data-zc-id": zcId,
     },
-    title ? h("div", { className: "zc-notice__title" }, title) : null,
-    h("div", { className: "zc-notice__body" }, children),
+    h(
+      "div",
+      { className: "zc-notice__content" },
+      title ? h("div", { className: "zc-notice__title" }, title) : null,
+      children ? h("div", { className: "zc-notice__body" }, children) : null,
+    ),
     action ? h("div", { className: "zc-notice__action" }, action) : null,
   );
 }

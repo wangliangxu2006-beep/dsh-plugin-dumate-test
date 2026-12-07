@@ -114,9 +114,7 @@ function TopBar(props) {
   const runtimeText = !known ? "运行环境：检查中" : (ready ? "运行环境：可用" : "运行环境：未安装");
   return h("header", { className: "zc-topbar" },
     h("div", { className: "zc-topbar__brand" },
-      h("span", { className: "zc-topbar__title" }, "智测工坊"),
-      h("span", { className: "zc-topbar__project" },
-        project ? `· ${project.name || "未命名项目"}` : "· 还没有项目")),
+      h("span", { className: "zc-topbar__title" }, "智测工坊")),
     narrow ? h("div", { className: "zc-topbar__project-wrap" },
       h(Button, {
         variant: "text", zcId: "top.projectMenu", title: "切换项目", ariaExpanded: menuOpen, ariaHaspopup: "menu",
@@ -197,13 +195,14 @@ function StepNav(props) {
     STEPS.map((step, index) => {
       const status = project ? stageStatusOf(project, step.key) : "todo";
       const active = step.key === currentStep;
+      const mod = status === "done" ? " zc-stepnav__item--done" : (status === "locked" ? " zc-stepnav__item--locked" : "");
       return h("button", {
         key: step.key, type: "button",
-        className: `zc-stepnav__item${active ? " zc-stepnav__item--active" : ""}`,
+        className: `zc-stepnav__item${active ? " zc-stepnav__item--active" : ""}${mod}`,
         "data-zc-id": `nav.step.${step.key}`, "aria-current": active ? "step" : undefined,
         onClick: () => onSelect(step.key),
       },
-      h("span", { className: "zc-stepnav__num", "aria-hidden": "true" }, String(index + 1)),
+      h("span", { className: "zc-stepnav__num", "aria-hidden": "true" }, status === "done" ? "✓" : String(index + 1)),
       h("span", { className: "zc-stepnav__name" }, step.label),
       step.optional ? h("span", { className: "zc-stepnav__optional zc-muted" }, "可选") : null,
       h(StageBadge, { status }));
@@ -238,7 +237,7 @@ function Workspace(props) {
   const status = project ? stageStatusOf(project, step.key) : "todo";
   const Page = stepPageOf(step.key);
   const Actions = typeof STEP_ACTIONS[step.key] === "function" ? STEP_ACTIONS[step.key] : null;
-  const showNotice = Boolean(project) && (status === "locked" || status === "stale");
+  const showNotice = Boolean(project) && ((status === "locked" && step.key !== "apitest") || status === "stale");
   return h("section", { className: "zc-workspace", "aria-label": step.label },
     h("div", { className: "zc-workspace__head" },
       h("div", { className: "zc-workspace__heading" },
@@ -435,10 +434,11 @@ function App(props) {
   }, [dialog, handleDeleted]);
   const handleTaskDismiss = useCallback(() => setActiveTaskId(""), []);
   let dialogView = null;
+  const closeSettings = useCallback(() => { setDialog(null); loadBootstrap({ showLoading: false }); }, [loadBootstrap]);
   if (dialog && dialog.type === "settings") {
     dialogView = typeof SettingsDialog === "function"
-      ? h(SettingsDialog, { open: true, ctx, tab: dialog.payload.tab, initialTab: dialog.payload.tab, onClose: closeDialog })
-      : h(Dialog, { open: true, title: "设置", onClose: closeDialog, width: 520, footer: h(Button, { onClick: closeDialog }, "关闭") },
+      ? h(SettingsDialog, { open: true, ctx, tab: dialog.payload.tab, initialTab: dialog.payload.tab, onClose: closeSettings })
+      : h(Dialog, { open: true, title: "设置", onClose: closeSettings, width: 520, footer: h(Button, { onClick: closeSettings }, "关闭") },
         h(Notice, { tone: "info", title: "设置页面正在改版" }, "后续任务会接入设置页。现在可以先在项目配置里填写需要的信息。"));
   } else if (dialog && dialog.type === "newProject") {
     dialogView = typeof NewProjectDialog === "function"
@@ -463,15 +463,13 @@ function App(props) {
     });
   }
   if (boot.loading) {
-    return h("div", { className: "zc-app" },
-      h("main", { className: "zc-main zc-main--center" },
-        h(Empty, { title: "正在载入智测工坊", description: "正在读取项目和运行环境状态。" })),
+    return h("div", { className: "zc-app zc-app--single" },
+      h("main", { className: "zc-main zc-main--center" }, h(Empty, { title: "正在载入智测工坊", description: "正在读取项目和运行环境状态。" })),
       h(ToastViewport));
   }
   if (boot.error) {
-    return h("div", { className: "zc-app" },
-      h("main", { className: "zc-main zc-main--center" },
-        h(ErrorBox, { error: boot.error, onRetry: () => loadBootstrap() })),
+    return h("div", { className: "zc-app zc-app--single" },
+      h("main", { className: "zc-main zc-main--center" }, h(ErrorBox, { error: boot.error, onRetry: () => loadBootstrap() })),
       h(ToastViewport));
   }
   const topbar = h(TopBar, {
@@ -480,13 +478,13 @@ function App(props) {
   });
   const taskbar = activeTaskId ? h(TaskBarHost, { ctx, activeTaskId, onTaskSettled, onDismiss: handleTaskDismiss }) : null;
   if (boot.projects.length === 0) {
-    return h("div", { className: "zc-app" }, h(LegacyBanner, { legacy: boot.legacy, onImported: () => loadBootstrap({ showLoading: false }), onDismiss: () => loadBootstrap({ showLoading: false }) }), topbar,
+    return h("div", { className: "zc-app zc-app--single" }, topbar, h(LegacyBanner, { legacy: boot.legacy, onImported: () => loadBootstrap({ showLoading: false }), onDismiss: () => loadBootstrap({ showLoading: false }) }),
       h("main", { className: "zc-main" },
         h(WelcomePage, { onNew: openNewProject, onCheckRuntime: () => openSettings("runtime") })),
       dialogView, h(ToastViewport));
   }
   const step = stepOf(currentStep) || STEPS[0];
-  return h("div", { className: "zc-app" }, h(LegacyBanner, { legacy: boot.legacy, onImported: () => loadBootstrap({ showLoading: false }), onDismiss: () => loadBootstrap({ showLoading: false }) }), topbar,
+  return h("div", { className: "zc-app" }, topbar, h(LegacyBanner, { legacy: boot.legacy, onImported: () => loadBootstrap({ showLoading: false }), onDismiss: () => loadBootstrap({ showLoading: false }) }),
     narrow ? null : h(ProjectList, {
       projects: boot.projects, currentId: currentProjectId, tasks: boot.tasks, narrow,
       onSelect: selectProject, onNew: openNewProject, onDelete: requestDelete, onRename: requestRename,

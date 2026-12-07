@@ -34,7 +34,7 @@ function LegacyBanner(props) {
       showToast(apiErrorMessage(requestError), { tone: "err" });
     }
   };
-  return h(Notice, {
+  return h("div", { className: "zc-legacy-banner" }, h(Notice, {
     tone: "warn",
     zcId: "legacy.banner",
     title: `发现旧版数据（${formatNumber(projects)} 个项目、${formatNumber(models)} 个模型），是否导入？`,
@@ -50,5 +50,5 @@ function LegacyBanner(props) {
   },
   h("p", { className: "zc-muted", "data-zc-id": "legacy.description" },
     "只导入项目、用例、自配模型、用量累计值和仓库配置；旧的评审记录与接口测试记录格式不兼容，不会导入。旧文件会保留。"),
-  error ? h(ErrorBox, { error, zcId: "legacy.error" }) : null);
+  error ? h(ErrorBox, { error, zcId: "legacy.error" }) : null));
 }

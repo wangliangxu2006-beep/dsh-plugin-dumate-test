@@ -163,7 +163,8 @@ function prepareCandidates(candidates) {
       inputs: uniqueStrings(page.controls?.inputs).slice(0, 6),
     },
     apis: uniqueStrings(page.apis).slice(0, 6),
-    selected: true,
+    // 推测路由默认不选中，避免自动生成并测试实际不存在的路由
+    selected: page.guessed !== true,
     manual: false,
   }))
 }

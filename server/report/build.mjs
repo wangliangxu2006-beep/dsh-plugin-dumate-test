@@ -287,7 +287,9 @@ async function defaultCallModel(task, prompt, options) {
 }
 
 function resolveCallModel(deps) {
-  return typeof deps?.callModel === 'function' ? deps.callModel : defaultCallModel
+  return typeof deps?.callModel === 'function'
+    ? deps.callModel
+    : (task, prompt, opts) => defaultCallModel(task, prompt, { ctx: deps?.ctx, ...opts })
 }
 
 function casesOf(casesFile) {
@@ -515,6 +517,7 @@ export function reportHandlers(deps = {}) {
     : (deps.queue ? async () => deps.queue : async () => (await import('../tasks/queue.mjs')).taskQueue)
   const runDeps = {
     log,
+    ctx: deps.ctx,
     stateDir: deps.stateDir,
     now: deps.now,
     callModel: deps.callModel,

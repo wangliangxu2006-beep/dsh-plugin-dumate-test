@@ -345,29 +345,28 @@ function SettingsModelsTab({ ctx, onClose }) {
   const renderLimit = (card, isHost) => {
     const limit = card.limit || {};
     const draft = draftOf(card);
-    return h("div", { className: "zc-col" },
-      h("div", { className: "zc-row" },
-        h("span", null, limit.tokens > 0
-          ? `用量上限 ${formatNumber(limit.tokens)} / ${settingsLimitLabel(limit.reset)}`
-          : "用量上限 未设置"),
-        limit.tokens > 0 ? h("span", { className: "zc-muted" }, `已用 ${settingsLimitPercent(limit)}%`) : null,
-        limit.reached ? h("span", { className: "zc-chip zc-chip--failed" }, "已达上限") : null),
-      limit.tokens > 0 ? h(ProgressBar, { done: limit.used, total: limit.tokens, label: "用量上限" }) : null,
-      h("div", { className: "zc-row" },
-        h(TextInput, {
-          value: draft.tokens, type: "number", inputMode: "numeric", zcId: "set.models.limit",
-          placeholder: "上限 tokens，0 表示不设", ariaLabel: `${card.name || "模型"} 用量上限`,
-          onChange: event => changeDraft(card.id, { tokens: event.target.value }),
-        }),
-        h(Select, {
-          value: draft.reset, zcId: "set.models.limit.reset", ariaLabel: `${card.name || "模型"} 上限周期`,
-          options: SETTINGS_LIMIT_RESETS,
-          onChange: event => changeDraft(card.id, { reset: event.target.value }),
-        }),
-        h(Button, {
-          zcId: "set.models.limit.save", disabled: busy === `${card.id}:limit`,
-          disabledReason: "正在保存上限。", onClick: () => saveLimit(card, isHost),
-        }, "保存上限")));
+    return h("details", { className: "zc-details" },
+      h("summary", { className: "zc-details__summary" },
+        limit.tokens > 0
+          ? `用量上限：${formatNumber(limit.tokens)} / ${settingsLimitLabel(limit.reset)}（已用 ${settingsLimitPercent(limit)}%）`
+          : "高级：用量上限（未设置）"),
+      h("div", { className: "zc-col" },
+        limit.tokens > 0 ? h(ProgressBar, { done: limit.used, total: limit.tokens, label: "用量上限" }) : null,
+        h("div", { className: "zc-toolbar-filters" },
+          h(TextInput, {
+            value: draft.tokens, type: "number", inputMode: "numeric", zcId: "set.models.limit",
+            placeholder: "上限 tokens，0 不设", ariaLabel: `${card.name || "模型"} 用量上限`,
+            onChange: event => changeDraft(card.id, { tokens: event.target.value }),
+          }),
+          h(Select, {
+            value: draft.reset, zcId: "set.models.limit.reset", ariaLabel: `${card.name || "模型"} 上限周期`,
+            options: SETTINGS_LIMIT_RESETS,
+            onChange: event => changeDraft(card.id, { reset: event.target.value }),
+          }),
+          h(Button, {
+            zcId: "set.models.limit.save", disabled: busy === `${card.id}:limit`,
+            disabledReason: "正在保存上限。", onClick: () => saveLimit(card, isHost),
+          }, "保存上限"))));
   };
 
   const renderCard = (card, isHost) => {
@@ -419,39 +418,38 @@ function SettingsModelsTab({ ctx, onClose }) {
       custom.length === 0
         ? h("p", { className: "zc-muted" }, "还没有自配模型。可以添加一个，用于中转或备用。")
         : custom.map(card => renderCard(card, false))) : null,
-    data ? h("div", { className: "zc-col", "data-zc-id": "set.models.routing" },
-      h("h3", { style: { margin: 0 } }, "任务分配"),
-      SETTINGS_ROUTING_ROWS.map(row => {
-        const entry = (routing && routing[row.key]) || { primary: "host", fallback: "" };
-        return h("div", { key: row.key, className: "zc-row" },
-          h("span", { style: { minWidth: "96px" } }, row.label),
-          h("span", { className: "zc-muted" }, "首选"),
+    data ? h("details", { className: "zc-details", "data-zc-id": "set.models.routing" },
+      h("summary", { className: "zc-details__summary" }, "高级：任务分配与并发设置"),
+      h("div", { className: "zc-col" },
+        SETTINGS_ROUTING_ROWS.map(row => {
+          const entry = (routing && routing[row.key]) || { primary: "host", fallback: "" };
+          return h("div", { key: row.key, className: "zc-toolbar-filters" },
+            h("span", { style: { minWidth: "96px", fontWeight: 600 } }, row.label),
+            h(Select, {
+              value: entry.primary || "", zcId: `set.models.routing.${row.key}.primary`,
+              ariaLabel: `${row.label} 首选模型`, options: modelOptions,
+              onChange: event => updateRouting(row.key, "primary", event.target.value),
+            }),
+            h(Select, {
+              value: entry.fallback || "", zcId: `set.models.routing.${row.key}.fallback`,
+              ariaLabel: `${row.label} 备选模型`, options: modelOptions,
+              onChange: event => updateRouting(row.key, "fallback", event.target.value),
+            }));
+        }),
+        h("div", { className: "zc-row" },
+          h(Button, {
+            variant: "primary", zcId: "set.models.routing.save", disabled: busy === "routing",
+            disabledReason: "正在保存任务分配。", onClick: saveRouting,
+          }, "保存"),
+          h("span", { className: "zc-muted" }, "达到用量上限的模型会被跳过，下一次生成自动使用备选模型。")),
+        h("div", { className: "zc-row" },
+          h("span", null, "同时运行的模型请求数"),
           h(Select, {
-            value: entry.primary || "", zcId: `set.models.routing.${row.key}.primary`,
-            ariaLabel: `${row.label} 首选模型`, options: modelOptions,
-            onChange: event => updateRouting(row.key, "primary", event.target.value),
-          }),
-          h("span", { className: "zc-muted" }, "备选"),
-          h(Select, {
-            value: entry.fallback || "", zcId: `set.models.routing.${row.key}.fallback`,
-            ariaLabel: `${row.label} 备选模型`, options: modelOptions,
-            onChange: event => updateRouting(row.key, "fallback", event.target.value),
-          }));
-      }),
-      h("div", { className: "zc-row" },
-        h(Button, {
-          variant: "primary", zcId: "set.models.routing.save", disabled: busy === "routing",
-          disabledReason: "正在保存任务分配。", onClick: saveRouting,
-        }, "保存"),
-        h("span", { className: "zc-muted" }, "达到用量上限的模型会被跳过，下一次生成自动使用备选模型。"))) : null,
-    data ? h("div", { className: "zc-row" },
-      h("span", null, "同时运行的模型请求数"),
-      h(Select, {
-        value: concurrency, zcId: "set.models.concurrency", ariaLabel: "同时运行的模型请求数",
-        options: [1, 2, 3, 4, 5, 6].map(value => ({ value: String(value), label: String(value) })),
-        disabled: busy === "concurrency", disabledReason: "正在保存。",
-        onChange: event => changeConcurrency(event.target.value),
-      })) : null,
+            value: concurrency, zcId: "set.models.concurrency", ariaLabel: "同时运行的模型请求数",
+            options: [1, 2, 3, 4, 5, 6].map(value => ({ value: String(value), label: String(value) })),
+            disabled: busy === "concurrency", disabledReason: "正在保存。",
+            onChange: event => changeConcurrency(event.target.value),
+          })))) : null,
     h(BalanceConsentDialog, { open: consentOpen, ctx, onClose: () => setConsentOpen(false), onDone: consentDone }),
     h(ModelEditDialog, {
       open: editOpen, ctx, model: editTarget,

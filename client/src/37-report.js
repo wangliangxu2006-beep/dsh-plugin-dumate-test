@@ -247,13 +247,6 @@ function ReportPage(props) {
 
   return h(Fragment, null,
     h("section", { className: "zc-col", "aria-label": "报告", "data-zc-id": "report.page" },
-      h("div", { className: "zc-row" },
-        h("span", null, "报告列表"),
-        h("span", { className: "zc-spacer" }),
-        h(Button, {
-          variant: "primary", zcId: "report.generate", onClick: openGenerate,
-          disabled: Boolean(generateDisabledReason), disabledReason: generateDisabledReason,
-        }, generating ? "生成中…" : "生成报告…")),
       generating
         ? h("div", { className: "zc-col", "data-zc-id": "report.generating" },
           h(Notice, { tone: "info", title: "正在生成报告…" }, "报告生成在后台进行，可以继续查看已有报告；完成后列表自动刷新。"),
@@ -265,11 +258,7 @@ function ReportPage(props) {
       reports.length === 0 && !loading
         ? h(Empty, {
           zcId: "report.empty", title: "还没有生成报告",
-          description: "完成一次评审后，点「生成报告」就能得到带证据的报告。",
-          action: h(Button, {
-            variant: "primary", zcId: "report.generate.empty", onClick: openGenerate,
-            disabled: !latestRun, disabledReason: "至少有一次评审运行后才能生成报告。",
-          }, "生成报告…"),
+          description: "完成一次评审后，点右上角「生成报告…」就能得到带证据的报告。",
         })
         : null,
       reports.length > 0 ? h("div", { className: "zc-col", "data-zc-id": "report.list" }, rows) : null,
@@ -320,5 +309,5 @@ STEP_ACTIONS.report = function ReportActions() {
     h(Button, {
       zcId: "report.export", disabled: !state.hasReport, disabledReason: "还没有生成报告。",
       onClick: () => { if (typeof REPORT_ACTIONS.export === "function") REPORT_ACTIONS.export(); },
-    }, "导出到源码目录 / 提交 Git…"));
+    }, "导出 / 提交 Git…"));
 };

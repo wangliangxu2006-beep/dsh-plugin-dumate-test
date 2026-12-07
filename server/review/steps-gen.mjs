@@ -268,7 +268,9 @@ function indexReply(replyText) {
  * 模型调用失败或回复不可用时，本批尚未产出步骤的用例不写入（不造默认步骤）。
  */
 async function runBatch({ project, route, whitelist, cases, deps, ctl, frontendUrl, disabledSelectors }) {
-  const callModel = typeof deps.callModel === 'function' ? deps.callModel : defaultCallModel
+  const callModel = typeof deps.callModel === 'function'
+    ? deps.callModel
+    : (task, prompt, opts) => defaultCallModel(task, prompt, { ctx: deps.ctx, ...opts })
   const log = deps.log ?? defaultLog
   const records = new Map()
   const failedIds = new Set()
@@ -500,7 +502,9 @@ export async function aiFixCaseSteps(options = {}) {
   const probed = await whitelistOfRoute(project, route, deps)
   if (!probed.ok) throw new AppError('TARGET_UNREACHABLE', `页面 ${route} 元素抓取失败：${probed.detail}，暂时不能修复步骤。`, '请确认被测系统可以正常打开后重试。')
   if (probed.whitelist.length === 0) throw new AppError('TARGET_UNREACHABLE', `页面 ${route} 没有抓取到可用元素，暂时不能修复步骤。`, '请确认页面已经加载出可操作的元素后重试。')
-  const callModel = typeof deps.callModel === 'function' ? deps.callModel : defaultCallModel
+  const callModel = typeof deps.callModel === 'function'
+    ? deps.callModel
+    : (task, prompt, opts) => defaultCallModel(task, prompt, { ctx: deps.ctx, ...opts })
   const prompt = buildAiFixPrompt({ caseTitle: caseItem.title, expected: caseItem.expected, steps: item.steps, failedStep, error: errorText, whitelist: probed.whitelist })
   let reply
   try { reply = await callModel('review_steps', prompt, { signal }) } catch (error) {

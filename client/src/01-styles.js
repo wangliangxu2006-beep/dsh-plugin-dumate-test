@@ -1,10 +1,12 @@
-// 设计令牌与全部基础组件样式。
-// R9：这是唯一允许出现字面颜色的文件，且字面颜色只出现在下方令牌定义里；
-// 其余样式一律使用 var(--zc-*) 或 color-mix 派生。
+// 设计令牌与全部基础组件样式（R9：仅本文件令牌定义允许字面颜色）。
 var ZC_STYLES = `
 [data-zc] {
   /* 颜色：优先取宿主变量 */
-  --zc-bg:        var(--dsw-alias-bg-base, Canvas);
+  --zc-bg:        var(--dsw-alias-bg-base, #ffffff);
+  --zc-panel-bg:  #ffffff;
+  --zc-term-bg:   #0f172a;
+  --zc-term-text: #e2e8f0;
+  --zc-card-shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
   --zc-text:      var(--dsw-alias-label-primary, CanvasText);
   --zc-text-2:    var(--dsw-alias-label-secondary, GrayText);
   --zc-border:    var(--dsw-alias-border-l1, color-mix(in srgb, CanvasText 16%, Canvas));
@@ -35,7 +37,8 @@ var ZC_STYLES = `
   line-height: 1.6;
 }
 @media (prefers-color-scheme: dark) {
-  [data-zc] { --zc-accent: var(--dsw-alias-state-business-primary, #6ea2ff);
+  [data-zc] { --zc-panel-bg: #1b1d22;
+              --zc-accent: var(--dsw-alias-state-business-primary, #6ea2ff);
               --zc-ok: var(--dsw-alias-state-success-primary, #6fd09c);
               --zc-warn: var(--dsw-alias-state-warning-primary, #e6b45e);
               --zc-err: var(--dsw-alias-state-error-primary, #f08a80); }
@@ -270,9 +273,11 @@ var ZC_STYLES = `
 .zc-notice--ok { border-left-color: var(--zc-ok); background: var(--zc-ok-soft); }
 .zc-notice--warn { border-left-color: var(--zc-warn); background: var(--zc-warn-soft); }
 .zc-notice--err { border-left-color: var(--zc-err); background: var(--zc-err-soft); }
-.zc-notice__title { font-weight: 600; }
-.zc-notice__body { flex: 1 1 auto; min-width: 0; }
-.zc-notice__action { flex: 0 0 auto; }
+.zc-notice__content { display: flex; flex: 1 1 auto; flex-direction: column; gap: var(--zc-sp-1); min-width: 0; }
+.zc-notice__title { font-weight: 600; line-height: 1.4; }
+.zc-notice__body { min-width: 0; font-size: var(--zc-fs-sm); line-height: 1.5; }
+.zc-notice__body p { margin: 0; }
+.zc-notice__action { flex: 0 0 auto; align-self: center; }
 
 /* ---- Toast ---- */
 .zc-toast-viewport {
@@ -308,16 +313,7 @@ var ZC_STYLES = `
 .zc-toast__text { flex: 1 1 auto; min-width: 0; }
 
 /* ---- 遮罩、对话框、抽屉、菜单 ---- */
-.zc-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 1000;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: var(--zc-sp-4);
-  background: color-mix(in srgb, var(--zc-text) 32%, transparent);
-}
+.zc-overlay { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; padding: var(--zc-sp-4); background: color-mix(in srgb, var(--zc-text) 32%, transparent); }
 .zc-overlay__panel {
   display: flex;
   flex-direction: column;

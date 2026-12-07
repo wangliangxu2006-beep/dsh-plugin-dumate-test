@@ -9,7 +9,6 @@ var zcDesignStateListeners = [];
 var EMPTY_DESIGN_CASES = { version: 0, confirmedVersion: 0, cases: [] };
 var EMPTY_DESIGN_FILTERS = { query: "", pageId: "", priority: "", origin: "" };
 var PAGE_SOURCE_LABELS = Object.freeze({ router: "路由配置", controller: "后端控制器", guess: "推测路由，请核对", manual: "手动" });
-var DESIGN_SPLIT_STYLE = Object.freeze({ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: "var(--zc-sp-3)", alignItems: "start" });
 var DESIGN_PANEL_STYLE = Object.freeze({ display: "flex", flexDirection: "column", gap: "var(--zc-sp-2)", minWidth: 0, padding: "var(--zc-sp-3)", border: "1px solid var(--zc-border)", borderRadius: "var(--zc-radius)", background: "var(--zc-surface)" });
 var DESIGN_ROW_STYLE = Object.freeze({ display: "flex", flexDirection: "column", gap: "var(--zc-sp-1)", padding: "var(--zc-sp-2) 0", borderBottom: "1px solid var(--zc-border)" });
 
@@ -129,7 +128,7 @@ function PageList(props) {
     body = h(Empty, { title: "没有匹配的页面", description: "换一个关键词再试。" });
   } else {
     body = h(Fragment, null,
-      h("div", { className: "zc-col", style: { gap: 0 } },
+      h("div", { className: "zc-col zc-design-pages-scroll", style: { gap: 0 } },
         visible.map(page => {
           const editing = editId === page.id;
           const sourceLabel = PAGE_SOURCE_LABELS[page.routeSource] || page.routeSource || "";
@@ -420,7 +419,7 @@ function DesignPage(props) {
 
   return h(Fragment, null,
     panelError ? h(ErrorBox, { error: panelError, onRetry: () => load(), zcId: "design.error" }) : null,
-    h("div", { style: DESIGN_SPLIT_STYLE },
+    h("div", { className: "zc-design-split" },
       h(PageList, pageListProps),
       typeof CasesPanel === "function"
         ? h(CasesPanel, casesPanelProps)

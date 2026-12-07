@@ -303,6 +303,7 @@ export function createRouter(deps = {}) {
     queueOf,
     queue: deps.queue,
     log: deps.log,
+    ctx: deps.ctx,
     stateDir: deps.stateDir,
     now: deps.now,
     callModel: deps.callModel,

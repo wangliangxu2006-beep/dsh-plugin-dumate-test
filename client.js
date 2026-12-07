@@ -404,13 +404,15 @@ window.__ModuleLoader__.load({
     }
 
     // ---- 01-styles.js ----
-    // 设计令牌与全部基础组件样式。
-    // R9：这是唯一允许出现字面颜色的文件，且字面颜色只出现在下方令牌定义里；
-    // 其余样式一律使用 var(--zc-*) 或 color-mix 派生。
+    // 设计令牌与全部基础组件样式（R9：仅本文件令牌定义允许字面颜色）。
     var ZC_STYLES = `
     [data-zc] {
       /* 颜色：优先取宿主变量 */
-      --zc-bg:        var(--dsw-alias-bg-base, Canvas);
+      --zc-bg:        var(--dsw-alias-bg-base, #ffffff);
+      --zc-panel-bg:  #ffffff;
+      --zc-term-bg:   #0f172a;
+      --zc-term-text: #e2e8f0;
+      --zc-card-shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
       --zc-text:      var(--dsw-alias-label-primary, CanvasText);
       --zc-text-2:    var(--dsw-alias-label-secondary, GrayText);
       --zc-border:    var(--dsw-alias-border-l1, color-mix(in srgb, CanvasText 16%, Canvas));
@@ -441,7 +443,8 @@ window.__ModuleLoader__.load({
       line-height: 1.6;
     }
     @media (prefers-color-scheme: dark) {
-      [data-zc] { --zc-accent: var(--dsw-alias-state-business-primary, #6ea2ff);
+      [data-zc] { --zc-panel-bg: #1b1d22;
+                  --zc-accent: var(--dsw-alias-state-business-primary, #6ea2ff);
                   --zc-ok: var(--dsw-alias-state-success-primary, #6fd09c);
                   --zc-warn: var(--dsw-alias-state-warning-primary, #e6b45e);
                   --zc-err: var(--dsw-alias-state-error-primary, #f08a80); }
@@ -676,9 +679,11 @@ window.__ModuleLoader__.load({
     .zc-notice--ok { border-left-color: var(--zc-ok); background: var(--zc-ok-soft); }
     .zc-notice--warn { border-left-color: var(--zc-warn); background: var(--zc-warn-soft); }
     .zc-notice--err { border-left-color: var(--zc-err); background: var(--zc-err-soft); }
-    .zc-notice__title { font-weight: 600; }
-    .zc-notice__body { flex: 1 1 auto; min-width: 0; }
-    .zc-notice__action { flex: 0 0 auto; }
+    .zc-notice__content { display: flex; flex: 1 1 auto; flex-direction: column; gap: var(--zc-sp-1); min-width: 0; }
+    .zc-notice__title { font-weight: 600; line-height: 1.4; }
+    .zc-notice__body { min-width: 0; font-size: var(--zc-fs-sm); line-height: 1.5; }
+    .zc-notice__body p { margin: 0; }
+    .zc-notice__action { flex: 0 0 auto; align-self: center; }
 
     /* ---- Toast ---- */
     .zc-toast-viewport {
@@ -714,16 +719,7 @@ window.__ModuleLoader__.load({
     .zc-toast__text { flex: 1 1 auto; min-width: 0; }
 
     /* ---- 遮罩、对话框、抽屉、菜单 ---- */
-    .zc-overlay {
-      position: fixed;
-      inset: 0;
-      z-index: 1000;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: var(--zc-sp-4);
-      background: color-mix(in srgb, var(--zc-text) 32%, transparent);
-    }
+    .zc-overlay { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; padding: var(--zc-sp-4); background: color-mix(in srgb, var(--zc-text) 32%, transparent); }
     .zc-overlay__panel {
       display: flex;
       flex-direction: column;
@@ -904,17 +900,30 @@ window.__ModuleLoader__.load({
     // 外壳布局、布局工具类与响应式规则（T27）。
     // R9：本文件只使用 var(--zc-*) 令牌与 color-mix()，不出现任何字面颜色。
     var ZC_LAYOUT_CSS = `
-    /* ---- 三栏布局：顶栏跨两列，项目列表在左，任务栏在底部 ---- */
+    /* ---- 三栏布局：顶栏、提示横幅、任务栏在上方，项目列表在左 ---- */
     .zc-app {
       display: grid;
       grid-template-columns: 220px minmax(0, 1fr);
-      grid-template-rows: auto minmax(0, 1fr) auto;
-      grid-template-areas: "top top" "side main" "task task";
+      grid-template-rows: auto auto auto minmax(0, 1fr);
+      grid-template-areas: "top top" "banner banner" "task task" "side main";
+      width: -webkit-fill-available;
+      width: stretch;
+      overflow: hidden;
       height: -webkit-fill-available;
       height: stretch;
       min-height: 420px;
-      background: var(--zc-bg);
+      background: var(--zc-surface);
       color: var(--zc-text);
+    }
+    .zc-app--single {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-areas: "top" "banner" "task" "main";
+    }
+    .zc-legacy-banner {
+      grid-area: banner;
+      padding: var(--zc-sp-2) var(--zc-sp-4);
+      border-bottom: 1px solid var(--zc-border);
+      background: var(--zc-bg);
     }
     .zc-topbar {
       grid-area: top;
@@ -1090,7 +1099,7 @@ window.__ModuleLoader__.load({
       align-items: center;
       gap: var(--zc-sp-3);
       padding: var(--zc-sp-2) var(--zc-sp-4);
-      border-top: 1px solid var(--zc-border);
+      border-bottom: 1px solid var(--zc-border);
       background: var(--zc-surface);
     }
     .zc-taskbar__main { display: flex; flex: 1 1 auto; flex-direction: column; gap: var(--zc-sp-1); min-width: 0; }
@@ -1117,7 +1126,7 @@ window.__ModuleLoader__.load({
     @media (max-width: 899px) {
       .zc-app {
         grid-template-columns: minmax(0, 1fr);
-        grid-template-areas: "top" "main" "task";
+        grid-template-areas: "top" "banner" "task" "main";
       }
       .zc-sidebar--narrow { display: none; }
       .zc-project-popover { display: block; }
@@ -1172,6 +1181,196 @@ window.__ModuleLoader__.load({
         transition: none !important;
         scroll-behavior: auto !important;
       }
+    }
+
+    /* ---- 视觉优化：实心弹窗、卡片分组、双列网格与紧凑筛选栏 ---- */
+    .zc-overlay__panel {
+      background: var(--zc-panel-bg);
+      box-shadow: 0 12px 36px color-mix(in srgb, var(--zc-text) 18%, transparent);
+    }
+    .zc-card-section {
+      display: flex;
+      flex-direction: column;
+      gap: var(--zc-sp-3);
+      padding: var(--zc-sp-4);
+      border: 1px solid var(--zc-border-2);
+      border-radius: var(--zc-radius-lg);
+      background: var(--zc-surface);
+    }
+    .zc-card-section__title {
+      margin: 0;
+      font-size: var(--zc-fs-md);
+      font-weight: 600;
+      color: var(--zc-text);
+    }
+    .zc-grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--zc-sp-3);
+      align-items: start;
+    }
+    .zc-inline-input-row {
+      display: flex;
+      align-items: center;
+      gap: var(--zc-sp-2);
+    }
+    .zc-inline-input-row .zc-input {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+    .zc-inline-input-row .zc-btn {
+      flex: 0 0 auto;
+      white-space: nowrap;
+    }
+    .zc-toolbar-filters {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--zc-sp-2);
+    }
+    .zc-toolbar-filters .zc-input {
+      flex: 1.3 1 110px;
+      width: auto;
+      min-width: 90px;
+    }
+    .zc-toolbar-filters .zc-select {
+      flex: 1 1 82px;
+      width: auto;
+      min-width: 76px;
+      padding: 0 var(--zc-sp-2);
+    }
+    .zc-readonly-box {
+      padding: var(--zc-sp-2) var(--zc-sp-3);
+      border: 1px solid var(--zc-border-2);
+      border-radius: var(--zc-radius);
+      background: var(--zc-surface-2);
+      color: var(--zc-text-2);
+      font-family: var(--zc-mono);
+      font-size: var(--zc-fs-sm);
+      word-break: break-all;
+    }
+    .zc-details {
+      border: 1px solid var(--zc-border-2);
+      border-radius: var(--zc-radius-lg);
+      background: var(--zc-surface);
+      padding: var(--zc-sp-3) var(--zc-sp-4);
+    }
+    .zc-details__summary {
+      cursor: pointer;
+      font-size: var(--zc-fs-sm);
+      font-weight: 600;
+      color: var(--zc-text-2);
+      user-select: none;
+    }
+    .zc-details[open] .zc-details__summary {
+      margin-bottom: var(--zc-sp-3);
+      color: var(--zc-text);
+    }
+    .zc-settings-scroll-pad { padding-bottom: var(--zc-sp-5); }
+    .zc-design-split {
+      display: grid;
+      grid-template-columns: 260px minmax(0, 1fr);
+      gap: var(--zc-sp-3);
+      align-items: start;
+    }
+    .zc-design-pages-scroll {
+      max-height: 480px;
+      overflow: auto;
+    }
+    .zc-cases-table-wrap .zc-table-wrap {
+      max-height: 480px;
+      overflow: auto;
+    }
+    @media (min-width: 600px) {
+      .zc-cases-table-wrap .zc-table { min-width: 720px; }
+    }
+    @media (max-width: 899px) {
+      .zc-design-split { grid-template-columns: minmax(0, 1fr); }
+    }
+
+    /* ---- 全面视觉精装：立体白卡片、现代 Stepper、光晕焦点、暗黑极客终端 ---- */
+    .zc-topbar { background: var(--zc-panel-bg); box-shadow: var(--zc-card-shadow); z-index: 2; }
+    .zc-sidebar { background: var(--zc-panel-bg); }
+    .zc-workspace { background: var(--zc-surface); }
+    .zc-card-section {
+      background: var(--zc-panel-bg);
+      box-shadow: var(--zc-card-shadow);
+      border-color: var(--zc-border-2);
+    }
+    .zc-details {
+      background: var(--zc-panel-bg);
+      box-shadow: var(--zc-card-shadow);
+    }
+    .zc-input,
+    .zc-select {
+      min-height: 36px;
+      padding: 0 var(--zc-sp-3);
+      border-radius: var(--zc-radius);
+      background: var(--zc-panel-bg);
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .zc-input:focus-visible,
+    .zc-select:focus-visible {
+      outline: none;
+      border-color: var(--zc-accent);
+      box-shadow: 0 0 0 3px var(--zc-accent-soft);
+    }
+    .zc-btn {
+      min-height: 34px;
+      border-radius: var(--zc-radius);
+      font-weight: 500;
+      transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .zc-btn--primary {
+      box-shadow: 0 1px 2px color-mix(in srgb, var(--zc-accent) 28%, transparent);
+    }
+    .zc-stepnav {
+      flex: 0 0 auto;
+      gap: var(--zc-sp-2);
+      padding: 6px var(--zc-sp-4);
+      background: var(--zc-panel-bg);
+    }
+    .zc-stepnav__item {
+      border-radius: 999px;
+      min-height: 32px;
+      padding: 4px 12px;
+      line-height: 1.2;
+      transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+    .zc-stepnav__num { flex-shrink: 0; }
+    .zc-stepnav__item--active {
+      background: var(--zc-accent-soft);
+      border-color: color-mix(in srgb, var(--zc-accent) 45%, transparent);
+      color: var(--zc-accent);
+      font-weight: 600;
+    }
+    .zc-stepnav__item--done .zc-stepnav__num {
+      background: var(--zc-ok);
+      color: var(--zc-panel-bg);
+    }
+    .zc-stepnav__item--locked { opacity: 0.6; }
+    .zc-stepnav .zc-stage {
+      border: 0;
+      background: transparent;
+      padding: 0;
+      font-size: var(--zc-fs-xs);
+      opacity: 0.85;
+    }
+    .zc-task-log {
+      border-color: color-mix(in srgb, var(--zc-term-text) 16%, var(--zc-term-bg));
+      border-radius: var(--zc-radius-lg);
+      padding: var(--zc-sp-3);
+      background: var(--zc-term-bg);
+      color: var(--zc-term-text);
+      line-height: 1.55;
+      box-shadow: inset 0 1px 4px color-mix(in srgb, var(--zc-text) 18%, transparent);
+    }
+    .zc-project-item__main {
+      border-radius: var(--zc-radius);
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    .zc-project-item--active .zc-project-item__main {
+      box-shadow: var(--zc-card-shadow);
     }
     `;
 
@@ -1635,8 +1834,12 @@ window.__ModuleLoader__.load({
           role: safeTone === "err" ? "alert" : "status",
           "data-zc-id": zcId,
         },
-        title ? h("div", { className: "zc-notice__title" }, title) : null,
-        h("div", { className: "zc-notice__body" }, children),
+        h(
+          "div",
+          { className: "zc-notice__content" },
+          title ? h("div", { className: "zc-notice__title" }, title) : null,
+          children ? h("div", { className: "zc-notice__body" }, children) : null,
+        ),
         action ? h("div", { className: "zc-notice__action" }, action) : null,
       );
     }
@@ -2398,9 +2601,7 @@ window.__ModuleLoader__.load({
       const runtimeText = !known ? "运行环境：检查中" : (ready ? "运行环境：可用" : "运行环境：未安装");
       return h("header", { className: "zc-topbar" },
         h("div", { className: "zc-topbar__brand" },
-          h("span", { className: "zc-topbar__title" }, "智测工坊"),
-          h("span", { className: "zc-topbar__project" },
-            project ? `· ${project.name || "未命名项目"}` : "· 还没有项目")),
+          h("span", { className: "zc-topbar__title" }, "智测工坊")),
         narrow ? h("div", { className: "zc-topbar__project-wrap" },
           h(Button, {
             variant: "text", zcId: "top.projectMenu", title: "切换项目", ariaExpanded: menuOpen, ariaHaspopup: "menu",
@@ -2481,13 +2682,14 @@ window.__ModuleLoader__.load({
         STEPS.map((step, index) => {
           const status = project ? stageStatusOf(project, step.key) : "todo";
           const active = step.key === currentStep;
+          const mod = status === "done" ? " zc-stepnav__item--done" : (status === "locked" ? " zc-stepnav__item--locked" : "");
           return h("button", {
             key: step.key, type: "button",
-            className: `zc-stepnav__item${active ? " zc-stepnav__item--active" : ""}`,
+            className: `zc-stepnav__item${active ? " zc-stepnav__item--active" : ""}${mod}`,
             "data-zc-id": `nav.step.${step.key}`, "aria-current": active ? "step" : undefined,
             onClick: () => onSelect(step.key),
           },
-          h("span", { className: "zc-stepnav__num", "aria-hidden": "true" }, String(index + 1)),
+          h("span", { className: "zc-stepnav__num", "aria-hidden": "true" }, status === "done" ? "✓" : String(index + 1)),
           h("span", { className: "zc-stepnav__name" }, step.label),
           step.optional ? h("span", { className: "zc-stepnav__optional zc-muted" }, "可选") : null,
           h(StageBadge, { status }));
@@ -2522,7 +2724,7 @@ window.__ModuleLoader__.load({
       const status = project ? stageStatusOf(project, step.key) : "todo";
       const Page = stepPageOf(step.key);
       const Actions = typeof STEP_ACTIONS[step.key] === "function" ? STEP_ACTIONS[step.key] : null;
-      const showNotice = Boolean(project) && (status === "locked" || status === "stale");
+      const showNotice = Boolean(project) && ((status === "locked" && step.key !== "apitest") || status === "stale");
       return h("section", { className: "zc-workspace", "aria-label": step.label },
         h("div", { className: "zc-workspace__head" },
           h("div", { className: "zc-workspace__heading" },
@@ -2719,10 +2921,11 @@ window.__ModuleLoader__.load({
       }, [dialog, handleDeleted]);
       const handleTaskDismiss = useCallback(() => setActiveTaskId(""), []);
       let dialogView = null;
+      const closeSettings = useCallback(() => { setDialog(null); loadBootstrap({ showLoading: false }); }, [loadBootstrap]);
       if (dialog && dialog.type === "settings") {
         dialogView = typeof SettingsDialog === "function"
-          ? h(SettingsDialog, { open: true, ctx, tab: dialog.payload.tab, initialTab: dialog.payload.tab, onClose: closeDialog })
-          : h(Dialog, { open: true, title: "设置", onClose: closeDialog, width: 520, footer: h(Button, { onClick: closeDialog }, "关闭") },
+          ? h(SettingsDialog, { open: true, ctx, tab: dialog.payload.tab, initialTab: dialog.payload.tab, onClose: closeSettings })
+          : h(Dialog, { open: true, title: "设置", onClose: closeSettings, width: 520, footer: h(Button, { onClick: closeSettings }, "关闭") },
             h(Notice, { tone: "info", title: "设置页面正在改版" }, "后续任务会接入设置页。现在可以先在项目配置里填写需要的信息。"));
       } else if (dialog && dialog.type === "newProject") {
         dialogView = typeof NewProjectDialog === "function"
@@ -2747,15 +2950,13 @@ window.__ModuleLoader__.load({
         });
       }
       if (boot.loading) {
-        return h("div", { className: "zc-app" },
-          h("main", { className: "zc-main zc-main--center" },
-            h(Empty, { title: "正在载入智测工坊", description: "正在读取项目和运行环境状态。" })),
+        return h("div", { className: "zc-app zc-app--single" },
+          h("main", { className: "zc-main zc-main--center" }, h(Empty, { title: "正在载入智测工坊", description: "正在读取项目和运行环境状态。" })),
           h(ToastViewport));
       }
       if (boot.error) {
-        return h("div", { className: "zc-app" },
-          h("main", { className: "zc-main zc-main--center" },
-            h(ErrorBox, { error: boot.error, onRetry: () => loadBootstrap() })),
+        return h("div", { className: "zc-app zc-app--single" },
+          h("main", { className: "zc-main zc-main--center" }, h(ErrorBox, { error: boot.error, onRetry: () => loadBootstrap() })),
           h(ToastViewport));
       }
       const topbar = h(TopBar, {
@@ -2764,13 +2965,13 @@ window.__ModuleLoader__.load({
       });
       const taskbar = activeTaskId ? h(TaskBarHost, { ctx, activeTaskId, onTaskSettled, onDismiss: handleTaskDismiss }) : null;
       if (boot.projects.length === 0) {
-        return h("div", { className: "zc-app" }, h(LegacyBanner, { legacy: boot.legacy, onImported: () => loadBootstrap({ showLoading: false }), onDismiss: () => loadBootstrap({ showLoading: false }) }), topbar,
+        return h("div", { className: "zc-app zc-app--single" }, topbar, h(LegacyBanner, { legacy: boot.legacy, onImported: () => loadBootstrap({ showLoading: false }), onDismiss: () => loadBootstrap({ showLoading: false }) }),
           h("main", { className: "zc-main" },
             h(WelcomePage, { onNew: openNewProject, onCheckRuntime: () => openSettings("runtime") })),
           dialogView, h(ToastViewport));
       }
       const step = stepOf(currentStep) || STEPS[0];
-      return h("div", { className: "zc-app" }, h(LegacyBanner, { legacy: boot.legacy, onImported: () => loadBootstrap({ showLoading: false }), onDismiss: () => loadBootstrap({ showLoading: false }) }), topbar,
+      return h("div", { className: "zc-app" }, topbar, h(LegacyBanner, { legacy: boot.legacy, onImported: () => loadBootstrap({ showLoading: false }), onDismiss: () => loadBootstrap({ showLoading: false }) }),
         narrow ? null : h(ProjectList, {
           projects: boot.projects, currentId: currentProjectId, tasks: boot.tasks, narrow,
           onSelect: selectProject, onNew: openNewProject, onDelete: requestDelete, onRename: requestRename,
@@ -3128,7 +3329,8 @@ window.__ModuleLoader__.load({
         h("span", { className: "zc-check__label" }, children));
     }
     function ConfigSection({ title, hint, children }) {
-      return h("section", { className: "zc-field" }, h("span", { className: "zc-field__label-text" }, title),
+      return h("section", { className: "zc-card-section" },
+        h("h3", { className: "zc-card-section__title" }, title),
         hint ? h("p", { className: "zc-field__hint" }, hint) : null,
         h("div", { className: "zc-col" }, children));
     }
@@ -3284,10 +3486,11 @@ window.__ModuleLoader__.load({
         if (event && event.target) event.target.value = "";
       };
 
+      const hasPassword = Boolean(initial && initial.target && initial.target.login && initial.target.login.hasPassword);
       const passwordHint = isCreate
         ? "可以留空。"
-        : (initial && initial.target && initial.target.login && initial.target.login.hasPassword
-          ? "已保存密码；不修改就留空。" : "还没有保存密码。");
+        : (hasPassword ? "已保存密码；不修改就留空。" : "还没有保存密码，可留空。");
+      const passwordPlaceholder = isCreate || !hasPassword ? "填写密码（可选）" : "已保存，留空不变";
       const textField = (label, field, zcId, placeholder, extra = {}) => h(Field, {
         label, error: errors[field], required: extra.required === true, hint: extra.hint,
       }, h(TextInput, {
@@ -3308,97 +3511,96 @@ window.__ModuleLoader__.load({
         h("p", { className: "zc-field__hint" },
           (options.find(item => item.value === values[field]) || options[0]).hint));
 
+      const sourceSection = h(ConfigSection, { title: "源码" }, isCreate ? [
+        h("div", { className: "zc-row", key: "kind" },
+          h(RadioOption, { name: "zc-source-kind", value: "dir", zcId: "cfg.sourceKind.dir",
+            checked: values.sourceKind === "dir", onChange: () => update({ sourceKind: "dir" }) }, "本机目录"),
+          h(RadioOption, { name: "zc-source-kind", value: "zip", zcId: "cfg.sourceKind.zip",
+            checked: values.sourceKind === "zip", onChange: () => update({ sourceKind: "zip" }) }, "上传 ZIP")),
+        values.sourceKind === "dir"
+          ? h("div", { className: "zc-field", key: "dir" },
+            h("span", { className: "zc-field__label-text" }, "目录路径"),
+            h("div", { className: "zc-inline-input-row" },
+              h(TextInput, { value: values.sourcePath, zcId: "cfg.sourcePath", ariaLabel: "源码目录", placeholder: "例如 D:\\code\\shop-admin",
+                onChange: event => update({ sourcePath: event.target.value }), onBlur: () => showFieldError("sourcePath") }),
+              h(Button, { zcId: "cfg.pickDir", onClick: () => setPickerOpen(true) }, "选择…")),
+            errors.sourcePath ? h("p", { className: "zc-field__error" }, errors.sourcePath) : null)
+          : h("div", { className: "zc-field", key: "zip" },
+            h("span", { className: "zc-field__label-text" }, "源码 ZIP"),
+            h("div", { className: "zc-row" },
+              h(Button, { zcId: "cfg.uploadZip", disabled: values.uploadBusy, disabledReason: "正在上传，请稍候。",
+                onClick: () => { if (fileRef.current) fileRef.current.click(); } },
+              values.uploadBusy ? "上传中…" : "选择文件…"),
+              h("input", { ref: fileRef, type: "file", accept: ".zip,application/zip", style: { display: "none" },
+                "data-zc-id": "cfg.uploadFile", onChange: onFileChange })),
+            values.uploadBusy ? h(ProgressBar, { done: values.uploadPercent, total: 100, label: `上传进度 ${values.uploadPercent}%` }) : null,
+            values.uploadId ? h("p", { className: "zc-muted" }, `已上传：${values.uploadName} ${formatBytes(values.uploadSize)}`) : null,
+            values.uploadError ? h("p", { className: "zc-field__error" }, values.uploadError) : null,
+            errors.sourcePath ? h("p", { className: "zc-field__error" }, errors.sourcePath) : null,
+            h("p", { className: "zc-field__hint" }, "上传后会自动解压，单个 ZIP 不超过 1 GiB。")),
+      ] : [
+        h("div", { className: "zc-field", key: "path" },
+          h("span", { className: "zc-field__label-text" }, "源码目录（不可修改）"),
+          h("div", { className: "zc-readonly-box", "data-zc-id": "cfg.sourcePath" }, values.sourcePath || "—")),
+      ]);
+
+      const accountFields = h("div", { className: "zc-grid-2" },
+        h(Field, { label: "用户名", hint: "可选，用于需要登录的系统。" },
+          h(TextInput, { value: values.username, zcId: "cfg.username", ariaLabel: "用户名", placeholder: "输入测试账号",
+            onChange: event => update({ username: event.target.value }) })),
+        h(Field, { label: "密码", hint: passwordHint },
+          h(TextInput, { type: "password", value: values.password, zcId: "cfg.password", ariaLabel: "密码",
+            placeholder: passwordPlaceholder, onChange: event => update({ password: event.target.value }) })));
+
       return h("div", { className: "zc-stack" },
         topError ? h(Notice, { tone: "err", title: "保存没有成功" }, apiErrorMessage(topError)) : null,
-        textField("项目名称", "name", "cfg.name", undefined, { required: true, maxLength: 40 }),
-        h(ConfigSection, { title: "源码" }, isCreate ? [
-          h("div", { className: "zc-row", key: "kind" },
-            h(RadioOption, { name: "zc-source-kind", value: "dir", zcId: "cfg.sourceKind.dir",
-              checked: values.sourceKind === "dir", onChange: () => update({ sourceKind: "dir" }) }, "本机目录"),
-            h(RadioOption, { name: "zc-source-kind", value: "zip", zcId: "cfg.sourceKind.zip",
-              checked: values.sourceKind === "zip", onChange: () => update({ sourceKind: "zip" }) }, "上传 ZIP")),
-          values.sourceKind === "dir"
-            ? h("div", { className: "zc-field", key: "dir" },
-              h("span", { className: "zc-field__label-text" }, "目录路径"),
-              h("div", { className: "zc-row" },
-                h(TextInput, { value: values.sourcePath, zcId: "cfg.sourcePath", ariaLabel: "源码目录", placeholder: "例如 D:\\code\\shop-admin",
-                  onChange: event => update({ sourcePath: event.target.value }), onBlur: () => showFieldError("sourcePath") }),
-                h(Button, { zcId: "cfg.pickDir", onClick: () => setPickerOpen(true) }, "选择…")),
-              errors.sourcePath ? h("p", { className: "zc-field__error" }, errors.sourcePath) : null)
-            : h("div", { className: "zc-field", key: "zip" },
-              h("span", { className: "zc-field__label-text" }, "源码 ZIP"),
-              h("div", { className: "zc-row" },
-                h(Button, { zcId: "cfg.uploadZip", disabled: values.uploadBusy, disabledReason: "正在上传，请稍候。",
-                  onClick: () => { if (fileRef.current) fileRef.current.click(); } },
-                values.uploadBusy ? "上传中…" : "选择文件…"),
-                h("input", { ref: fileRef, type: "file", accept: ".zip,application/zip", style: { display: "none" },
-                  "data-zc-id": "cfg.uploadFile", onChange: onFileChange })),
-              values.uploadBusy
-                ? h(ProgressBar, { done: values.uploadPercent, total: 100, label: `上传进度 ${values.uploadPercent}%` })
-                : null,
-              values.uploadId
-                ? h("p", { className: "zc-muted" }, `已上传：${values.uploadName} ${formatBytes(values.uploadSize)}`) : null,
-              values.uploadError ? h("p", { className: "zc-field__error" }, values.uploadError) : null,
-              errors.sourcePath ? h("p", { className: "zc-field__error" }, errors.sourcePath) : null,
-              h("p", { className: "zc-field__hint" }, "上传后会自动解压，单个 ZIP 不超过 1 GiB。")),
-        ] : [
-          h("div", { className: "zc-field", key: "path" },
-            h("span", { className: "zc-field__label-text" }, "源码目录"),
-            h(TextInput, { value: values.sourcePath, readOnly: true, zcId: "cfg.sourcePath", ariaLabel: "源码目录" })),
-          h("p", { className: "zc-field__hint", key: "note" }, "源码在创建后不可修改。"),
-        ]),
-        textField("前端地址", "frontendUrl", "cfg.frontendUrl", "http://127.0.0.1:5173", { required: true }),
-        textField("后端地址", "backendUrl", "cfg.backendUrl", "http://127.0.0.1:8080",
-          { hint: "可选。填写后接口测试才能扫描并发送请求。" }),
-        h(ConfigSection, { title: "测试账号" },
-          h("div", { className: "zc-row" },
-            h(Field, { label: "用户名", className: "zc-spacer" },
-              h(TextInput, { value: values.username, zcId: "cfg.username", ariaLabel: "用户名",
-                onChange: event => update({ username: event.target.value }) })),
-            h(Field, { label: "密码", hint: passwordHint },
-              h(TextInput, { type: "password", value: values.password, zcId: "cfg.password", ariaLabel: "密码",
-                placeholder: isCreate ? "可以留空" : "已保存，留空不变",
-                onChange: event => update({ password: event.target.value }) }))),
+        h(ConfigSection, { title: "基本信息" },
+          textField("项目名称", "name", "cfg.name", "输入项目名称", { required: true, maxLength: 40 }),
           isCreate
-            ? h("p", { className: "zc-field__hint" },
-              "登录接口路径与方式可以在创建后到「配置」页填写，也可以在测试连接时自动识别。")
-            : h(Fragment, null,
-              h("div", { className: "zc-row" },
-                h(Field, { label: "登录接口", className: "zc-spacer" },
-                  h(TextInput, { value: values.loginPath, zcId: "cfg.loginPath", ariaLabel: "登录接口", placeholder: "/api/auth/login",
-                    onChange: event => update({ loginPath: event.target.value }) })),
-                h(Field, { label: "方式" },
-                  h(Select, { value: values.loginMode, zcId: "cfg.loginMode", ariaLabel: "登录方式",
-                    options: [{ value: "json", label: "JSON" }, { value: "form", label: "表单" }],
-                    onChange: event => update({ loginMode: event.target.value }) }))),
-              h("p", { className: "zc-muted" },
-                `来源：${LOGIN_SOURCE_LABELS[values.loginSource] || LOGIN_SOURCE_LABELS.manual}`))),
-        h(ConfigSection, { title: "连接检查" },
-          h("div", { className: "zc-row" },
-            isCreate
-              ? h(Button, { zcId: "cfg.testConnection", disabled: true, disabledReason: "保存后可以测试连接。" }, "测试连接")
-              : h(Button, { zcId: "cfg.testConnection", onClick: runCheck, disabled: checking,
-                disabledReason: "正在检查，请稍候。" }, checking ? "检查中…" : "测试连接"),
-            isCreate ? h("span", { className: "zc-muted" }, "保存后可以测试连接。") : null),
-          isCreate ? null : connectionRows(checkResult, initial),
-          checkError ? h(ErrorBox, { key: "check-error", error: checkError }) : null),
+            ? textField("前端地址", "frontendUrl", "cfg.frontendUrl", "http://127.0.0.1:5173", { required: true })
+            : h("div", { className: "zc-grid-2" },
+              textField("前端地址", "frontendUrl", "cfg.frontendUrl", "http://127.0.0.1:5173", { required: true }),
+              textField("后端地址", "backendUrl", "cfg.backendUrl", "http://127.0.0.1:8080",
+                { hint: "可选，填了才启用接口扫描。" }))),
+        sourceSection,
         isCreate
-          ? h("p", { className: "zc-field__hint" }, "门禁、用例模式等策略可以在创建后到「配置」页设置。")
-          : h(ConfigSection, { title: "策略" },
-            radioGroup("门禁", "cfg.gate", "zc-gate", "gate", GATE_OPTIONS),
-            radioGroup("用例模式", "cfg.caseMode", "zc-case-mode", "caseMode", CASE_MODE_OPTIONS),
-            h("div", { className: "zc-row" },
-              numberField("单条用例超时（秒）", "reviewTimeoutSec", "cfg.reviewTimeout"),
-              numberField("失败重试（次）", "retries", "cfg.retries"),
-              h(Field, { label: "自动登录" },
-                h(Switch, { checked: values.autoLogin, zcId: "cfg.autoLogin", ariaLabel: "自动登录",
-                  onChange: next => update({ autoLogin: next }) }, values.autoLogin ? "开" : "关")))),
-        pickerOpen
-          ? h(DirectoryPickerDialog, {
-            open: true, initialPath: values.sourcePath, onClose: () => setPickerOpen(false),
-            onPick: path => { setPickerOpen(false); update({ sourcePath: path, sourceKind: "dir" }); },
-          })
-          : null);
+          ? h("details", { className: "zc-details" },
+            h("summary", { className: "zc-details__summary" }, "选填：后端地址与测试账号"),
+            h("div", { className: "zc-col" },
+              textField("后端地址", "backendUrl", "cfg.backendUrl", "http://127.0.0.1:8080",
+                { hint: "可选。填写后接口测试才能扫描并发送请求。" }),
+              accountFields))
+          : h(Fragment, null,
+            h(ConfigSection, { title: "测试账号与连接" },
+              accountFields,
+              h("div", { className: "zc-row" },
+                h(Button, { zcId: "cfg.testConnection", onClick: runCheck, disabled: checking,
+                  disabledReason: "正在检查，请稍候。" }, checking ? "检查中…" : "测试连接")),
+              ...connectionRows(checkResult, initial),
+              checkError ? h(ErrorBox, { key: "check-error", error: checkError }) : null),
+            h("details", { className: "zc-details" },
+              h("summary", { className: "zc-details__summary" }, "高级选项（登录接口、门禁与超时策略）"),
+              h("div", { className: "zc-stack" },
+                h("div", { className: "zc-grid-2" },
+                  h(Field, { label: "登录接口", hint: `来源：${LOGIN_SOURCE_LABELS[values.loginSource] || LOGIN_SOURCE_LABELS.manual}` },
+                    h(TextInput, { value: values.loginPath, zcId: "cfg.loginPath", ariaLabel: "登录接口", placeholder: "/api/auth/login",
+                      onChange: event => update({ loginPath: event.target.value }) })),
+                  h(Field, { label: "登录方式" },
+                    h(Select, { value: values.loginMode, zcId: "cfg.loginMode", ariaLabel: "登录方式",
+                      options: [{ value: "json", label: "JSON" }, { value: "form", label: "表单" }],
+                      onChange: event => update({ loginMode: event.target.value }) }))),
+                radioGroup("门禁", "cfg.gate", "zc-gate", "gate", GATE_OPTIONS),
+                radioGroup("用例模式", "cfg.caseMode", "zc-case-mode", "caseMode", CASE_MODE_OPTIONS),
+                h("div", { className: "zc-row" },
+                  numberField("单条用例超时（秒）", "reviewTimeoutSec", "cfg.reviewTimeout"),
+                  numberField("失败重试（次）", "retries", "cfg.retries"),
+                  h(Field, { label: "自动登录" },
+                    h(Switch, { checked: values.autoLogin, zcId: "cfg.autoLogin", ariaLabel: "自动登录",
+                      onChange: next => update({ autoLogin: next }) }, values.autoLogin ? "开" : "关")))))),
+        pickerOpen ? h(DirectoryPickerDialog, {
+          open: true, initialPath: values.sourcePath, onClose: () => setPickerOpen(false),
+          onPick: path => { setPickerOpen(false); update({ sourcePath: path, sourceKind: "dir" }); },
+        }) : null);
     }
     function configSaveError(error) {
       const text = apiErrorMessage(error);
@@ -3496,7 +3698,6 @@ window.__ModuleLoader__.load({
     var EMPTY_DESIGN_CASES = { version: 0, confirmedVersion: 0, cases: [] };
     var EMPTY_DESIGN_FILTERS = { query: "", pageId: "", priority: "", origin: "" };
     var PAGE_SOURCE_LABELS = Object.freeze({ router: "路由配置", controller: "后端控制器", guess: "推测路由，请核对", manual: "手动" });
-    var DESIGN_SPLIT_STYLE = Object.freeze({ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: "var(--zc-sp-3)", alignItems: "start" });
     var DESIGN_PANEL_STYLE = Object.freeze({ display: "flex", flexDirection: "column", gap: "var(--zc-sp-2)", minWidth: 0, padding: "var(--zc-sp-3)", border: "1px solid var(--zc-border)", borderRadius: "var(--zc-radius)", background: "var(--zc-surface)" });
     var DESIGN_ROW_STYLE = Object.freeze({ display: "flex", flexDirection: "column", gap: "var(--zc-sp-1)", padding: "var(--zc-sp-2) 0", borderBottom: "1px solid var(--zc-border)" });
 
@@ -3616,7 +3817,7 @@ window.__ModuleLoader__.load({
         body = h(Empty, { title: "没有匹配的页面", description: "换一个关键词再试。" });
       } else {
         body = h(Fragment, null,
-          h("div", { className: "zc-col", style: { gap: 0 } },
+          h("div", { className: "zc-col zc-design-pages-scroll", style: { gap: 0 } },
             visible.map(page => {
               const editing = editId === page.id;
               const sourceLabel = PAGE_SOURCE_LABELS[page.routeSource] || page.routeSource || "";
@@ -3907,7 +4108,7 @@ window.__ModuleLoader__.load({
 
       return h(Fragment, null,
         panelError ? h(ErrorBox, { error: panelError, onRetry: () => load(), zcId: "design.error" }) : null,
-        h("div", { style: DESIGN_SPLIT_STYLE },
+        h("div", { className: "zc-design-split" },
           h(PageList, pageListProps),
           typeof CasesPanel === "function"
             ? h(CasesPanel, casesPanelProps)
@@ -3972,9 +4173,9 @@ window.__ModuleLoader__.load({
       { value: "deep", label: "深度", hint: "模型会自己读取源码再写用例，更贴近真实逻辑，耗时和花费更高。" },
       { value: "rule", label: "规则模板（不用模型）", hint: "不调用模型，按固定规则生成，默认不纳入评审。" },
     ]);
-    var DESIGN_GENERATE_MIN = 3;
-    var DESIGN_GENERATE_MAX = 10;
-    var DESIGN_GENERATE_DEFAULT = 5;
+    var DESIGN_GENERATE_MIN = 0;
+    var DESIGN_GENERATE_MAX = 20;
+    var DESIGN_GENERATE_DEFAULT = 0;
     var DESIGN_BAR_STYLE = Object.freeze({
       display: "flex", alignItems: "center", gap: "var(--zc-sp-2)", flexWrap: "wrap",
       padding: "var(--zc-sp-2)", border: "1px solid var(--zc-border)",
@@ -4064,8 +4265,8 @@ window.__ModuleLoader__.load({
           setError("请先在左侧勾选至少 1 个页面。");
           return;
         }
-        if (!Number.isInteger(number) || number < DESIGN_GENERATE_MIN || number > DESIGN_GENERATE_MAX) {
-          setError(`每个页面的条数需要是 ${DESIGN_GENERATE_MIN}～${DESIGN_GENERATE_MAX} 之间的整数。`);
+        if (!Number.isInteger(number) || (number !== 0 && (number < 1 || number > DESIGN_GENERATE_MAX))) {
+          setError(`条数需为 0（自适应，有多少测多少）或 1～${DESIGN_GENERATE_MAX} 的整数。`);
           return;
         }
         if ([...focusText].length > 200) {
@@ -4131,7 +4332,7 @@ window.__ModuleLoader__.load({
           }, option.label))),
         h("p", { className: "zc-field__hint" },
           (DESIGN_MODE_OPTIONS.find(item => item.value === mode) || DESIGN_MODE_OPTIONS[0]).hint)),
-      h(Field, { label: "每个页面条数", required: true },
+      h(Field, { label: "每个页面条数", hint: "填 0 表示自适应（按页面复杂度有多少测多少，推荐）；也可填 1～20。" },
         h(TextInput, {
           ariaLabel: "每个页面条数",
           value: count,
@@ -4164,6 +4365,36 @@ window.__ModuleLoader__.load({
       const [busy, setBusy] = useState(false);
       const [actionError, setActionError] = useState(null);
       const [confirmDelete, setConfirmDelete] = useState(false);
+      const tplFileRef = useRef(null);
+
+      const uploadTemplate = async file => {
+        if (!file || !projectId) return;
+        setBusy(true); setActionError(null);
+        try {
+          const resp = await fetch("/api/dumate-case-template", {
+            method: "POST",
+            headers: { "X-Zhice-Template-Name": encodeURIComponent(file.name) },
+            body: file,
+          });
+          const json = await resp.json().catch(parseErr => {
+            console.warn("[zhice] 模板响应解析失败：", parseErr);
+            return null;
+          });
+          if (!resp.ok || !json || json.ok !== true) {
+            throw new Error((json && json.error && json.error.message) || `模板解析失败（HTTP ${resp.status}）`);
+          }
+          const headers = Array.isArray(json.data && json.data.headers) ? json.data.headers : [];
+          const mappings = (json.data && json.data.mappings) || {};
+          await api("design.updateTemplate", { projectId, template: { headers, mappings, fileName: file.name } });
+          showToast(`已导入模板「${file.name}」（${headers.length} 列），生成与导出将优先使用该模板`, { tone: "ok" });
+          if (typeof onReload === "function") await onReload();
+        } catch (err) {
+          setActionError(err);
+          showToast(apiErrorMessage(err), { tone: "err" });
+        } finally {
+          setBusy(false);
+        }
+      };
 
       const cases = casesFile && Array.isArray(casesFile.cases) ? casesFile.cases : [];
       const version = casesFile && Number(casesFile.version) ? Number(casesFile.version) : 0;
@@ -4176,6 +4407,15 @@ window.__ModuleLoader__.load({
         ? caseSelection.size
         : (caseSelection && typeof caseSelection.size === "number" ? caseSelection.size : 0);
       const filtered = useMemo(() => filterCases(cases, filters || {}), [cases, filters]);
+      const casePageOptions = useMemo(() => {
+        const usedIds = new Set(cases.map(item => item && item.pageId).filter(Boolean));
+        const activeId = (filters && filters.pageId) || "";
+        return [{ value: "", label: "页面：全部" }].concat(
+          (pages || [])
+            .filter(page => page && (usedIds.has(page.id) || page.id === activeId))
+            .map(page => ({ value: page.id, label: page.name || page.route || page.id })),
+        );
+      }, [cases, pages, filters]);
       const selectedPages = useMemo(
         () => (pages || []).filter(page => (selectedPageIds || []).indexOf(page.id) >= 0),
         [pages, selectedPageIds],
@@ -4241,20 +4481,20 @@ window.__ModuleLoader__.load({
       };
 
       const columns = [
-        { key: "id", title: "编号", width: 82 },
+        { key: "id", title: "编号", width: 76 },
         { key: "title", title: "标题", render: item => h("span", { title: item.title }, item.title || "—") },
-        { key: "page", title: "页面", width: 120, render: item => pageNameOf(pages, item.pageId) },
-        { key: "priority", title: "优先级", width: 74 },
-        { key: "origin", title: "来源", width: 136, render: item => caseOriginCell(item) },
+        { key: "page", title: "页面", width: 96, render: item => pageNameOf(pages, item.pageId) },
+        { key: "priority", title: "优先级", width: 68 },
+        { key: "origin", title: "来源", width: 108, render: item => caseOriginCell(item) },
         {
           key: "included",
-          title: "是否纳入",
-          width: 90,
+          title: "纳入",
+          width: 68,
           render: item => (item.included === true ? "纳入" : "已排除"),
         },
       ];
 
-      const filterRow = h("div", { className: "zc-row" },
+      const filterRow = h("div", { className: "zc-toolbar-filters" },
         h(TextInput, {
           ariaLabel: "搜索用例",
           value: (filters && filters.query) || "",
@@ -4266,16 +4506,14 @@ window.__ModuleLoader__.load({
           ariaLabel: "按页面筛选",
           value: (filters && filters.pageId) || "",
           zcId: "design.filterPage",
-          options: [{ value: "", label: "全部页面" }].concat(
-            (pages || []).map(page => ({ value: page.id, label: page.name || page.route || page.id })),
-          ),
+          options: casePageOptions,
           onChange: event => setFilters({ ...(filters || {}), pageId: event.target.value }),
         }),
         h(Select, {
           ariaLabel: "按优先级筛选",
           value: (filters && filters.priority) || "",
           zcId: "design.filterPriority",
-          options: [{ value: "", label: "全部优先级" }].concat(
+          options: [{ value: "", label: "优先级：全部" }].concat(
             Object.keys(PRIORITY_LABELS).map(key => ({ value: key, label: PRIORITY_LABELS[key] })),
           ),
           onChange: event => setFilters({ ...(filters || {}), priority: event.target.value }),
@@ -4284,7 +4522,7 @@ window.__ModuleLoader__.load({
           ariaLabel: "按来源筛选",
           value: (filters && filters.origin) || "",
           zcId: "design.filterOrigin",
-          options: [{ value: "", label: "全部来源" }].concat(
+          options: [{ value: "", label: "来源：全部" }].concat(
             Object.keys(ORIGIN_LABELS).map(key => ({ value: key, label: ORIGIN_LABELS[key] })),
           ),
           onChange: event => setFilters({ ...(filters || {}), origin: event.target.value }),
@@ -4305,13 +4543,18 @@ window.__ModuleLoader__.load({
           h("strong", null, `用例（${formatNumber(cases.length)} 条，已纳入 ${formatNumber(includedCount)}）`),
           h("span", { className: "zc-muted" }, versionText),
           h("span", { className: "zc-spacer" }),
-          h(Button, {
-            zcId: "design.generate",
-            disabled: generateDisabled,
-            disabledReason: generateReason,
-            onClick: onOpenGenerate,
-          }, "生成用例…"),
           h(Button, { zcId: "design.addCase", onClick: () => onOpenEditor(null) }, "+ 新增"),
+          h(Button, {
+            zcId: "design.importTemplate",
+            disabled: busy,
+            disabledReason: "正在处理其它操作，请稍候。",
+            onClick: () => { if (tplFileRef.current) tplFileRef.current.click(); },
+          }, "导入模板…"),
+          h("input", {
+            ref: tplFileRef, type: "file", accept: ".csv,.xlsx,.xls", style: { display: "none" },
+            "data-zc-id": "design.templateFile",
+            onChange: e => { const f = e.target.files && e.target.files[0]; if (f) uploadTemplate(f); e.target.value = ""; },
+          }),
           h(Button, {
             zcId: "design.exportCsv",
             disabled: cases.length === 0 || busy,
@@ -4338,17 +4581,18 @@ window.__ModuleLoader__.load({
           ? h(Notice, { tone: "ok", zcId: "design.confirmed" },
             `已定稿第 ${formatNumber(confirmedVersion)} 版，可以进入评审；定稿后再改用例需要重新定稿。`)
           : null,
-        h(DataTable, {
-          columns,
-          rows: filtered,
-          rowKey: "id",
-          selectable: true,
-          selectedIds: Array.from(caseSelection || []),
-          onSelectChange: selectRows,
-          onRowClick: item => onOpenEditor(item),
-          empty: casesEmptyState(pageCount || 0, cases.length),
-          zcId: "design.caseRow",
-        }),
+        h("div", { className: "zc-cases-table-wrap" },
+          h(DataTable, {
+            columns,
+            rows: filtered,
+            rowKey: "id",
+            selectable: true,
+            selectedIds: Array.from(caseSelection || []),
+            onSelectChange: selectRows,
+            onRowClick: item => onOpenEditor(item),
+            empty: casesEmptyState(pageCount || 0, cases.length),
+            zcId: "design.caseRow",
+          })),
         selectedCount > 0
           ? h("div", { className: "zc-row", style: DESIGN_BAR_STYLE, "data-zc-id": "design.bulk" },
             confirmDelete
@@ -5485,7 +5729,11 @@ window.__ModuleLoader__.load({
       const included = useMemo(() => cases.filter(item => item && item.included === true), [cases]);
       const stepsMap = stepsFile && stepsFile.items ? stepsFile.items : {};
       const missing = useMemo(() => included.filter(item => !reviewHasValidSteps(stepsMap, item.id)), [included, stepsMap]);
-      const validSteps = included.length - missing.length;
+      const readyCaseIds = useMemo(
+        () => included.filter(item => reviewHasValidSteps(stepsMap, item.id)).map(item => item.id),
+        [included, stepsMap],
+      );
+      const validSteps = readyCaseIds.length;
       const version = Number(casesFile.version) || 0;
       const confirmedVersion = Number(casesFile.confirmedVersion) || 0;
       const confirmed = confirmedVersion > 0 && version === confirmedVersion;
@@ -5507,6 +5755,7 @@ window.__ModuleLoader__.load({
         try {
           const params = { projectId };
           if (Array.isArray(caseIds) && caseIds.length > 0) params.caseIds = caseIds;
+          else if (missing.length > 0 && readyCaseIds.length > 0) params.caseIds = readyCaseIds;
           const result = await api("review.run", params);
           if (!result || !result.taskId) {
             throw new ZcApiError("INTERNAL", "评审没有返回任务编号。", "请重试；如果反复出现，请查看插件日志。");
@@ -5515,7 +5764,7 @@ window.__ModuleLoader__.load({
           if (typeof openTask === "function") openTask(result.taskId);
           await loadRun();
         } catch (requestError) { setActionError(requestError); } finally { setBusy(false); }
-      }, [projectId, openTask, loadRun]);
+      }, [projectId, openTask, loadRun, missing.length, readyCaseIds]);
 
       const generateSteps = useCallback(async () => {
         setBusy(true); setActionError(null);
@@ -5636,7 +5885,7 @@ window.__ModuleLoader__.load({
               `评审完成：通过 ${formatNumber(runSummary.passed)}，有条件通过 ${formatNumber(runSummary.conditional)}，`
               + `失败 ${formatNumber(runSummary.failed)}，未执行 ${formatNumber(runSummary.not_run)}。`)
             : null,
-          h("div", { className: "zc-row" },
+          h("div", { className: "zc-toolbar-filters" },
             h(Button, {
               zcId: "review.genSteps", onClick: generateSteps,
               disabled: included.length === 0 || busy || generating || !confirmed,
@@ -5656,7 +5905,11 @@ window.__ModuleLoader__.load({
             }),
             h(Select, {
               value: filters.pageId, zcId: "review.filterPage", ariaLabel: "按页面筛选",
-              options: [{ value: "", label: "全部页面" }].concat(pages.map(page => ({ value: page.id, label: page.name || page.route || page.id }))),
+              options: [{ value: "", label: "全部页面" }].concat(
+                pages
+                  .filter(page => page && (included.some(item => item.pageId === page.id) || page.id === filters.pageId))
+                  .map(page => ({ value: page.id, label: page.name || page.route || page.id })),
+              ),
               onChange: event => setFilters(previous => ({ ...previous, pageId: event.target.value })),
             })),
           h(DataTable, {
@@ -6453,13 +6706,6 @@ window.__ModuleLoader__.load({
 
       return h(Fragment, null,
         h("section", { className: "zc-col", "aria-label": "报告", "data-zc-id": "report.page" },
-          h("div", { className: "zc-row" },
-            h("span", null, "报告列表"),
-            h("span", { className: "zc-spacer" }),
-            h(Button, {
-              variant: "primary", zcId: "report.generate", onClick: openGenerate,
-              disabled: Boolean(generateDisabledReason), disabledReason: generateDisabledReason,
-            }, generating ? "生成中…" : "生成报告…")),
           generating
             ? h("div", { className: "zc-col", "data-zc-id": "report.generating" },
               h(Notice, { tone: "info", title: "正在生成报告…" }, "报告生成在后台进行，可以继续查看已有报告；完成后列表自动刷新。"),
@@ -6471,11 +6717,7 @@ window.__ModuleLoader__.load({
           reports.length === 0 && !loading
             ? h(Empty, {
               zcId: "report.empty", title: "还没有生成报告",
-              description: "完成一次评审后，点「生成报告」就能得到带证据的报告。",
-              action: h(Button, {
-                variant: "primary", zcId: "report.generate.empty", onClick: openGenerate,
-                disabled: !latestRun, disabledReason: "至少有一次评审运行后才能生成报告。",
-              }, "生成报告…"),
+              description: "完成一次评审后，点右上角「生成报告…」就能得到带证据的报告。",
             })
             : null,
           reports.length > 0 ? h("div", { className: "zc-col", "data-zc-id": "report.list" }, rows) : null,
@@ -6526,7 +6768,7 @@ window.__ModuleLoader__.load({
         h(Button, {
           zcId: "report.export", disabled: !state.hasReport, disabledReason: "还没有生成报告。",
           onClick: () => { if (typeof REPORT_ACTIONS.export === "function") REPORT_ACTIONS.export(); },
-        }, "导出到源码目录 / 提交 Git…"));
+        }, "导出 / 提交 Git…"));
     };
 
     // ---- 40-settings.js ----
@@ -6877,29 +7119,28 @@ window.__ModuleLoader__.load({
       const renderLimit = (card, isHost) => {
         const limit = card.limit || {};
         const draft = draftOf(card);
-        return h("div", { className: "zc-col" },
-          h("div", { className: "zc-row" },
-            h("span", null, limit.tokens > 0
-              ? `用量上限 ${formatNumber(limit.tokens)} / ${settingsLimitLabel(limit.reset)}`
-              : "用量上限 未设置"),
-            limit.tokens > 0 ? h("span", { className: "zc-muted" }, `已用 ${settingsLimitPercent(limit)}%`) : null,
-            limit.reached ? h("span", { className: "zc-chip zc-chip--failed" }, "已达上限") : null),
-          limit.tokens > 0 ? h(ProgressBar, { done: limit.used, total: limit.tokens, label: "用量上限" }) : null,
-          h("div", { className: "zc-row" },
-            h(TextInput, {
-              value: draft.tokens, type: "number", inputMode: "numeric", zcId: "set.models.limit",
-              placeholder: "上限 tokens，0 表示不设", ariaLabel: `${card.name || "模型"} 用量上限`,
-              onChange: event => changeDraft(card.id, { tokens: event.target.value }),
-            }),
-            h(Select, {
-              value: draft.reset, zcId: "set.models.limit.reset", ariaLabel: `${card.name || "模型"} 上限周期`,
-              options: SETTINGS_LIMIT_RESETS,
-              onChange: event => changeDraft(card.id, { reset: event.target.value }),
-            }),
-            h(Button, {
-              zcId: "set.models.limit.save", disabled: busy === `${card.id}:limit`,
-              disabledReason: "正在保存上限。", onClick: () => saveLimit(card, isHost),
-            }, "保存上限")));
+        return h("details", { className: "zc-details" },
+          h("summary", { className: "zc-details__summary" },
+            limit.tokens > 0
+              ? `用量上限：${formatNumber(limit.tokens)} / ${settingsLimitLabel(limit.reset)}（已用 ${settingsLimitPercent(limit)}%）`
+              : "高级：用量上限（未设置）"),
+          h("div", { className: "zc-col" },
+            limit.tokens > 0 ? h(ProgressBar, { done: limit.used, total: limit.tokens, label: "用量上限" }) : null,
+            h("div", { className: "zc-toolbar-filters" },
+              h(TextInput, {
+                value: draft.tokens, type: "number", inputMode: "numeric", zcId: "set.models.limit",
+                placeholder: "上限 tokens，0 不设", ariaLabel: `${card.name || "模型"} 用量上限`,
+                onChange: event => changeDraft(card.id, { tokens: event.target.value }),
+              }),
+              h(Select, {
+                value: draft.reset, zcId: "set.models.limit.reset", ariaLabel: `${card.name || "模型"} 上限周期`,
+                options: SETTINGS_LIMIT_RESETS,
+                onChange: event => changeDraft(card.id, { reset: event.target.value }),
+              }),
+              h(Button, {
+                zcId: "set.models.limit.save", disabled: busy === `${card.id}:limit`,
+                disabledReason: "正在保存上限。", onClick: () => saveLimit(card, isHost),
+              }, "保存上限"))));
       };
 
       const renderCard = (card, isHost) => {
@@ -6951,39 +7192,38 @@ window.__ModuleLoader__.load({
           custom.length === 0
             ? h("p", { className: "zc-muted" }, "还没有自配模型。可以添加一个，用于中转或备用。")
             : custom.map(card => renderCard(card, false))) : null,
-        data ? h("div", { className: "zc-col", "data-zc-id": "set.models.routing" },
-          h("h3", { style: { margin: 0 } }, "任务分配"),
-          SETTINGS_ROUTING_ROWS.map(row => {
-            const entry = (routing && routing[row.key]) || { primary: "host", fallback: "" };
-            return h("div", { key: row.key, className: "zc-row" },
-              h("span", { style: { minWidth: "96px" } }, row.label),
-              h("span", { className: "zc-muted" }, "首选"),
+        data ? h("details", { className: "zc-details", "data-zc-id": "set.models.routing" },
+          h("summary", { className: "zc-details__summary" }, "高级：任务分配与并发设置"),
+          h("div", { className: "zc-col" },
+            SETTINGS_ROUTING_ROWS.map(row => {
+              const entry = (routing && routing[row.key]) || { primary: "host", fallback: "" };
+              return h("div", { key: row.key, className: "zc-toolbar-filters" },
+                h("span", { style: { minWidth: "96px", fontWeight: 600 } }, row.label),
+                h(Select, {
+                  value: entry.primary || "", zcId: `set.models.routing.${row.key}.primary`,
+                  ariaLabel: `${row.label} 首选模型`, options: modelOptions,
+                  onChange: event => updateRouting(row.key, "primary", event.target.value),
+                }),
+                h(Select, {
+                  value: entry.fallback || "", zcId: `set.models.routing.${row.key}.fallback`,
+                  ariaLabel: `${row.label} 备选模型`, options: modelOptions,
+                  onChange: event => updateRouting(row.key, "fallback", event.target.value),
+                }));
+            }),
+            h("div", { className: "zc-row" },
+              h(Button, {
+                variant: "primary", zcId: "set.models.routing.save", disabled: busy === "routing",
+                disabledReason: "正在保存任务分配。", onClick: saveRouting,
+              }, "保存"),
+              h("span", { className: "zc-muted" }, "达到用量上限的模型会被跳过，下一次生成自动使用备选模型。")),
+            h("div", { className: "zc-row" },
+              h("span", null, "同时运行的模型请求数"),
               h(Select, {
-                value: entry.primary || "", zcId: `set.models.routing.${row.key}.primary`,
-                ariaLabel: `${row.label} 首选模型`, options: modelOptions,
-                onChange: event => updateRouting(row.key, "primary", event.target.value),
-              }),
-              h("span", { className: "zc-muted" }, "备选"),
-              h(Select, {
-                value: entry.fallback || "", zcId: `set.models.routing.${row.key}.fallback`,
-                ariaLabel: `${row.label} 备选模型`, options: modelOptions,
-                onChange: event => updateRouting(row.key, "fallback", event.target.value),
-              }));
-          }),
-          h("div", { className: "zc-row" },
-            h(Button, {
-              variant: "primary", zcId: "set.models.routing.save", disabled: busy === "routing",
-              disabledReason: "正在保存任务分配。", onClick: saveRouting,
-            }, "保存"),
-            h("span", { className: "zc-muted" }, "达到用量上限的模型会被跳过，下一次生成自动使用备选模型。"))) : null,
-        data ? h("div", { className: "zc-row" },
-          h("span", null, "同时运行的模型请求数"),
-          h(Select, {
-            value: concurrency, zcId: "set.models.concurrency", ariaLabel: "同时运行的模型请求数",
-            options: [1, 2, 3, 4, 5, 6].map(value => ({ value: String(value), label: String(value) })),
-            disabled: busy === "concurrency", disabledReason: "正在保存。",
-            onChange: event => changeConcurrency(event.target.value),
-          })) : null,
+                value: concurrency, zcId: "set.models.concurrency", ariaLabel: "同时运行的模型请求数",
+                options: [1, 2, 3, 4, 5, 6].map(value => ({ value: String(value), label: String(value) })),
+                disabled: busy === "concurrency", disabledReason: "正在保存。",
+                onChange: event => changeConcurrency(event.target.value),
+              })))) : null,
         h(BalanceConsentDialog, { open: consentOpen, ctx, onClose: () => setConsentOpen(false), onDone: consentDone }),
         h(ModelEditDialog, {
           open: editOpen, ctx, model: editTarget,
@@ -7296,7 +7536,7 @@ window.__ModuleLoader__.load({
       const gateDefault = settings && settings.gateDefault ? settings.gateDefault : "warn";
       const changeMode = value => {
         if (value === "always") { setConfirmOpen(true); return; }
-        save("writeRequests", { allowWriteRequests: value });
+        save("writeRequests", { safety: { allowWriteRequests: value } });
       };
       const confirmAlways = async () => {
         setConfirmBusy(true);
@@ -7318,16 +7558,16 @@ window.__ModuleLoader__.load({
         const value = keyword.trim();
         if (!value) return;
         if (keywords.includes(value)) { setKeyword(""); return; }
-        if (await save("keywords", { blockedPathKeywords: keywords.concat([value]) })) setKeyword("");
+        if (await save("keywords", { safety: { blockedPathKeywords: keywords.concat([value]) } })) setKeyword("");
       };
       const removeKeyword = value => save("keywords", {
-        blockedPathKeywords: keywords.filter(item => item !== value),
+        safety: { blockedPathKeywords: keywords.filter(item => item !== value) },
       });
       const saveHosts = () => {
         const list = hostsText.split(/[,，\n]/).map(item => item.trim()).filter(Boolean);
-        save("hosts", { allowedHosts: Array.from(new Set(list)) });
+        save("hosts", { safety: { allowedHosts: Array.from(new Set(list)) } });
       };
-      return h("section", { className: "zc-col", "data-zc-id": "set.safety", "aria-label": "安全规则" },
+      return h("section", { className: "zc-col zc-settings-scroll-pad", "data-zc-id": "set.safety", "aria-label": "安全规则" },
         h("h3", { style: { margin: 0 } }, "安全规则"),
         error ? h(ErrorBox, { error, onRetry: load }) : null,
         actionError ? h(ErrorBox, { error: actionError }) : null,
@@ -7346,7 +7586,7 @@ window.__ModuleLoader__.load({
             h("div", { className: "zc-col" },
               h("span", { className: "zc-field__label-text" }, "额外拦截的路径关键词"),
               h("p", { className: "zc-field__hint" }, "命中这些关键词的接口会被直接跳过。"),
-              h("div", { className: "zc-row" },
+              h("div", { className: "zc-inline-input-row" },
                 h(TextInput, { value: keyword, zcId: "set.safety.keywords", placeholder: "输入关键词后按回车添加",
                   ariaLabel: "额外拦截的路径关键词", onChange: event => setKeyword(event.target.value),
                   onKeyDown: event => { if (event.key !== "Enter") return; event.preventDefault(); addKeyword(); } }),
@@ -7372,8 +7612,8 @@ window.__ModuleLoader__.load({
               h(Select, { value: gateDefault, zcId: "set.safety.gateDefault", options: SETTINGS_GATE_MODES,
                 ariaLabel: "新项目默认门禁",
                 onChange: event => save("gateDefault", { gateDefault: event.target.value }) })),
-            h("div", { className: "zc-row" },
-              h("span", { className: "zc-field__label-text", style: { minWidth: "120px" } }, "时区"),
+            h("div", { className: "zc-inline-input-row" },
+              h("span", { className: "zc-field__label-text", style: { minWidth: "100px" } }, "时区"),
               h(TextInput, { value: timezone, zcId: "set.safety.timezone", placeholder: "跟随系统，例如 Asia/Shanghai",
                 ariaLabel: "时区", onChange: event => setTimezone(event.target.value) }),
               h(Button, { zcId: "set.safety.timezone.save", disabled: busy === "timezone",
@@ -7536,7 +7776,7 @@ window.__ModuleLoader__.load({
           showToast(apiErrorMessage(requestError), { tone: "err" });
         }
       };
-      return h(Notice, {
+      return h("div", { className: "zc-legacy-banner" }, h(Notice, {
         tone: "warn",
         zcId: "legacy.banner",
         title: `发现旧版数据（${formatNumber(projects)} 个项目、${formatNumber(models)} 个模型），是否导入？`,
@@ -7552,7 +7792,7 @@ window.__ModuleLoader__.load({
       },
       h("p", { className: "zc-muted", "data-zc-id": "legacy.description" },
         "只导入项目、用例、自配模型、用量累计值和仓库配置；旧的评审记录与接口测试记录格式不兼容，不会导入。旧文件会保留。"),
-      error ? h(ErrorBox, { error, zcId: "legacy.error" }) : null);
+      error ? h(ErrorBox, { error, zcId: "legacy.error" }) : null));
     }
 
     // ---- 50-dialogs.js ----

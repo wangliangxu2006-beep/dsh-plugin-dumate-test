@@ -222,7 +222,11 @@ function ReviewPage(props) {
   const included = useMemo(() => cases.filter(item => item && item.included === true), [cases]);
   const stepsMap = stepsFile && stepsFile.items ? stepsFile.items : {};
   const missing = useMemo(() => included.filter(item => !reviewHasValidSteps(stepsMap, item.id)), [included, stepsMap]);
-  const validSteps = included.length - missing.length;
+  const readyCaseIds = useMemo(
+    () => included.filter(item => reviewHasValidSteps(stepsMap, item.id)).map(item => item.id),
+    [included, stepsMap],
+  );
+  const validSteps = readyCaseIds.length;
   const version = Number(casesFile.version) || 0;
   const confirmedVersion = Number(casesFile.confirmedVersion) || 0;
   const confirmed = confirmedVersion > 0 && version === confirmedVersion;
@@ -244,6 +248,7 @@ function ReviewPage(props) {
     try {
       const params = { projectId };
       if (Array.isArray(caseIds) && caseIds.length > 0) params.caseIds = caseIds;
+      else if (missing.length > 0 && readyCaseIds.length > 0) params.caseIds = readyCaseIds;
       const result = await api("review.run", params);
       if (!result || !result.taskId) {
         throw new ZcApiError("INTERNAL", "评审没有返回任务编号。", "请重试；如果反复出现，请查看插件日志。");
@@ -252,7 +257,7 @@ function ReviewPage(props) {
       if (typeof openTask === "function") openTask(result.taskId);
       await loadRun();
     } catch (requestError) { setActionError(requestError); } finally { setBusy(false); }
-  }, [projectId, openTask, loadRun]);
+  }, [projectId, openTask, loadRun, missing.length, readyCaseIds]);
 
   const generateSteps = useCallback(async () => {
     setBusy(true); setActionError(null);
@@ -373,7 +378,7 @@ function ReviewPage(props) {
           `评审完成：通过 ${formatNumber(runSummary.passed)}，有条件通过 ${formatNumber(runSummary.conditional)}，`
           + `失败 ${formatNumber(runSummary.failed)}，未执行 ${formatNumber(runSummary.not_run)}。`)
         : null,
-      h("div", { className: "zc-row" },
+      h("div", { className: "zc-toolbar-filters" },
         h(Button, {
           zcId: "review.genSteps", onClick: generateSteps,
           disabled: included.length === 0 || busy || generating || !confirmed,
@@ -393,7 +398,11 @@ function ReviewPage(props) {
         }),
         h(Select, {
           value: filters.pageId, zcId: "review.filterPage", ariaLabel: "按页面筛选",
-          options: [{ value: "", label: "全部页面" }].concat(pages.map(page => ({ value: page.id, label: page.name || page.route || page.id }))),
+          options: [{ value: "", label: "全部页面" }].concat(
+            pages
+              .filter(page => page && (included.some(item => item.pageId === page.id) || page.id === filters.pageId))
+              .map(page => ({ value: page.id, label: page.name || page.route || page.id })),
+          ),
           onChange: event => setFilters(previous => ({ ...previous, pageId: event.target.value })),
         })),
       h(DataTable, {

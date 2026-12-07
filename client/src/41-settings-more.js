@@ -294,7 +294,7 @@ function SettingsSafetyTab({ ctx }) {
   const gateDefault = settings && settings.gateDefault ? settings.gateDefault : "warn";
   const changeMode = value => {
     if (value === "always") { setConfirmOpen(true); return; }
-    save("writeRequests", { allowWriteRequests: value });
+    save("writeRequests", { safety: { allowWriteRequests: value } });
   };
   const confirmAlways = async () => {
     setConfirmBusy(true);
@@ -316,16 +316,16 @@ function SettingsSafetyTab({ ctx }) {
     const value = keyword.trim();
     if (!value) return;
     if (keywords.includes(value)) { setKeyword(""); return; }
-    if (await save("keywords", { blockedPathKeywords: keywords.concat([value]) })) setKeyword("");
+    if (await save("keywords", { safety: { blockedPathKeywords: keywords.concat([value]) } })) setKeyword("");
   };
   const removeKeyword = value => save("keywords", {
-    blockedPathKeywords: keywords.filter(item => item !== value),
+    safety: { blockedPathKeywords: keywords.filter(item => item !== value) },
   });
   const saveHosts = () => {
     const list = hostsText.split(/[,，\n]/).map(item => item.trim()).filter(Boolean);
-    save("hosts", { allowedHosts: Array.from(new Set(list)) });
+    save("hosts", { safety: { allowedHosts: Array.from(new Set(list)) } });
   };
-  return h("section", { className: "zc-col", "data-zc-id": "set.safety", "aria-label": "安全规则" },
+  return h("section", { className: "zc-col zc-settings-scroll-pad", "data-zc-id": "set.safety", "aria-label": "安全规则" },
     h("h3", { style: { margin: 0 } }, "安全规则"),
     error ? h(ErrorBox, { error, onRetry: load }) : null,
     actionError ? h(ErrorBox, { error: actionError }) : null,
@@ -344,7 +344,7 @@ function SettingsSafetyTab({ ctx }) {
         h("div", { className: "zc-col" },
           h("span", { className: "zc-field__label-text" }, "额外拦截的路径关键词"),
           h("p", { className: "zc-field__hint" }, "命中这些关键词的接口会被直接跳过。"),
-          h("div", { className: "zc-row" },
+          h("div", { className: "zc-inline-input-row" },
             h(TextInput, { value: keyword, zcId: "set.safety.keywords", placeholder: "输入关键词后按回车添加",
               ariaLabel: "额外拦截的路径关键词", onChange: event => setKeyword(event.target.value),
               onKeyDown: event => { if (event.key !== "Enter") return; event.preventDefault(); addKeyword(); } }),
@@ -370,8 +370,8 @@ function SettingsSafetyTab({ ctx }) {
           h(Select, { value: gateDefault, zcId: "set.safety.gateDefault", options: SETTINGS_GATE_MODES,
             ariaLabel: "新项目默认门禁",
             onChange: event => save("gateDefault", { gateDefault: event.target.value }) })),
-        h("div", { className: "zc-row" },
-          h("span", { className: "zc-field__label-text", style: { minWidth: "120px" } }, "时区"),
+        h("div", { className: "zc-inline-input-row" },
+          h("span", { className: "zc-field__label-text", style: { minWidth: "100px" } }, "时区"),
           h(TextInput, { value: timezone, zcId: "set.safety.timezone", placeholder: "跟随系统，例如 Asia/Shanghai",
             ariaLabel: "时区", onChange: event => setTimezone(event.target.value) }),
           h(Button, { zcId: "set.safety.timezone.save", disabled: busy === "timezone",
