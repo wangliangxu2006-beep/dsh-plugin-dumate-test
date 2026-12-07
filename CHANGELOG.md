@@ -11,6 +11,7 @@
 - T03 错误与日志：`server/errors.mjs` 补齐 6.2 节全部错误码与 HTTP 状态、异步 `toResponse`；新增 `server/log.mjs`（JSON 行日志、14 天保留、脱敏、写盘串行）与 `server/sanitize.mjs`（`sanitizePayload`/`maskSecret`）。
 - T04 子进程与 Python 运行时：新增 `server/process.mjs`（唯一子进程封装，超时/取消结束整棵进程树，`pythonArgv()` 固定 `-I -X utf8`）与 `server/python/runtime.mjs`（解释器顺序 `DUMATE_PYTHON` → 托管 venv → PATH，`scriptPath()` 白名单，`PLAYWRIGHT_VERSION = 1.49.1`，pip 官方→清华、Chromium 官方→npmmirror）；4 个 Python 脚本迁入 `python/`（`recorder.py`、`dom_probe.py`、`case_template.py`、`unpack_project.py`）并删除 `python-runtime.mjs`。
 - T05 后台任务队列：新增 `server/tasks/queue.mjs`（提交/查询/取消/重启恢复、同项目单任务并发、`runtime.install` 全局任务、进度写盘每秒节流、`logTail` 50 行、任务文件持久化），导出默认实例 `taskQueue`。
+- T06 路由表与入口瘦身：`host.mjs` 由 1958 行缩到 100 行（只注册 1 个只读预设、只读工具、`agent/created` 预设判断、`queue.recover()`、3 个路由）；新增 `server/router.mjs`（action 路由表 + `validate` 参数校验 + 统一响应）与 `server/confirm.mjs`（一次性确认令牌、5 分钟有效期、payload 哈希）；`readonly-tools.mjs` 只保留 `list_test_source`/`read_test_source` 并用内存 Map 关联源码目录；`host.mjs` 移出 `check.mjs` 遗留豁免。
 
 ### 移除
 
@@ -37,6 +38,10 @@
 - T05：`ready()` 加载 `tasks/*.json` 全部文件、`list()` 再截取最近 20 个（避免按项目筛选漏任务）；任务文件暂无保留期清理（说明书未要求）。
 - T05：`kind` 不做白名单硬拒绝（5.6 的 kind 枚举未列 6.4 出现的 `review.aiFixSteps`），只校验非空并导出 `TASK_KINDS` 供路由层使用。
 - T05：`run()` 返回未知 `status` 时按 `failed`/`INTERNAL` 处理（不伪造成功）；同一 kind 重复注册恢复回调时后注册覆盖先注册。
+- T06：确认令牌的 payload 哈希只覆盖调用方传入的 payload；预览与执行参数不一致的判定由各业务 action 负责（预览需按执行时参数形状签发），后续 T17/T24/T25 接入时在 CHANGELOG 复核。
+- T06：`router.mjs` 的 `task.get` 的 `NOT_FOUND` 文案按 R10 自拟（6.2 节未给具体文案）；路由调用 handler 时合并原始请求体，保留 `confirmToken` 等未声明字段。
+- T06：`host.mjs` 上传/模板两个占位路由把 `toResponse()` 的 `{status, body}` 再包成 `Response`（宿主 fetch 处理器要求返回 Response）；真实实现分别在 T08、T13 接入。
+- T06：`readonly-tools.mjs` 工具描述保留旧英文原文（T12 若要求全中文再改）；该文件仍在 `LEGACY_EXEMPT`，T12 彻底改造后移除。
 
 ### 偏离说明
 

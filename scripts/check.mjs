@@ -10,7 +10,6 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
 // v1 遗留文件：在对应任务迁移/删除完成前跳过全部检查（T07 清空；test-center.mjs 到 T25 删除时清空）。
 export const LEGACY_EXEMPT = new Set([
-  'host.mjs',
   'test-center.mjs',
   'workflow.mjs',
   'pipeline.mjs',

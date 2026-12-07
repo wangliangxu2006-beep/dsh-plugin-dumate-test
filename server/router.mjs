@@ -1,0 +1,233 @@
+// 工作台路由表（说明书 6.1 / 6.2 / 6.4 / T06）。
+// host.mjs 只注册路径，具体 action 在这里登记；参数校验、统一响应与异常转换也在本文件。
+import { AppError, toResponse } from './errors.mjs'
+import { confirmStore as defaultConfirmStore } from './confirm.mjs'
+
+const WORKBENCH_PATH = '/api/dumate-workbench'
+const NO_STORE = { 'Cache-Control': 'no-store' }
+
+function fail(field, message) {
+  return { ok: false, field, message }
+}
+
+function string(min, max, optional = false) {
+  return { type: 'string', min, max, optional }
+}
+
+function int(min, max, optional = false) {
+  return { type: 'int', min, max, optional }
+}
+
+function checkValue(spec, value, field) {
+  if (!spec || typeof spec !== 'object') return { ok: true, value }
+  switch (spec.type) {
+    case 'string': {
+      if (typeof value !== 'string') return fail(field, `参数 ${field} 必须是字符串。`)
+      if (Number.isInteger(spec.min) && value.length < spec.min) {
+        return fail(field, `参数 ${field} 至少需要 ${spec.min} 个字符。`)
+      }
+      if (Number.isInteger(spec.max) && value.length > spec.max) {
+        return fail(field, `参数 ${field} 最多允许 ${spec.max} 个字符。`)
+      }
+      return { ok: true, value }
+    }
+    case 'int': {
+      if (typeof value !== 'number' || !Number.isInteger(value)) {
+        return fail(field, `参数 ${field} 必须是整数。`)
+      }
+      if (Number.isInteger(spec.min) && value < spec.min) {
+        return fail(field, `参数 ${field} 不能小于 ${spec.min}。`)
+      }
+      if (Number.isInteger(spec.max) && value > spec.max) {
+        return fail(field, `参数 ${field} 不能大于 ${spec.max}。`)
+      }
+      return { ok: true, value }
+    }
+    case 'bool':
+      if (typeof value !== 'boolean') return fail(field, `参数 ${field} 必须是布尔值。`)
+      return { ok: true, value }
+    case 'enum': {
+      const values = Array.isArray(spec.values) ? spec.values : []
+      if (!values.includes(value)) {
+        return fail(field, `参数 ${field} 只能是：${values.join('、')}。`)
+      }
+      return { ok: true, value }
+    }
+    case 'array': {
+      if (!Array.isArray(value)) return fail(field, `参数 ${field} 必须是数组。`)
+      if (Number.isInteger(spec.max) && value.length > spec.max) {
+        return fail(field, `参数 ${field} 最多允许 ${spec.max} 项。`)
+      }
+      for (let index = 0; index < value.length; index += 1) {
+        const result = checkValue(spec.item, value[index], `${field}[${index}]`)
+        if (!result.ok) return result
+      }
+      return { ok: true, value }
+    }
+    case 'object': {
+      if (!value || typeof value !== 'object' || Array.isArray(value)) {
+        return fail(field, `参数 ${field} 必须是对象。`)
+      }
+      if (!spec.properties) return { ok: true, value }
+      const nested = validate(spec.properties, value)
+      if (!nested.ok) return fail(`${field}.${nested.field}`, nested.message)
+      return { ok: true, value: { ...value, ...nested.values } }
+    }
+    default:
+      return fail(field, `参数 ${field} 的校验规则无法识别。`)
+  }
+}
+
+/**
+ * 校验参数。schema 的每个字段是一个描述对象：
+ * { type: 'string', min, max, optional } / { type: 'int', min, max, optional }
+ * { type: 'bool', optional } / { type: 'enum', values, optional }
+ * { type: 'array', item, max, optional } / { type: 'object', properties, optional }
+ * 返回 { ok: true, values } 或 { ok: false, field, message }。
+ */
+export function validate(schema, params) {
+  if (schema === undefined || schema === null) return { ok: true, values: {} }
+  if (typeof schema !== 'object' || Array.isArray(schema)) {
+    throw new TypeError('schema 必须是对象')
+  }
+  const source = params === undefined || params === null ? {} : params
+  if (typeof source !== 'object' || Array.isArray(source)) return fail('', '参数必须是对象。')
+
+  const values = {}
+  for (const [field, spec] of Object.entries(schema)) {
+    const value = source[field]
+    if (value === undefined) {
+      if (spec?.optional === true) continue
+      return fail(field, `缺少参数 ${field}。`)
+    }
+    const result = checkValue(spec, value, field)
+    if (!result.ok) return result
+    values[field] = result.value
+  }
+  return { ok: true, values }
+}
+
+/**
+ * 创建工作台路由。
+ * deps.queue 后台任务队列（默认惰性使用 taskQueue）；deps.confirm 确认令牌存储；
+ * deps.log 日志实现；deps.download 下载处理函数；deps.extraActions 追加的路由。
+ */
+export function createRouter(deps = {}) {
+  let lazyQueue = null
+  async function queueOf() {
+    if (deps.queue) return deps.queue
+    if (!lazyQueue) {
+      const module = await import('./tasks/queue.mjs')
+      lazyQueue = module.taskQueue
+    }
+    return lazyQueue
+  }
+
+  const routes = {
+    'task.get': {
+      kind: 'sync',
+      params: { taskId: string(1, 64) },
+      async handler({ taskId }) {
+        const task = await (await queueOf()).get(taskId)
+        if (!task) throw new AppError('NOT_FOUND', '任务不存在。', '请刷新任务列表后重试。')
+        return task
+      },
+    },
+    'task.list': {
+      kind: 'sync',
+      params: { projectId: string(1, 32, true) },
+      async handler({ projectId }) {
+        return await (await queueOf()).list(projectId)
+      },
+    },
+    'task.cancel': {
+      kind: 'sync',
+      params: { taskId: string(1, 64) },
+      async handler({ taskId }) {
+        return await (await queueOf()).cancel(taskId)
+      },
+    },
+  }
+  if (deps.extraActions && typeof deps.extraActions === 'object') {
+    Object.assign(routes, deps.extraActions)
+  }
+
+  function success(data, status = 200) {
+    return Response.json({ ok: true, data: data ?? null }, { status, headers: { ...NO_STORE } })
+  }
+
+  async function failure(error) {
+    const { status, body } = await toResponse(error, deps.log ? { log: deps.log } : {})
+    return Response.json(body, { status, headers: { ...NO_STORE } })
+  }
+
+  function downloadUnavailable() {
+    return new AppError('BAD_INPUT', '下载功能尚未接入。', '请稍后再试。')
+  }
+
+  async function handleGet(url) {
+    if (url.pathname !== WORKBENCH_PATH) {
+      throw new AppError('BAD_INPUT', 'GET 请求只支持工作台下载。', '请从界面重新发起下载。')
+    }
+    if (!url.searchParams.has('download')) {
+      throw new AppError('BAD_INPUT', '缺少下载参数 download。', '请从界面重新发起下载。')
+    }
+    if (typeof deps.download !== 'function') throw downloadUnavailable()
+    const result = await deps.download(url.searchParams)
+    if (result === null || result === undefined) throw downloadUnavailable()
+    if (result instanceof Response) return result
+    return success(result)
+  }
+
+  async function handlePost(request, url) {
+    if (url.pathname !== WORKBENCH_PATH) {
+      throw new AppError('BAD_INPUT', '不支持的工作台请求路径。', '请刷新页面后重试。')
+    }
+    const contentType = String(request.headers.get('content-type') || '').toLowerCase()
+    if (!contentType.includes('application/json')) {
+      throw new AppError('BAD_INPUT', '请求必须使用 application/json。', '请刷新页面后重试。')
+    }
+    let body
+    try {
+      body = await request.json()
+    } catch {
+      throw new AppError('BAD_INPUT', '请求内容不是合法的 JSON。', '请刷新页面后重试。')
+    }
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      throw new AppError('BAD_INPUT', '请求内容必须是 JSON 对象。', '请刷新页面后重试。')
+    }
+    if (typeof body.action !== 'string' || !body.action) {
+      throw new AppError('BAD_INPUT', '缺少参数 action。', '请刷新页面后重试。')
+    }
+    const route = routes[body.action]
+    if (!route) {
+      throw new AppError('BAD_INPUT', `未知操作「${body.action}」。`, '请刷新页面后重试。')
+    }
+    const checked = validate(route.params || {}, body)
+    if (!checked.ok) {
+      throw new AppError('BAD_INPUT', checked.message, '请检查参数后重试。')
+    }
+    const result = await route.handler({ ...body, ...checked.values }, { request, url })
+    if (route.kind === 'task') {
+      const taskId = result?.taskId ?? result?.id
+      if (!taskId) {
+        throw new AppError('INTERNAL', '任务已提交，但没有拿到任务编号。', '请把日志文件提供给开发者。')
+      }
+      return success({ taskId }, 202)
+    }
+    return success(result)
+  }
+
+  async function handle(request) {
+    try {
+      const url = new URL(request.url)
+      if (request.method === 'GET') return await handleGet(url)
+      if (request.method === 'POST') return await handlePost(request, url)
+      throw new AppError('BAD_INPUT', `不支持的请求方法：${request.method}。`, '请刷新页面后重试。')
+    } catch (error) {
+      return await failure(error)
+    }
+  }
+
+  return { handle, routes, confirm: deps.confirm ?? defaultConfirmStore }
+}
