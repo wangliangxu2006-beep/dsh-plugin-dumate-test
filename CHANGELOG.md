@@ -10,6 +10,7 @@
 - T02 状态目录与存储层：新增 `server/errors.mjs`（AppError/错误码骨架）、`server/paths.mjs`（`resolveStateDir()`/`projectDir()`/`projectFile()`/`tmpDir()`/`logsDir()`/`cleanupTmp()`）、`server/store/json-file.mjs`（唯一原子写 + 按文件串行锁 `updateJson`）；`dsh-resolve.mjs` 删除当前工作目录锚点与 `resolveWorkspaceRoot()`；`check.mjs` 移除 `dsh-resolve.mjs` 豁免。
 - T03 错误与日志：`server/errors.mjs` 补齐 6.2 节全部错误码与 HTTP 状态、异步 `toResponse`；新增 `server/log.mjs`（JSON 行日志、14 天保留、脱敏、写盘串行）与 `server/sanitize.mjs`（`sanitizePayload`/`maskSecret`）。
 - T04 子进程与 Python 运行时：新增 `server/process.mjs`（唯一子进程封装，超时/取消结束整棵进程树，`pythonArgv()` 固定 `-I -X utf8`）与 `server/python/runtime.mjs`（解释器顺序 `DUMATE_PYTHON` → 托管 venv → PATH，`scriptPath()` 白名单，`PLAYWRIGHT_VERSION = 1.49.1`，pip 官方→清华、Chromium 官方→npmmirror）；4 个 Python 脚本迁入 `python/`（`recorder.py`、`dom_probe.py`、`case_template.py`、`unpack_project.py`）并删除 `python-runtime.mjs`。
+- T05 后台任务队列：新增 `server/tasks/queue.mjs`（提交/查询/取消/重启恢复、同项目单任务并发、`runtime.install` 全局任务、进度写盘每秒节流、`logTail` 50 行、任务文件持久化），导出默认实例 `taskQueue`。
 
 ### 移除
 
@@ -31,6 +32,11 @@
 - T04：`pythonPath()` 找不到解释器时返回空串而不抛错，由调用方转成 `RUNTIME_MISSING`；`status()` 暂不缓存、`refresh` 参数保留未生效。
 - T04：所有 Python 调用（含 `-m venv`、`-m pip`、`-m playwright`）都带 `-I -X utf8`，是对"运行 Python 一律加 -I -X utf8"的从严理解。
 - T04："全仓库搜不到 `join(project, '.venv'`"的自动测试限定在 `server/**`、`python/**`、`dsh-resolve.mjs`、`host.mjs`：根目录遗留 `workflow.mjs` 第 194-195 行仍含该写法，T07 删除后自动消失。
+- T05：`submit()` 立即返回 `queued` 快照、`run` 在 `setImmediate` 后开始（让排队状态可观察、开始前可取消）；需要 `running` 时轮询 `get()`。
+- T05：`cancel()` 立即把任务置为终态并写 `finishedAt`；`run` 之后结束不会再改状态。`get()` 未知 id 返回 `null`，`cancel()` 未知 id 抛 `NOT_FOUND`。
+- T05：`ready()` 加载 `tasks/*.json` 全部文件、`list()` 再截取最近 20 个（避免按项目筛选漏任务）；任务文件暂无保留期清理（说明书未要求）。
+- T05：`kind` 不做白名单硬拒绝（5.6 的 kind 枚举未列 6.4 出现的 `review.aiFixSteps`），只校验非空并导出 `TASK_KINDS` 供路由层使用。
+- T05：`run()` 返回未知 `status` 时按 `failed`/`INTERNAL` 处理（不伪造成功）；同一 kind 重复注册恢复回调时后注册覆盖先注册。
 
 ### 偏离说明
 
