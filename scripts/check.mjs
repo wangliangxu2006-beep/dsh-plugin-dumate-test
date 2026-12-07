@@ -26,7 +26,6 @@ export const LEGACY_EXEMPT = new Set([
   'source.mjs',
   'session-runs.mjs',
   'python-runtime.mjs',
-  'dsh-resolve.mjs',
   'client.js',
   'tc_review_recorder.py',
   'tc_dom_probe.py',

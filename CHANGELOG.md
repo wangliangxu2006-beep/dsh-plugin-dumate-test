@@ -7,6 +7,7 @@
 ### 任务记录
 
 - T01 测试与检查脚手架：新增 `scripts/check.mjs`（行数、字面颜色、空 catch、禁用词、client.js 构建一致性）与不依赖宿主的 `test/` 脚手架（`test/helpers/env.mjs`、`test/helpers/fake-ctx.mjs`、冒烟测试）；`package.json` 增加 `build/test/check` 脚本与 `engines.node >= 20`；新增 `.github/workflows/ci.yml`（ubuntu + windows × Node 20/22）；删除根目录 7 个旧 `*.test.mjs`。
+- T02 状态目录与存储层：新增 `server/errors.mjs`（AppError/错误码骨架）、`server/paths.mjs`（`resolveStateDir()`/`projectDir()`/`projectFile()`/`tmpDir()`/`logsDir()`/`cleanupTmp()`）、`server/store/json-file.mjs`（唯一原子写 + 按文件串行锁 `updateJson`）；`dsh-resolve.mjs` 删除当前工作目录锚点与 `resolveWorkspaceRoot()`；`check.mjs` 移除 `dsh-resolve.mjs` 豁免。
 
 ### 移除
 
@@ -16,8 +17,12 @@
 
 - T01：`scripts/build-client.mjs` 在 T26 才创建，`check.mjs` 的"重新构建并比较 client.js"检查在 `client/manifest.json` 不存在时跳过；T26 创建后自动生效。
 - T01：`check.mjs` 的遗留豁免列表在 T07 时清空大部分条目，但 `test-center.mjs` 需保留到 T25（T07 验收标准明确"test-center.mjs 仍在时，它的行数限制暂时豁免，到 T25 结束时删除该文件"），与 T07"清空豁免列表"的字面表述有冲突，按 R10 选择保守做法。
+- T02：`cleanupTmp()` 放在 `server/paths.mjs`（说明书未指定归属文件），后续 `host.mjs` 启动时调用。
+- T02：Windows 未设置 `LOCALAPPDATA` 时回退 `%USERPROFILE%\AppData\Local\zhice`；Linux 的 `XDG_DATA_HOME` 统一 `resolve` 成绝对路径。说明书未写这两种兜底，按 R10 取更稳妥的实现。
+- T02：`dsh-resolve.mjs` 仍保留 `DSH_HOME` 上溯锚点（本任务只要求删当前工作目录锚点与 `resolveWorkspaceRoot()`）；宿主目录语义待最终联调确认。
 
 ### 偏离说明
 
 - T01：`test` 脚本在说明书里写作 `node --test test/`，但 Node 22/24 在 Windows 上不再接受目录参数（会尝试把 `test` 当模块加载并报 `MODULE_NOT_FOUND`）。改为 `node scripts/run-tests.mjs`：只用 Node 内置模块收集 `test/**/*.test.mjs` 后调用 `node --test`，Node 20/22/24 行为一致。
 - T01：禁用词 `100%` 的豁免注释同时接受 `// check-ignore` 与 `/* check-ignore */`。CSS 样式写在模板字符串里无法插入 `//` 注释，严格按字面会导致无法实现的检查项。
+- T02：`writeJson` 也使用按文件串行锁（规格只要求 `updateJson` 加锁），避免同一文件并发写入在 Windows 上互相抢 rename 产生 `EPERM`；仍是唯一一套原子写实现。`server/errors.mjs` 先只放 `AppError` 与 `BAD_INPUT`，T03 再补全错误码表与 `toResponse`。
