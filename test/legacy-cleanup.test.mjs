@@ -135,12 +135,12 @@ test('新代码不再 import 被删除的旧模块', async () => {
   assert.deepEqual(problems, [], `以下文件仍引用被删除的模块：\n${problems.join('\n')}`)
 })
 
-test('check.mjs 的遗留豁免只剩 test-center.mjs', async () => {
+test('check.mjs 的遗留豁免为空', async () => {
   const { LEGACY_EXEMPT } = await import('../scripts/check.mjs')
   assert.deepEqual(
     [...LEGACY_EXEMPT].sort(),
-    ['test-center.mjs'],
-    'T21 之后只应保留 test-center.mjs 一个豁免',
+    [],
+    'v1 遗留文件已全部删除或迁移，不应再有豁免',
   )
 })
 

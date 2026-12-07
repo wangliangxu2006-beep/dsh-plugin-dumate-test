@@ -8,12 +8,9 @@ import { spawnSync } from 'node:child_process'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
-// 遗留豁免：T07 已删除全部旧模块，只剩一个尚未完成迁移、且当前确定超过 R7 上限的文件。
-// - test-center.mjs：旧后端整体文件，T25 拆完并删除该文件时同步移除本豁免。
-// T21 已把 python/recorder.py 改造成单条用例协议并压到 900 行内，不再豁免。
-export const LEGACY_EXEMPT = new Set([
-  'test-center.mjs',
-])
+// 遗留豁免：v1 遗留文件已全部删除或迁移，不再有豁免。
+// T21 已把 python/recorder.py 改造成单条用例协议并压到 900 行内；T25 已删除 test-center.mjs。
+export const LEGACY_EXEMPT = new Set()
 
 const LINE_LIMITS = [
   { dir: 'server', ext: '.mjs', limit: 600 },

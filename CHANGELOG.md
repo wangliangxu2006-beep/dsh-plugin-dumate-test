@@ -30,6 +30,7 @@
 - T22 评审执行与判定：新增 `server/review/verdict.mjs`（`judge`/`passRate` 唯一实现/`summarize`/`summarizeWithManual`）、`server/review/recorder.mjs`（B1 payload 与结果解析、timeout/crash/invalid_output 分类、证据路径）、`server/review/precheck.mjs`（定稿/门禁/运行环境/目标可达/步骤齐全 5 项固定顺序）、`server/review/run.mjs`（单条进程并发、超时 `reviewTimeoutSec+30`、仅超时/崩溃重试、逐条判定与进度、取消保留已完成、重启恢复、人工改判双统计）；`router.mjs` 接入 `review.run`/`review.getRun`/`review.setManualVerdict`；新增 `test/review-run.test.mjs` 10 项 stub 测试。
 - T23 报告：新增 `server/report/build.mjs`（report.json、按页面统计、失败/有条件/未执行列表、接口摘要、门禁、规则结论、A6 AI 分析与风险校验）、`server/report/html.mjs`（单文件自包含样式、明暗主题、内联 SVG 图表、全部插值 `esc()`）、`server/report/prompts.mjs`（A6 提示词）、`python/make_zip.py`（标准库打包，媒体 STORED）；扩展 `server/report/media.mjs`（内嵌证据上限 120MB、报告 HTML/ZIP 下载、统一响应头）；`router.mjs` 接入 `report.generate`/`report.list`/`report.get` 与 GET `download=report`/`download=evidence`；新增 `test/report.test.mjs` 11 项测试。
 - T24 代码平台与缺陷推送：扩展 `server/integrations/repo.mjs`（仓库配置存 `settings.repo`、令牌存 `secrets` 的 `repo:token`、`repo.test` 四平台连通）、新增 `server/integrations/platforms.mjs`（GitHub/Gitee/GitLab/企业版解析与请求拼装）、`server/integrations/defect.mjs`（`buildDefectIssueBody` 脱敏、预览/令牌/推送、仅 failed 可推、history）；`router.mjs` 接入 `repo.save`/`repo.test`/`defect.preview`/`defect.push`；新增 `test/repo.test.mjs` 10 项测试。
+- T25 导出到源码目录 / 本地 Git 提交：新增 `server/integrations/git-export.mjs`（`subdir` 越界与符号链接校验、预览文件与 Git 状态、脏工作区拒绝、分支已存在拒绝且**不使用 `checkout -B`**、只 `git add -- <subdir>`、不提供推送、确认令牌、history）；`router.mjs` 接入 `gitExport.preview`/`gitExport.run`；**删除 `test-center.mjs`**（7237 行，全部功能已迁移）并清空 `check.mjs` 的遗留豁免；新增 `test/git-export.test.mjs` 9 项真实 Git 仓库测试。
 
 ### 移除
 
@@ -137,6 +138,10 @@
 - T24：Gitee 令牌按旧实现放 `access_token` 查询参数，GitHub 用 `Bearer`，GitLab 用 `PRIVATE-TOKEN`；企业版创建缺陷需 2 次请求（企业列表 + 创建），标准平台严格 1 次。
 - T24：`pushDefect` 按说明书顺序先消费确认令牌再读取令牌，未保存令牌时会先消耗令牌、需重新预览；平台创建成功但未返回 Issue 链接时抛 `INTERNAL`，不伪造链接。
 - T24：仅支持 `github.com`/`gitee.com`/`gitlab.com`（不含自建 GitLab / GitHub Enterprise），GitLab 支持多级分组；全部平台请求用 fetch 桩验证，未连真实平台。
+- T25：`git status` 额外使用 `--untracked-files=all` 与 `-c core.quotepath=false`，否则 Git 会把新目录折叠为 `?? tests/`、把中文路径转义，无法准确判断"目标目录以外"的改动。
+- T25：`gitExport.run` 的 `confirmToken` 路由参数为可选，缺令牌进入 `confirm.consume` 返回 `CONFIRM_REQUIRED`（与 `defect.push` 一致）；按原文顺序先写文件再检查提交前置条件，因此被拒时文件已写出但没有提交、没有切分支。
+- T25：Git 命令失败统一返回带 stderr 摘要的 `BAD_INPUT`；额外用 `realpath` 防符号链接写出源码目录、用 `git check-ref-format --branch` 校验分支名。
+- T25：相同内容重复提交会因 "nothing to commit" 返回带 stderr 的 `BAD_INPUT`（无"无改动直接成功"分支）；`test-center.mjs` 已删除，`check.mjs` 豁免列表为空。
 
 ### 偏离说明
 

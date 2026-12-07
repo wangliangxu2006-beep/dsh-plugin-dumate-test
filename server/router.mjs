@@ -17,6 +17,7 @@ import { reportHandlers } from './report/build.mjs'
 import { downloadResponse, readReportFile, serveEvidence } from './report/media.mjs'
 import { stepsHandlers } from './review/steps-gen.mjs'
 import { reviewHandlers } from './review/run.mjs'
+import { gitExportHandlers } from './integrations/git-export.mjs'
 import { defectHandlers, repoHandlers } from './integrations/repo.mjs'
 import {
   browseDirectories,
@@ -304,6 +305,7 @@ export function createRouter(deps = {}) {
     fetchImpl: deps.fetchImpl,
     getSecret: deps.getSecret,
   }))
+  Object.assign(routes, gitExportHandlers({ confirm, log: deps.log }))
   if (deps.extraActions && typeof deps.extraActions === 'object') {
     Object.assign(routes, deps.extraActions)
   }
