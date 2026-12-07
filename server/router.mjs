@@ -8,6 +8,7 @@ import { casesDownload } from './design/export.mjs'
 import { templateHandlers } from './design/template.mjs'
 import { designHandlers } from './design/page-scan.mjs'
 import { loginHandlers } from './login/probe.mjs'
+import { modelsHandlers, settingsHandlers } from './models/handlers.mjs'
 import {
   browseDirectories,
   getProject,
@@ -234,6 +235,8 @@ export function createRouter(deps = {}) {
     callModel: deps.callModel,
     hostSession: deps.hostSession,
   }))
+  Object.assign(routes, modelsHandlers({ ctx: deps.ctx, fetchImpl: deps.fetchImpl }))
+  Object.assign(routes, settingsHandlers({ confirm }))
   if (deps.extraActions && typeof deps.extraActions === 'object') {
     Object.assign(routes, deps.extraActions)
   }

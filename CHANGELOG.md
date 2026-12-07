@@ -19,6 +19,7 @@
 - T11 页面扫描：新增 `server/design/page-scan.mjs`（`scanPages`/`mergeScannedPages`/`designHandlers`）、`router-scan.mjs`（Vue/React/Angular 路由与页面文件推测）、`source-scan.mjs`（Spring/Django/Flask/Express 控制器与技术栈）；`routeSource` 区分 `router`/`controller`/`guess`；删除"核心业务模块"假页面兜底与业务相关 `friendlyNameMap` 条目；`design.scanPages` 任务化（20000 文件/512KB 上限、`truncated`），`design.updatePages` 支持增删改选并保留人工页面/手工路由。
 - T12 用例生成：新增 `server/design/case-gen.mjs`（快速/深度/规则模板三种生成、`parseJsonReply`、`sanitizeBusinessCaseText`、`normalizeGeneratedCases`、`synthesizeCasesForPage`、`design.generate` 任务）、`server/design/prompts.mjs`（附录 A1/A2 提示词集中管理）、`server/models/host-session.mjs`（每次调用新建 `dumate-readonly` 会话、内存登记源码目录、只听本会话事件、240 秒超时取消、结束清理登记）；`host.mjs` 把宿主 `ctx` 传入路由供深度模式使用；新增 `test/case-gen.test.mjs` 8 项测试。
 - T13 用例编辑、模板与导出：新增 `server/design/cases.mjs`（`design.updateCases` 增删改/纳入排除、`design.confirm` 定稿版本、编号不复用）、`server/design/template.mjs`（唯一模板解析器，走 `python/case_template.py`，stdin 传字节不落临时文件）、`server/design/export.mjs`（CSV 默认列/模板列顺序、RFC 4180、UTF-8 BOM、步骤编号）；`python/case_template.py` 输出新增 `columns`；`router.mjs` 接入 `design.updateCases`/`design.confirm`/`design.updateTemplate` 与 GET `download=cases`；`host.mjs` 模板路由改为真实解析。
+- T14 模型池、调用、用量与上限：新增 `server/models/custom.mjs`（自配模型配置，Key 存 secrets）、`server/models/usage.mjs`（5.3.6 记账、按设置时区取日期、62 天/24 个月保留、周期用量）、`server/models/pool.mjs`（8.4.7 候选与上限跳过、401/402/404 换模型、429/网络重试 1 次、全局并发信号量、模型卡片）、`server/models/handlers.mjs`（models.*/settings.update，`allowWriteRequests=always` 必须确认令牌）；`server/models/call.mjs` 扩展自配/宿主模型调用、超时与错误分类、`parseJsonReply` 单一实现；阶段路由固定 4 项。
 
 ### 移除
 
@@ -82,6 +83,11 @@
 - T13：`case_template.py` 的 `columns` 含未识别表头（`field` 为空字符串），导出时保留表头、值留空以保住列顺序；`design.updateTemplate` 同时给 `reset` 与 `template` 时 reset 优先。
 - T13：手工输入的步骤/预期若行首自带编号会先去掉，导出时统一重新加编号，避免双重编号。
 - T13：按任务要求未真正删除 `test-center.mjs` 里的旧模板解析函数（该文件 T25 整体删除）；本任务只保证新代码不引用、不复制其写工作区行为。
+- T14：`pruneUsage` 采用"少删不多删"边界：63 天前、25 个月前必删，62 天前/24 个月前保留。
+- T14：`usageFor` 额外返回 `daily`/`monthly` 分桶供界面与测试使用，卡片结构仍严格按 6.4 只含 `today/month/total/requests/lastUsedAt`。
+- T14：5xx 归为 `SERVER` 直接换模型、不重试（8.4.7 的重试清单只有 429/超时/网络）；`LIMIT_REACHED` 只按"可用候选"判定。
+- T14：删除自配模型不联动清理 routing 引用（保守，不静默改设置），调用时按"模型配置不存在"跳过并计入失败原因；`models.updateCustom` 的 `apiKey` 空值表示保留原 Key。
+- T14：宿主卡片名称优先用 `hostModelLabel`；ctx 存在但未选默认模型时 host 卡片为 `null`。`usageFor`/卡片中的余额在 T15 接入前固定 `not_checked`。
 
 ### 偏离说明
 

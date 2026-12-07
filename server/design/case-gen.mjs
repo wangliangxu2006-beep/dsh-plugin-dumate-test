@@ -6,11 +6,15 @@ import { relative, resolve, sep } from 'node:path'
 
 import { AppError } from '../errors.mjs'
 import { log as defaultLog } from '../log.mjs'
+import { parseJsonReply } from '../models/call.mjs'
 import { createHostSession } from '../models/host-session.mjs'
 import { projectFile, resolveStateDir } from '../paths.mjs'
 import { readJson, updateJson } from '../store/json-file.mjs'
 import { getProject } from '../store/projects.mjs'
 import { buildCaseDeepPrompt, buildCaseFastPrompt } from './prompts.mjs'
+
+// 解析实现已迁到 models/call.mjs；这里保留同名导出，供原有用例复用（单一实现）。
+export { parseJsonReply }
 
 const MODES = new Set(['fast', 'deep', 'rule'])
 const PRIORITIES = new Set(['P0', 'P1', 'P2'])
@@ -76,110 +80,6 @@ export function sanitizeBusinessCaseText(value) {
   text = text.replace(/核验通过|自动核验通过|判定通过/g, '').replace(/decision\s*[:：=]\s*["']?passed["']?/gi, '').replace(/\b(?:decision|passed)\b/gi, '').replace(/[，,；;]\s*([。；;]|$)/g, '$1')
   text = text.split('\n').map(line => line.replace(/[ \t]+/g, ' ').replace(/\s+([，。；：、])/g, '$1').trim()).filter(Boolean).join('\n')
   return text.trim().slice(0, MAX_CASES_FILE)
-}
-
-function tryParseJson(text) {
-  try {
-    return JSON.parse(String(text || '').trim().replace(/,\s*([}\]])/g, '$1'))
-  } catch {
-    return undefined
-  }
-}
-
-function sliceJson(text) {
-  const firstArray = text.indexOf('[')
-  const firstObject = text.indexOf('{')
-  if (firstArray >= 0 && (firstObject < 0 || firstArray < firstObject)) {
-    const end = text.lastIndexOf(']')
-    return end > firstArray ? text.slice(firstArray, end + 1) : null
-  }
-  if (firstObject >= 0) {
-    const end = text.lastIndexOf('}')
-    return end > firstObject ? text.slice(firstObject, end + 1) : null
-  }
-  return null
-}
-
-function toCaseList(parsed) {
-  if (Array.isArray(parsed)) return parsed
-  if (parsed && typeof parsed === 'object') {
-    for (const key of ['cases', 'testCases', 'items', 'data']) {
-      if (Array.isArray(parsed[key])) return parsed[key]
-    }
-    return [parsed]
-  }
-  return []
-}
-
-function splitRow(line) {
-  return line.replace(/^\|/, '').replace(/\|$/, '').split('|').map(cell => cell.trim())
-}
-
-function findColumn(headers, pattern) {
-  return headers.findIndex(header => pattern.test(header))
-}
-
-/** Markdown 表格兜底：表头含标题、优先级、步骤、预期、前置条件等列时逐行转成用例对象。 */
-function parseMarkdownTable(text) {
-  const rows = String(text || '').split(/\r?\n/).map(line => line.trim()).filter(line => line.includes('|'))
-  if (rows.length < 2) return null
-  const headerIndex = rows.findIndex(line => {
-    const headers = splitRow(line)
-    return findColumn(headers, /标题|名称|用例|场景|title/i) >= 0
-      || findColumn(headers, /步骤|操作|step/i) >= 0
-      || findColumn(headers, /预期|结果|期望|expected/i) >= 0
-  })
-  if (headerIndex < 0) return null
-  const headers = splitRow(rows[headerIndex])
-  const titleIndex = findColumn(headers, /标题|名称|用例|场景|title/i)
-  const stepsIndex = findColumn(headers, /步骤|操作|step/i)
-  const expectedIndex = findColumn(headers, /预期|结果|期望|expected/i)
-  const preconditionIndex = findColumn(headers, /前置|前提|precondition/i)
-  const priorityIndex = findColumn(headers, /优先|级别|等级|priority/i)
-  const categoryIndex = findColumn(headers, /类型|分类|类别|category/i)
-  if (titleIndex < 0 && stepsIndex < 0 && expectedIndex < 0) return null
-  const list = []
-  for (let index = headerIndex + 1; index < rows.length; index += 1) {
-    if (/^[\s|:-]+$/.test(rows[index])) continue
-    const cells = splitRow(rows[index])
-    const title = (titleIndex >= 0 ? cells[titleIndex] : (cells[1] || cells[0])) || ''
-    const steps = (stepsIndex >= 0 ? cells[stepsIndex] : '') || ''
-    const expected = (expectedIndex >= 0 ? cells[expectedIndex] : '') || ''
-    if (!title && !steps && !expected) continue
-    const priorityText = (priorityIndex >= 0 ? cells[priorityIndex] : 'P1').toUpperCase()
-    const priorityMatch = priorityText.match(/P[012]/)
-    list.push({
-      title: title.replace(/<br\s*\/?>/gi, ' ').trim(),
-      priority: priorityMatch ? priorityMatch[0] : 'P1',
-      precondition: ((preconditionIndex >= 0 ? cells[preconditionIndex] : '') || '').replace(/<br\s*\/?>/gi, '\n').trim(),
-      steps: steps.replace(/<br\s*\/?>/gi, '\n').trim(),
-      expected: expected.replace(/<br\s*\/?>/gi, '\n').trim(),
-      category: ((categoryIndex >= 0 ? cells[categoryIndex] : '功能') || '功能').trim() || '功能',
-    })
-  }
-  return list.length > 0 ? list : null
-}
-
-/** 解析模型回复：围栏、说明文字、尾逗号、JSON 切片，最后退回 Markdown 表格；失败时抛错。 */
-export function parseJsonReply(text) {
-  const source = String(text == null ? '' : text).trim()
-  if (!source) throw new Error('模型没有返回内容。')
-  const fence = source.match(/```(?:json)?\s*([\s\S]*?)```/i)
-  const candidates = []
-  if (fence) candidates.push(fence[1].trim())
-  candidates.push(source)
-  for (const candidate of candidates) {
-    const parsed = tryParseJson(candidate)
-    if (parsed !== undefined) return toCaseList(parsed)
-    const sliced = sliceJson(candidate)
-    if (sliced) {
-      const slicedParsed = tryParseJson(sliced)
-      if (slicedParsed !== undefined) return toCaseList(slicedParsed)
-    }
-  }
-  const table = parseMarkdownTable(source)
-  if (table) return table
-  throw new Error('模型返回的内容不是可解析的用例数据。')
 }
 
 function splitTextList(text) {
