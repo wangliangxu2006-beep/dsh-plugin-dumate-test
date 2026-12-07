@@ -2886,6 +2886,3992 @@ window.__ModuleLoader__.load({
       );
     }
 
+    // ---- 30-config.js ----
+    // T28 配置页（S1）：项目表单、源码选择、连接检查、策略设置与保存入口。
+    // 源文件由构建脚本拼进同一个 factory 作用域，不写 import/export。
+    /** S1 标题行的「保存」按钮通过这个模块级引用提交表单，20-shell 不参与。 */
+    var CONFIG_FORM_REF = { submit: null };
+    /** 表单状态：标题行的「保存」按钮据此显示未保存提示与可用条件。 */
+    var zcConfigState = { ready: false, dirty: false, valid: false, saving: false };
+    var zcConfigListeners = [];
+    function publishConfigState(patch) {
+      zcConfigState = { ...zcConfigState, ...patch };
+      zcConfigListeners.slice().forEach(listener => listener(zcConfigState));
+    }
+    function useConfigState() {
+      const [state, setState] = useState(zcConfigState);
+      useEffect(() => {
+        zcConfigListeners.push(setState); setState(zcConfigState);
+        return () => { zcConfigListeners = zcConfigListeners.filter(listener => listener !== setState); };
+      }, []);
+      return state;
+    }
+    var LOGIN_SOURCE_LABELS = Object.freeze({ manual: "手动填写", probe: "探测得到", scan: "接口扫描识别" });
+    var GATE_OPTIONS = Object.freeze([
+      { value: "warn", label: "仅提示", hint: "接口测试有失败时，评审照常进行，报告中标注风险。" },
+      { value: "strict", label: "严格", hint: "接口测试有失败时，必须填写放行理由才能评审。" },
+      { value: "off", label: "关闭", hint: "不看接口测试结果。" },
+    ]);
+    var CASE_MODE_OPTIONS = Object.freeze([
+      { value: "fast", label: "快速", hint: "每个页面调用一次模型，速度快、花费少。" },
+      { value: "deep", label: "深度", hint: "模型会自己读取源码文件再写用例，更贴近真实逻辑，耗时和花费是快速模式的 3～5 倍。" },
+    ]);
+    /** 把 project.get 的返回摊平成表单值；数字字段用字符串保存，方便编辑。 */
+    function configValuesFrom(initial) {
+      const project = initial && typeof initial === "object" ? initial : {};
+      const target = project.target || {}; const login = target.login || {};
+      const policy = project.policy || {}; const source = project.source || {};
+      return {
+        name: project.name || "", sourceKind: source.kind === "zip" ? "zip" : "dir",
+        sourcePath: source.path || "", uploadId: "", uploadName: "", uploadSize: 0,
+        uploadPercent: 0, uploadBusy: false, uploadError: "",
+        frontendUrl: target.frontendUrl || "", backendUrl: target.backendUrl || "",
+        username: login.username || "", password: "",
+        loginPath: login.path || "", loginMode: login.mode === "form" ? "form" : "json",
+        loginSource: login.source || "manual", gate: policy.gate || "warn",
+        caseMode: policy.caseMode === "deep" ? "deep" : "fast",
+        reviewTimeoutSec: String(typeof policy.reviewTimeoutSec === "number" ? policy.reviewTimeoutSec : 60),
+        retries: String(typeof policy.retries === "number" ? policy.retries : 1),
+        autoLogin: policy.autoLogin !== false,
+      };
+    }
+    function isHttpUrlText(value) {
+      try {
+        const url = new URL(String(value).trim());
+        return url.protocol === "http:" || url.protocol === "https:";
+      } catch (error) {
+        // 解析失败就是地址不合法，由调用方转成字段错误。
+        return false;
+      }
+    }
+    /** 与后端一致：Windows 盘符、UNC 路径或 POSIX 绝对路径。 */
+    function isAbsoluteDirPath(value) {
+      const text = String(value).trim(); if (!text) return false;
+      if (/^[a-zA-Z]:[\\/]/.test(text) || text.startsWith("\\\\")) return true;
+      return text.startsWith("/");
+    }
+    function validateConfigValues(values, mode) {
+      const errors = {};
+      const name = values.name.trim();
+      if (!name) errors.name = "请填写项目名称。";
+      else if ([...name].length > 40) errors.name = "项目名称最多 40 个字符。";
+      if (!isHttpUrlText(values.frontendUrl)) errors.frontendUrl = "前端地址必须以 http:// 或 https:// 开头。";
+      if (values.backendUrl.trim() && !isHttpUrlText(values.backendUrl)) {
+        errors.backendUrl = "后端地址必须以 http:// 或 https:// 开头，或留空。";
+      }
+      if (mode === "create") {
+        if (values.sourceKind === "zip" && !values.uploadId) errors.sourcePath = "请先上传源码 ZIP 文件。";
+        else if (values.sourceKind !== "zip" && !values.sourcePath.trim()) errors.sourcePath = "请选择源码目录。";
+        else if (values.sourceKind !== "zip" && !isAbsoluteDirPath(values.sourcePath)) {
+          errors.sourcePath = "源码目录必须是绝对路径。";
+        }
+      }
+      const timeout = Number(values.reviewTimeoutSec);
+      if (!Number.isInteger(timeout) || timeout < 5 || timeout > 600) {
+        errors.reviewTimeoutSec = "单条用例超时必须是 5～600 之间的整数。";
+      }
+      const retries = Number(values.retries);
+      if (!Number.isInteger(retries) || retries < 0 || retries > 3) {
+        errors.retries = "失败重试次数必须是 0～3 之间的整数。";
+      }
+      return { errors, valid: Object.keys(errors).length === 0 };
+    }
+    /** 创建与更新使用不同的参数结构（见 6.4 节）。 */
+    function configPayload(values, mode) {
+      const frontendUrl = values.frontendUrl.trim();
+      const backendUrl = values.backendUrl.trim();
+      if (mode === "create") {
+        const payload = {
+          name: values.name.trim(),
+          source: values.sourceKind === "zip"
+            ? { kind: "zip", uploadId: values.uploadId }
+            : { kind: "dir", path: values.sourcePath.trim() },
+          frontendUrl, backendUrl, username: values.username.trim(),
+        };
+        if (values.password) payload.password = values.password;
+        return payload;
+      }
+      const patch = {
+        name: values.name.trim(),
+        target: {
+          frontendUrl, backendUrl,
+          login: { username: values.username.trim(), path: values.loginPath.trim(), mode: values.loginMode },
+        },
+        policy: {
+          gate: values.gate, caseMode: values.caseMode,
+          reviewTimeoutSec: Number(values.reviewTimeoutSec), retries: Number(values.retries),
+          autoLogin: Boolean(values.autoLogin),
+        },
+      };
+      if (values.password) patch.password = values.password;
+      return patch;
+    }
+    /** 解析上传路由的 { ok, data } / { ok, error } 响应。 */
+    function parseUploadResponse(request) {
+      let body = null;
+      try {
+        body = JSON.parse(request.responseText || "{}");
+      } catch (error) {
+        return { ok: false, message: "上传失败：服务器返回的内容无法解析，请重试。" };
+      }
+      if (body && body.ok === true && body.data && body.data.uploadId) return { ok: true, data: body.data };
+      const detail = body && body.error ? body.error : {};
+      return { ok: false, message: apiErrorMessage(new ZcApiError(
+        detail.code || "INTERNAL", detail.message || "上传没有成功，请重试。", detail.hint || "", request.status,
+      )) };
+    }
+    /** 单选按钮：复用 zc-check 样式，原生 input 保证键盘可用。 */
+    function RadioOption({ name, value, checked, onChange, disabled, zcId, children }) {
+      return h("label", { className: "zc-check" },
+        h("input", {
+          type: "radio", className: "zc-check__input", name, value, checked: Boolean(checked),
+          disabled: Boolean(disabled), "data-zc-id": zcId, onChange: disabled ? undefined : onChange,
+        }),
+        h("span", { className: "zc-check__label" }, children));
+    }
+    function ConfigSection({ title, hint, children }) {
+      return h("section", { className: "zc-field" }, h("span", { className: "zc-field__label-text" }, title),
+        hint ? h("p", { className: "zc-field__hint" }, hint) : null,
+        h("div", { className: "zc-col" }, children));
+    }
+    function ConnectionRow(props) {
+      const { label, text, detail, bad } = props || {};
+      return h("div", { className: "zc-row", "data-zc-id": "cfg.connection.row" },
+        h("span", { className: "zc-field__label-text" }, label),
+        h("span", { className: bad ? "zc-field__error" : "zc-muted" }, text),
+        detail ? h("span", { className: "zc-field__error" }, detail) : null);
+    }
+
+    /** 连接检查的三行结果；只有失败行用错误色，并把建议一起显示。 */
+    function connectionRows(result, initial) {
+      if (!result) {
+        const last = initial && initial.target && initial.target.login ? initial.target.login.lastCheck : null;
+        const text = last
+          ? `上次检查：${formatTime(last.at)} · ${last.ok ? "登录成功" : "登录失败"}${last.detail ? ` · ${last.detail}` : ""}`
+          : "还没检查过连接。建议先测试连接，确认地址与账号有效。";
+        return [h("p", { key: last ? "last" : "none", className: "zc-muted" }, text)];
+      }
+      const frontend = result.frontend || {};
+      const backend = result.backend;
+      const login = result.login;
+      const rows = [h(ConnectionRow, {
+        key: "frontend", label: "前端", bad: frontend.ok !== true,
+        text: frontend.ok === true ? `可访问 · HTTP ${frontend.status || "—"} · ${frontend.ms || 0} ms` : "无法访问",
+        detail: frontend.ok === true ? "" : (frontend.detail || "请确认前端地址正确、服务已启动。"),
+      })];
+      rows.push(backend
+        ? h(ConnectionRow, {
+          key: "backend", label: "后端", bad: backend.ok !== true,
+          text: backend.ok === true ? `可访问 · HTTP ${backend.status || "—"} · ${backend.ms || 0} ms` : `无法访问（HTTP ${backend.status || "—"}）`,
+          detail: backend.ok === true ? "" : "请确认后端服务已启动、地址正确。",
+        })
+        : h(ConnectionRow, { key: "backend", label: "后端", text: "未填写后端地址（接口测试需要）" }));
+      rows.push(login
+        ? h(ConnectionRow, {
+          key: "login", label: "登录", bad: login.ok !== true,
+          text: login.ok === true ? `成功 · POST ${login.path || "/"}` : "登录失败",
+          detail: login.ok === true ? "" : (login.detail || "请核对用户名密码，或手动填写登录接口。"),
+        })
+        : h(ConnectionRow, { key: "login", label: "登录", text: "没有填写用户名或没有保存密码，跳过登录检查。" }));
+      return rows;
+    }
+    function ProjectForm({ initial, mode, onSubmit, onCancel, formRef, ctx, onTestConnection }) {
+      const isCreate = mode === "create";
+      const [values, setValues] = useState(() => configValuesFrom(initial));
+      const [errors, setErrors] = useState({}); const [topError, setTopError] = useState(null);
+      const [saving, setSaving] = useState(false); const [dirty, setDirty] = useState(false);
+      const [pickerOpen, setPickerOpen] = useState(false); const [checking, setChecking] = useState(false);
+      const [checkResult, setCheckResult] = useState(null); const [checkError, setCheckError] = useState(null);
+      const fileRef = useRef(null);
+      const baselineRef = useRef(JSON.stringify(configValuesFrom(initial)));
+      const projectId = initial && initial.id ? initial.id : "";
+      const update = changes => setValues(previous => ({ ...previous, ...changes }));
+      const validation = validateConfigValues(values, mode);
+
+      useEffect(() => {
+        const next = configValuesFrom(initial);
+        setValues(next);
+        baselineRef.current = JSON.stringify(next);
+        setDirty(false); setErrors({}); setTopError(null); setCheckResult(null); setCheckError(null);
+      }, [initial && initial.id, initial && initial.updatedAt, mode]);
+      useEffect(() => { setDirty(JSON.stringify(values) !== baselineRef.current); }, [values]);
+      useEffect(() => {
+        if (formRef !== CONFIG_FORM_REF) return undefined;
+        publishConfigState({ ready: true, dirty, valid: validation.valid, saving });
+        return undefined;
+      }, [formRef, dirty, validation.valid, saving]);
+      useEffect(() => {
+        if (formRef !== CONFIG_FORM_REF) return undefined;
+        return () => { publishConfigState({ ready: false, dirty: false, valid: false, saving: false }); };
+      }, [formRef]);
+      const showFieldError = field => {
+        const report = validateConfigValues(values, mode);
+        setErrors(previous => ({ ...previous, [field]: report.errors[field] || "" }));
+      };
+      const submit = async () => {
+        const report = validateConfigValues(values, mode);
+        setErrors(report.errors);
+        setTopError(null);
+        if (!report.valid) return;
+        setSaving(true);
+        try {
+          const result = await onSubmit(configPayload(values, mode));
+          if (result && result.ok) {
+            baselineRef.current = JSON.stringify(values);
+            setDirty(false);
+          } else if (result) {
+            setTopError(result.error || "保存没有成功，请重试。");
+            if (result.field) setErrors(previous => ({ ...previous, [result.field]: result.error }));
+          }
+        } catch (error) {
+          setTopError(error);
+        } finally {
+          setSaving(false);
+        }
+      };
+      if (formRef) formRef.submit = submit;
+      useEffect(() => () => { if (formRef) formRef.submit = null; }, [formRef]);
+
+      const runCheck = async () => {
+        if (typeof onTestConnection !== "function") return;
+        setChecking(true); setCheckError(null);
+        try {
+          const result = await onTestConnection();
+          setCheckResult(result || null);
+          if (result && result.login && result.login.ok) {
+            update({
+              loginPath: result.login.path || values.loginPath,
+              loginMode: result.login.mode === "form" ? "form" : "json",
+              loginSource: "probe",
+            });
+          }
+        } catch (error) {
+          setCheckError(error);
+        } finally {
+          setChecking(false);
+        }
+      };
+
+      const uploadZip = file => {
+        const updateUpload = patch => setValues(previous => ({ ...previous, ...patch }));
+        updateUpload({
+          uploadBusy: true, uploadPercent: 0, uploadError: "", uploadId: "",
+          uploadName: file.name, uploadSize: file.size,
+        });
+        const request = new XMLHttpRequest();
+        request.open("POST", "/api/dumate-case-upload", true);
+        request.setRequestHeader("X-Zhice-Upload-Name", encodeURIComponent(file.name));
+        request.upload.onprogress = event => {
+          if (!event.lengthComputable) return;
+          updateUpload({ uploadPercent: Math.min(99, Math.round((event.loaded / event.total) * 100)) });
+        };
+        request.onload = () => {
+          const parsed = parseUploadResponse(request);
+          if (!parsed.ok) { updateUpload({ uploadBusy: false, uploadPercent: 0, uploadError: parsed.message }); return; }
+          updateUpload({
+            uploadBusy: false, uploadPercent: 100, uploadError: "", uploadId: parsed.data.uploadId,
+            uploadName: parsed.data.fileName || file.name, uploadSize: parsed.data.sizeBytes || file.size,
+          });
+        };
+        request.onerror = () => updateUpload({
+          uploadBusy: false, uploadPercent: 0,
+          uploadError: "上传失败：连接不到智测工坊后端，请确认插件已启用后重试。",
+        });
+        request.send(file);
+      };
+
+      const onFileChange = event => {
+        const file = event && event.target && event.target.files ? event.target.files[0] : null;
+        if (file) uploadZip(file);
+        if (event && event.target) event.target.value = "";
+      };
+
+      const passwordHint = isCreate
+        ? "可以留空。"
+        : (initial && initial.target && initial.target.login && initial.target.login.hasPassword
+          ? "已保存密码；不修改就留空。" : "还没有保存密码。");
+      const textField = (label, field, zcId, placeholder, extra = {}) => h(Field, {
+        label, error: errors[field], required: extra.required === true, hint: extra.hint,
+      }, h(TextInput, {
+        value: values[field], zcId, placeholder, maxLength: extra.maxLength,
+        onChange: event => update({ [field]: event.target.value }), onBlur: () => showFieldError(field),
+      }));
+      const numberField = (label, field, zcId) => h(Field, { label, error: errors[field] },
+        h(TextInput, {
+          type: "number", inputMode: "numeric", value: values[field], zcId,
+          onChange: event => update({ [field]: event.target.value }),
+        }));
+      const radioGroup = (title, id, name, field, options) => h("div", { className: "zc-field" },
+        h("span", { className: "zc-field__label-text" }, title),
+        h("div", { className: "zc-row", "data-zc-id": id }, options.map(option => h(RadioOption, {
+          key: option.value, name, value: option.value, zcId: `cfg.${field}.${option.value}`,
+          checked: values[field] === option.value, onChange: () => update({ [field]: option.value }),
+        }, option.label))),
+        h("p", { className: "zc-field__hint" },
+          (options.find(item => item.value === values[field]) || options[0]).hint));
+
+      return h("div", { className: "zc-stack" },
+        topError ? h(Notice, { tone: "err", title: "保存没有成功" }, apiErrorMessage(topError)) : null,
+        textField("项目名称", "name", "cfg.name", undefined, { required: true, maxLength: 40 }),
+        h(ConfigSection, { title: "源码" }, isCreate ? [
+          h("div", { className: "zc-row", key: "kind" },
+            h(RadioOption, { name: "zc-source-kind", value: "dir", zcId: "cfg.sourceKind.dir",
+              checked: values.sourceKind === "dir", onChange: () => update({ sourceKind: "dir" }) }, "本机目录"),
+            h(RadioOption, { name: "zc-source-kind", value: "zip", zcId: "cfg.sourceKind.zip",
+              checked: values.sourceKind === "zip", onChange: () => update({ sourceKind: "zip" }) }, "上传 ZIP")),
+          values.sourceKind === "dir"
+            ? h("div", { className: "zc-field", key: "dir" },
+              h("span", { className: "zc-field__label-text" }, "目录路径"),
+              h("div", { className: "zc-row" },
+                h(TextInput, { value: values.sourcePath, zcId: "cfg.sourcePath", placeholder: "例如 D:\\code\\shop-admin",
+                  onChange: event => update({ sourcePath: event.target.value }), onBlur: () => showFieldError("sourcePath") }),
+                h(Button, { zcId: "cfg.pickDir", onClick: () => setPickerOpen(true) }, "选择…")),
+              errors.sourcePath ? h("p", { className: "zc-field__error" }, errors.sourcePath) : null)
+            : h("div", { className: "zc-field", key: "zip" },
+              h("span", { className: "zc-field__label-text" }, "源码 ZIP"),
+              h("div", { className: "zc-row" },
+                h(Button, { zcId: "cfg.uploadZip", disabled: values.uploadBusy, disabledReason: "正在上传，请稍候。",
+                  onClick: () => { if (fileRef.current) fileRef.current.click(); } },
+                values.uploadBusy ? "上传中…" : "选择文件…"),
+                h("input", { ref: fileRef, type: "file", accept: ".zip,application/zip", style: { display: "none" },
+                  "data-zc-id": "cfg.uploadFile", onChange: onFileChange })),
+              values.uploadBusy
+                ? h(ProgressBar, { done: values.uploadPercent, total: 100, label: `上传进度 ${values.uploadPercent}%` })
+                : null,
+              values.uploadId
+                ? h("p", { className: "zc-muted" }, `已上传：${values.uploadName} ${formatBytes(values.uploadSize)}`) : null,
+              values.uploadError ? h("p", { className: "zc-field__error" }, values.uploadError) : null,
+              errors.sourcePath ? h("p", { className: "zc-field__error" }, errors.sourcePath) : null,
+              h("p", { className: "zc-field__hint" }, "上传后会自动解压，单个 ZIP 不超过 1 GiB。")),
+        ] : [
+          h("div", { className: "zc-field", key: "path" },
+            h("span", { className: "zc-field__label-text" }, "源码目录"),
+            h(TextInput, { value: values.sourcePath, readOnly: true, zcId: "cfg.sourcePath" })),
+          h("p", { className: "zc-field__hint", key: "note" }, "源码在创建后不可修改。"),
+        ]),
+        textField("前端地址", "frontendUrl", "cfg.frontendUrl", "http://127.0.0.1:5173", { required: true }),
+        textField("后端地址", "backendUrl", "cfg.backendUrl", "http://127.0.0.1:8080",
+          { hint: "可选。填写后接口测试才能扫描并发送请求。" }),
+        h(ConfigSection, { title: "测试账号" },
+          h("div", { className: "zc-row" },
+            h(Field, { label: "用户名", className: "zc-spacer" },
+              h(TextInput, { value: values.username, zcId: "cfg.username",
+                onChange: event => update({ username: event.target.value }) })),
+            h(Field, { label: "密码", hint: passwordHint },
+              h(TextInput, { type: "password", value: values.password, zcId: "cfg.password",
+                placeholder: isCreate ? "可以留空" : "已保存，留空不变",
+                onChange: event => update({ password: event.target.value }) }))),
+          isCreate
+            ? h("p", { className: "zc-field__hint" },
+              "登录接口路径与方式可以在创建后到「配置」页填写，也可以在测试连接时自动识别。")
+            : h(Fragment, null,
+              h("div", { className: "zc-row" },
+                h(Field, { label: "登录接口", className: "zc-spacer" },
+                  h(TextInput, { value: values.loginPath, zcId: "cfg.loginPath", placeholder: "/api/auth/login",
+                    onChange: event => update({ loginPath: event.target.value }) })),
+                h(Field, { label: "方式" },
+                  h(Select, { value: values.loginMode, zcId: "cfg.loginMode",
+                    options: [{ value: "json", label: "JSON" }, { value: "form", label: "表单" }],
+                    onChange: event => update({ loginMode: event.target.value }) }))),
+              h("p", { className: "zc-muted" },
+                `来源：${LOGIN_SOURCE_LABELS[values.loginSource] || LOGIN_SOURCE_LABELS.manual}`))),
+        h(ConfigSection, { title: "连接检查" },
+          h("div", { className: "zc-row" },
+            isCreate
+              ? h(Button, { zcId: "cfg.testConnection", disabled: true, disabledReason: "保存后可以测试连接。" }, "测试连接")
+              : h(Button, { zcId: "cfg.testConnection", onClick: runCheck, disabled: checking,
+                disabledReason: "正在检查，请稍候。" }, checking ? "检查中…" : "测试连接"),
+            isCreate ? h("span", { className: "zc-muted" }, "保存后可以测试连接。") : null),
+          isCreate ? null : connectionRows(checkResult, initial),
+          checkError ? h(ErrorBox, { key: "check-error", error: checkError }) : null),
+        isCreate
+          ? h("p", { className: "zc-field__hint" }, "门禁、用例模式等策略可以在创建后到「配置」页设置。")
+          : h(ConfigSection, { title: "策略" },
+            radioGroup("门禁", "cfg.gate", "zc-gate", "gate", GATE_OPTIONS),
+            radioGroup("用例模式", "cfg.caseMode", "zc-case-mode", "caseMode", CASE_MODE_OPTIONS),
+            h("div", { className: "zc-row" },
+              numberField("单条用例超时（秒）", "reviewTimeoutSec", "cfg.reviewTimeout"),
+              numberField("失败重试（次）", "retries", "cfg.retries"),
+              h(Field, { label: "自动登录" },
+                h(Switch, { checked: values.autoLogin, zcId: "cfg.autoLogin",
+                  onChange: next => update({ autoLogin: next }) }, values.autoLogin ? "开" : "关")))),
+        pickerOpen
+          ? h(DirectoryPickerDialog, {
+            open: true, initialPath: values.sourcePath, onClose: () => setPickerOpen(false),
+            onPick: path => { setPickerOpen(false); update({ sourcePath: path, sourceKind: "dir" }); },
+          })
+          : null);
+    }
+    function configSaveError(error) {
+      const text = apiErrorMessage(error);
+      if (error && error.code === "BAD_INPUT") {
+        if (text.includes("项目名称")) return { ok: false, error: text, field: "name" };
+        if (text.includes("前端地址")) return { ok: false, error: text, field: "frontendUrl" };
+        if (text.includes("后端地址")) return { ok: false, error: text, field: "backendUrl" };
+        if (text.includes("密码")) return { ok: false, error: text, field: "password" };
+        if (text.includes("登录")) return { ok: false, error: text, field: "loginPath" };
+      }
+      return { ok: false, error: text };
+    }
+    function ConfigPage({ project, refreshToken, openTask, onNavigateStep, onOpenSettings, onComplete, ctx }) {
+      const projectId = project && project.id ? project.id : "";
+      const [data, setData] = useState(project || null);
+      const [error, setError] = useState(null);
+      const [loading, setLoading] = useState(true); const [reloadToken, setReloadToken] = useState(0);
+      useEffect(() => {
+        if (!projectId) { setData(null); setLoading(false); return undefined; }
+        let cancelled = false;
+        setLoading(true);
+        api("project.get", { projectId }).then(result => {
+          if (cancelled) return;
+          setData(result); setError(null); setLoading(false);
+        }).catch(requestError => {
+          if (cancelled) return;
+          setError(requestError); setLoading(false);
+        });
+        return () => { cancelled = true; };
+      }, [projectId, refreshToken, reloadToken]);
+      const save = useCallback(async payload => {
+        if (!projectId) return { ok: false, error: "缺少项目信息，请刷新页面后重试。" };
+        try {
+          const updated = await api("project.update", { projectId, patch: payload });
+          setData(updated); setError(null);
+          showToast("已保存", { tone: "ok" });
+          if (typeof onComplete === "function") onComplete();
+          return { ok: true };
+        } catch (requestError) {
+          return configSaveError(requestError);
+        }
+      }, [projectId, onComplete]);
+      const testConnection = useCallback(async () => {
+        if (!projectId) throw new ZcApiError("BAD_INPUT", "缺少项目信息。", "请刷新页面后重试。");
+        return await api("project.testConnection", { projectId });
+      }, [projectId]);
+      const configState = useConfigState();
+      useEffect(() => {
+        if (!configState.dirty || typeof window === "undefined") return undefined;
+        const onBeforeUnload = event => {
+          event.preventDefault(); event.returnValue = "有未保存的修改"; return event.returnValue;
+        };
+        window.addEventListener("beforeunload", onBeforeUnload);
+        return () => window.removeEventListener("beforeunload", onBeforeUnload);
+      }, [configState.dirty]);
+      if (!projectId) return h(Empty, { title: "没有可配置的项目", description: "请先在左侧新建或选择一个项目。" });
+      if ((loading && !data) || (data && data.id !== projectId)) {
+        return h(Empty, { title: "正在读取项目配置", description: "正在读取这个项目的设置和最近一次连接检查结果。" });
+      }
+      if (error && !data) return h(ErrorBox, { error, onRetry: () => setReloadToken(value => value + 1) });
+      if (!data) return h(Empty, { title: "没有可配置的项目", description: "请先在左侧新建或选择一个项目。" });
+      return h("div", { className: "zc-stack" },
+        error ? h(ErrorBox, { error, onRetry: () => setReloadToken(value => value + 1) }) : null,
+        h(ProjectForm, {
+          key: `${data.id}:${data.updatedAt}`, initial: data, mode: "edit", onSubmit: save,
+          onCancel: null, formRef: CONFIG_FORM_REF, ctx, onTestConnection: testConnection,
+        }));
+    }
+    STEP_PAGES.config = ConfigPage;
+    STEP_ACTIONS.config = function ConfigActions({ project, onComplete }) {
+      const state = useConfigState();
+      const save = () => { if (typeof CONFIG_FORM_REF.submit === "function") CONFIG_FORM_REF.submit(); };
+      const disabledReason = !state.ready
+        ? "配置还在载入。"
+        : (state.saving ? "正在保存，请稍候。" : "请先填写必填项：项目名称、前端地址、源码。");
+      return h(Fragment, null,
+        state.dirty
+          ? h("span", { className: "zc-muted", "data-zc-id": "cfg.dirty", style: { color: "var(--zc-warn)" } }, "有未保存的修改")
+          : null,
+        h(Button, {
+          variant: "primary", zcId: "cfg.save", onClick: save,
+          disabled: !state.ready || state.saving || !state.valid, disabledReason,
+        }, state.saving ? "保存中…" : "保存"));
+    };
+
+    // ---- 31-design-pages.js ----
+    // T28 第二步：S2 用例页（整页状态编排 + 左栏页面清单）。
+    // 页面与用例的读取说明：后端没有单独的「读取」action，但 design.updatePages /
+    // design.updateCases 在 ops 为空数组时是明确支持的空操作（page-scan.mjs 的 applyOps
+    // 不会改动列表，cases.mjs 直接返回当前 { version, cases } 且不加版本），
+    // 因此这里用空 ops 读取当前页面与用例，不伪造任何数据。
+    var DESIGN_ACTIONS = { generate: null, confirm: null, state: null };
+    var zcDesignState = { version: 0, confirmedVersion: 0, caseCount: 0, includedCount: 0, pageCount: 0, selectedCount: 0, busy: false };
+    var zcDesignStateListeners = [];
+    var EMPTY_DESIGN_CASES = { version: 0, confirmedVersion: 0, cases: [] };
+    var EMPTY_DESIGN_FILTERS = { query: "", pageId: "", priority: "", origin: "" };
+    var PAGE_SOURCE_LABELS = Object.freeze({ router: "路由配置", controller: "后端控制器", guess: "推测路由，请核对", manual: "手动" });
+    var DESIGN_SPLIT_STYLE = Object.freeze({ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: "var(--zc-sp-3)", alignItems: "start" });
+    var DESIGN_PANEL_STYLE = Object.freeze({ display: "flex", flexDirection: "column", gap: "var(--zc-sp-2)", minWidth: 0, padding: "var(--zc-sp-3)", border: "1px solid var(--zc-border)", borderRadius: "var(--zc-radius)", background: "var(--zc-surface)" });
+    var DESIGN_ROW_STYLE = Object.freeze({ display: "flex", flexDirection: "column", gap: "var(--zc-sp-1)", padding: "var(--zc-sp-2) 0", borderBottom: "1px solid var(--zc-border)" });
+
+    function publishDesignState(patch) {
+      zcDesignState = { ...zcDesignState, ...patch };
+      DESIGN_ACTIONS.state = zcDesignState;
+      zcDesignStateListeners.slice().forEach(listener => listener(zcDesignState));
+    }
+
+    function useDesignState() {
+      const [state, setState] = useState(zcDesignState);
+      useEffect(() => {
+        zcDesignStateListeners.push(setState);
+        setState(zcDesignState);
+        return () => { zcDesignStateListeners = zcDesignStateListeners.filter(listener => listener !== setState); };
+      }, []);
+      return state;
+    }
+
+    /** 任务错误对象转成 ZcApiError，交给 ErrorBox 显示原因与下一步。 */
+    function taskErrorOf(task, fallbackMessage) {
+      if (!task || !task.error) return null;
+      const detail = task.error;
+      return new ZcApiError(detail.code || "INTERNAL", detail.message || fallbackMessage, detail.hint || "", 0);
+    }
+
+    function validatePageInput(name, route) {
+      const errors = {};
+      const nameText = String(name === undefined || name === null ? "" : name).trim();
+      const routeText = String(route === undefined || route === null ? "" : route).trim();
+      if (!nameText) errors.name = "请填写页面名称。";
+      else if ([...nameText].length > 200) errors.name = "页面名称最多 200 个字符。";
+      if (!routeText) errors.route = "请填写页面路由。";
+      else if (!routeText.startsWith("/")) errors.route = "路由必须以 / 开头，例如 /orders。";
+      else if (/\s/.test(routeText)) errors.route = "路由不能包含空格。";
+      return { errors, valid: Object.keys(errors).length === 0 };
+    }
+
+    function PageForm(props) {
+      const { name, route, errors, nameId, routeId, saveId, cancelId, saveText = "保存", saving, onName, onRoute, onSave, onCancel } = props || {};
+      return h("div", { className: "zc-col" },
+        h(Field, { label: "页面名称", error: errors.name, required: true },
+          h(TextInput, { value: name, maxLength: 200, zcId: nameId, onChange: event => onName(event.target.value) })),
+        h(Field, { label: "页面路由", error: errors.route, required: true },
+          h(TextInput, { value: route, maxLength: 300, placeholder: "/orders", zcId: routeId, onChange: event => onRoute(event.target.value) })),
+        h("div", { className: "zc-row" },
+          h(Button, { zcId: saveId, variant: "primary", disabled: saving, disabledReason: "正在保存页面。", onClick: onSave }, saveText),
+          h(Button, { zcId: cancelId, onClick: onCancel }, "取消")));
+    }
+
+    function PageList(props) {
+      const { pages, selectedCount, scanning, hasScanned, busy, onScan, onAdd, onToggle, onEdit, onDelete } = props || {};
+      const [query, setQuery] = useState("");
+      const [addOpen, setAddOpen] = useState(false);
+      const [addName, setAddName] = useState("");
+      const [addRoute, setAddRoute] = useState("");
+      const [addError, setAddError] = useState({});
+      const [editId, setEditId] = useState("");
+      const [editName, setEditName] = useState("");
+      const [editRoute, setEditRoute] = useState("");
+      const [editError, setEditError] = useState({});
+      const [saving, setSaving] = useState(false);
+
+      const list = Array.isArray(pages) ? pages : [];
+      const visible = useMemo(() => {
+        const keyword = query.trim().toLowerCase();
+        if (!keyword) return list;
+        return list.filter(page => `${page.name || ""} ${page.route || ""}`.toLowerCase().includes(keyword));
+      }, [list, query]);
+
+      const scanLabel = hasScanned || list.length > 0 ? "重新扫描" : "扫描源码中的页面";
+      const scanButton = h(Button, {
+        zcId: "design.scan",
+        variant: list.length === 0 && !scanning ? "primary" : "default",
+        disabled: Boolean(scanning) || Boolean(busy),
+        disabledReason: scanning ? "正在扫描页面，请稍候。" : "正在处理其它操作，请稍候。",
+        onClick: onScan,
+      }, scanning ? "扫描中…" : scanLabel);
+
+      const resetAdd = () => { setAddOpen(false); setAddName(""); setAddRoute(""); setAddError({}); };
+      const submitAdd = async () => {
+        const checked = validatePageInput(addName, addRoute);
+        setAddError(checked.errors);
+        if (!checked.valid) return;
+        setSaving(true);
+        let ok = false;
+        try { ok = await onAdd({ name: addName.trim(), route: addRoute.trim() }); }
+        finally { setSaving(false); }
+        if (ok) resetAdd();
+      };
+      const startEdit = page => {
+        setAddOpen(false);
+        setEditId(page.id); setEditName(page.name || ""); setEditRoute(page.route || ""); setEditError({});
+      };
+      const submitEdit = async pageId => {
+        const checked = validatePageInput(editName, editRoute);
+        setEditError(checked.errors);
+        if (!checked.valid) return;
+        setSaving(true);
+        let ok = false;
+        try { ok = await onEdit(pageId, { name: editName.trim(), route: editRoute.trim() }); }
+        finally { setSaving(false); }
+        if (ok) setEditId("");
+      };
+
+      let body;
+      if (scanning) {
+        body = h("div", { className: "zc-col", "aria-label": "正在扫描页面" },
+          [0, 1, 2].map(index => h("div", { key: `page-skeleton-${index}`, className: "zc-row" },
+            h("span", { className: "zc-skeleton zc-skeleton--check" }),
+            h("span", { className: "zc-skeleton", style: { flex: "1 1 auto" } }))));
+      } else if (list.length === 0) {
+        body = h(Empty, hasScanned
+          ? { title: "没有识别到页面", description: "可能是项目结构不常见，可以点「+ 手动添加」填写页面名称和路由。", action: scanButton }
+          : { title: "还没有扫描页面", description: "扫描源码里的页面，或者点「+ 手动添加」填写页面名称和路由。", action: scanButton });
+      } else if (visible.length === 0) {
+        body = h(Empty, { title: "没有匹配的页面", description: "换一个关键词再试。" });
+      } else {
+        body = h(Fragment, null,
+          h("div", { className: "zc-col", style: { gap: 0 } },
+            visible.map(page => {
+              const editing = editId === page.id;
+              const sourceLabel = PAGE_SOURCE_LABELS[page.routeSource] || page.routeSource || "";
+              return h("div", { key: page.id, style: DESIGN_ROW_STYLE },
+                h("div", { className: "zc-row" },
+                  h(Checkbox, {
+                    checked: page.selected !== false, zcId: `design.pageSelect.${page.id}`,
+                    ariaLabel: `选择页面 ${page.name || page.id}`, disabled: Boolean(busy),
+                    disabledReason: "正在处理其它操作，请稍候。", onChange: () => onToggle(page),
+                  }),
+                  h("button", {
+                    type: "button", className: "zc-btn zc-btn--text",
+                    "data-zc-id": `design.pageItem.${page.id}`, title: "编辑页面名称和路由",
+                    onClick: () => startEdit(page),
+                  }, page.name || page.id),
+                  h("span", { className: "zc-spacer" }),
+                  h(IconButton, {
+                    ariaLabel: `删除页面 ${page.name || page.id}`, zcId: `design.pageDelete.${page.id}`,
+                    disabled: Boolean(busy), disabledReason: "正在处理其它操作，请稍候。",
+                    onClick: () => onDelete(page),
+                  }, "×")),
+                h("div", { className: "zc-row" },
+                  h("span", { className: "zc-muted zc-mono" }, page.route || "—"),
+                  h("span", { className: "zc-muted zc-truncate", title: sourceLabel }, sourceLabel)),
+                editing
+                  ? h(PageForm, {
+                    name: editName, route: editRoute, errors: editError, saving,
+                    nameId: "design.pageEdit.name", routeId: "design.pageEdit.route",
+                    saveId: "design.pageEdit.save", cancelId: "design.pageEdit.cancel",
+                    onName: setEditName, onRoute: setEditRoute,
+                    onSave: () => submitEdit(page.id), onCancel: () => setEditId(""),
+                  })
+                  : null);
+            })),
+          h("p", { className: "zc-muted" }, `已选 ${formatNumber(selectedCount)} 个页面`));
+      }
+
+      return h("section", { className: "zc-col", style: DESIGN_PANEL_STYLE, "aria-label": "页面列表" },
+        h("div", { className: "zc-row" },
+          h("strong", null, `页面（${formatNumber(list.length)}）`),
+          h("span", { className: "zc-spacer" }),
+          list.length > 0 || scanning ? scanButton : null,
+          h(Button, {
+            zcId: "design.addPage", disabled: Boolean(busy),
+            disabledReason: "正在处理其它操作，请稍候。",
+            onClick: () => setAddOpen(value => !value),
+          }, "+ 手动添加")),
+        addOpen
+          ? h(PageForm, {
+            name: addName, route: addRoute, errors: addError, saving, saveText: "添加",
+            nameId: "design.addPage.name", routeId: "design.addPage.route",
+            saveId: "design.addPage.save", cancelId: "design.addPage.cancel",
+            onName: setAddName, onRoute: setAddRoute, onSave: submitAdd, onCancel: resetAdd,
+          })
+          : null,
+        h(TextInput, {
+          value: query, zcId: "design.searchPages", placeholder: "搜索页面…",
+          ariaLabel: "搜索页面", onChange: event => setQuery(event.target.value),
+        }),
+        body);
+    }
+
+    function DesignPage(props) {
+      const { project, refreshToken, openTask, onNavigateStep, onComplete, ctx } = props || {};
+      const projectId = project && project.id ? project.id : "";
+      const [pages, setPages] = useState([]);
+      const [casesFile, setCasesFile] = useState(EMPTY_DESIGN_CASES);
+      const [caseSelection, setCaseSelection] = useState(() => new Set());
+      const [filters, setFilters] = useState(EMPTY_DESIGN_FILTERS);
+      const [hasScan, setHasScan] = useState(false);
+      const [scanTaskId, setScanTaskId] = useState("");
+      const [generateTaskId, setGenerateTaskId] = useState("");
+      const [generateOpen, setGenerateOpen] = useState(false);
+      const [editor, setEditor] = useState(null);
+      const [pendingDeletePage, setPendingDeletePage] = useState(null);
+      const [busy, setBusy] = useState(false);
+      const [error, setError] = useState(null);
+      const scanDoneRef = useRef("");
+      const generateDoneRef = useRef("");
+      const generateBaseRef = useRef(0);
+
+      const load = useCallback(async () => {
+        if (!projectId) return null;
+        try {
+          const [pageData, casesData, projectData] = await Promise.all([
+            api("design.updatePages", { projectId, ops: [] }),
+            api("design.updateCases", { projectId, ops: [] }),
+            // cases.json 的读回只有 version/cases，定稿版本在 project.stages.design 里，需要一起取。
+            api("project.get", { projectId }),
+          ]);
+          const nextPages = pageData && Array.isArray(pageData.pages) ? pageData.pages : [];
+          const stageDesign = projectData && projectData.stages ? projectData.stages.design : null;
+          const stageConfirmed = stageDesign && Number(stageDesign.confirmedVersion) ? Number(stageDesign.confirmedVersion) : 0;
+          const casesConfirmed = casesData && Number(casesData.confirmedVersion) ? Number(casesData.confirmedVersion) : 0;
+          const nextCases = casesData && Array.isArray(casesData.cases)
+            ? { version: Number(casesData.version) || 0, confirmedVersion: Math.max(stageConfirmed, casesConfirmed), cases: casesData.cases }
+            : EMPTY_DESIGN_CASES;
+          setPages(nextPages);
+          setCasesFile(nextCases);
+          setError(null);
+          return { pages: nextPages, casesFile: nextCases };
+        } catch (requestError) {
+          setError(requestError);
+          return null;
+        }
+      }, [projectId]);
+
+      useEffect(() => {
+        setPages([]); setCasesFile(EMPTY_DESIGN_CASES); setCaseSelection(new Set());
+        setFilters(EMPTY_DESIGN_FILTERS); setHasScan(false); setScanTaskId(""); setGenerateTaskId("");
+        setGenerateOpen(false); setEditor(null); setPendingDeletePage(null); setBusy(false); setError(null);
+      }, [projectId]);
+
+      useEffect(() => { load(); }, [load, refreshToken]);
+
+      useEffect(() => {
+        let cancelled = false;
+        if (!projectId) return () => { cancelled = true; };
+        api("task.list", { projectId }).then(list => {
+          if (cancelled) return;
+          setHasScan((Array.isArray(list) ? list : []).some(item => item && item.kind === "design.scan"));
+        }).catch(requestError => {
+          console.warn("[zhice] 读取任务列表失败：", requestError);
+        });
+        return () => { cancelled = true; };
+      }, [projectId, refreshToken]);
+
+      const scanHook = useTask(scanTaskId, {
+        onUpdate: current => {
+          if (!current || !isTaskTerminal(current.status)) return;
+          if (scanDoneRef.current === current.id) return;
+          scanDoneRef.current = current.id;
+          load().then(data => {
+            if (!data) return;
+            if (current.error) setError(taskErrorOf(current, "页面扫描失败。"));
+            else showToast(`识别到 ${formatNumber(data.pages.length)} 个页面`, { tone: "ok" });
+          });
+        },
+      });
+      const scanTask = scanHook.task;
+      const scanning = Boolean(scanTaskId) && (!scanTask || !isTaskTerminal(scanTask.status)) && !scanHook.error;
+
+      const generateHook = useTask(generateTaskId, {
+        onUpdate: current => {
+          if (!current) return;
+          if (!isTaskTerminal(current.status)) { load(); return; }
+          if (generateDoneRef.current === current.id) return;
+          generateDoneRef.current = current.id;
+          load().then(data => {
+            if (!data || current.error) return;
+            if (current.status !== "succeeded" && current.status !== "partial") return;
+            const added = Math.max(0, data.casesFile.cases.length - generateBaseRef.current);
+            showToast(`新增 ${formatNumber(added)} 条用例`, { tone: added > 0 ? "ok" : "info" });
+          });
+        },
+      });
+      const generateTask = generateHook.task;
+      const generating = Boolean(generateTaskId) && (!generateTask || !isTaskTerminal(generateTask.status)) && !generateHook.error;
+
+      const version = casesFile.version || 0;
+      const confirmedVersion = casesFile.confirmedVersion || 0;
+      const cases = Array.isArray(casesFile.cases) ? casesFile.cases : [];
+      const includedCount = cases.filter(item => item && item.included === true).length;
+      const confirmed = confirmedVersion > 0 && version === confirmedVersion;
+      const selectedPageIds = useMemo(() => pages.filter(page => page.selected !== false).map(page => page.id), [pages]);
+      const hasScanned = hasScan || pages.length > 0 || version > 0;
+
+      const applyPageOps = useCallback(async (ops, successText) => {
+        setBusy(true);
+        try {
+          const data = await api("design.updatePages", { projectId, ops });
+          if (data && Array.isArray(data.pages)) setPages(data.pages);
+          setError(null);
+          if (successText) showToast(successText, { tone: "ok" });
+          return data || null;
+        } catch (requestError) {
+          setError(requestError);
+          showToast(apiErrorMessage(requestError), { tone: "err" });
+          return null;
+        } finally {
+          setBusy(false);
+        }
+      }, [projectId]);
+
+      const scan = useCallback(async () => {
+        if (!projectId) return;
+        setBusy(true);
+        try {
+          const result = await api("design.scanPages", { projectId });
+          if (!result || !result.taskId) {
+            setError(new ZcApiError("INTERNAL", "页面扫描没有返回任务编号。", "请重试；如果反复出现，请查看插件日志。"));
+            return;
+          }
+          setScanTaskId(String(result.taskId));
+          if (typeof openTask === "function") openTask(result.taskId);
+        } catch (requestError) {
+          setError(requestError);
+        } finally {
+          setBusy(false);
+        }
+      }, [projectId, openTask]);
+
+      const addPage = useCallback(async input => Boolean(await applyPageOps([{ type: "add", page: input }], "已添加页面")), [applyPageOps]);
+      const editPage = useCallback(async (pageId, patch) => Boolean(await applyPageOps([{ type: "edit", pageId, page: patch }], "已保存页面")), [applyPageOps]);
+      const togglePage = useCallback(page => {
+        if (page) applyPageOps([{ type: page.selected !== false ? "unselect" : "select", pageId: page.id }]);
+      }, [applyPageOps]);
+
+      const deletePendingPageNow = useCallback(async () => {
+        if (!pendingDeletePage) return;
+        const pageId = pendingDeletePage.id;
+        setPendingDeletePage(null);
+        await applyPageOps([{ type: "delete", pageId }], "已删除页面");
+      }, [pendingDeletePage, applyPageOps]);
+
+      const confirmDesign = useCallback(async () => {
+        if (!projectId) return;
+        setBusy(true);
+        try {
+          const result = await api("design.confirm", { projectId });
+          const confirmedNumber = result && Number(result.confirmedVersion) ? Number(result.confirmedVersion) : version;
+          await load();
+          showToast(`已定稿第 ${formatNumber(confirmedNumber)} 版`, { tone: "ok" });
+        } catch (requestError) {
+          setError(requestError);
+          showToast(apiErrorMessage(requestError), { tone: "err" });
+        } finally {
+          setBusy(false);
+        }
+      }, [projectId, load, version]);
+
+      const openGenerate = useCallback(() => {
+        if (!pages.length) { showToast("请先扫描页面，或手动添加页面。", { tone: "warn" }); return; }
+        if (selectedPageIds.length === 0) { showToast("请先在左侧勾选至少 1 个页面。", { tone: "warn" }); return; }
+        setGenerateOpen(true);
+      }, [pages.length, selectedPageIds.length]);
+
+      const startGenerate = useCallback(taskId => {
+        if (!taskId) return;
+        generateBaseRef.current = cases.length;
+        generateDoneRef.current = "";
+        setGenerateOpen(false);
+        setGenerateTaskId(String(taskId));
+        if (typeof openTask === "function") openTask(taskId);
+      }, [cases.length, openTask]);
+
+      const openEditor = useCallback(caseItem => setEditor({ caseItem: caseItem || null }), []);
+      const closeEditor = useCallback(() => setEditor(null), []);
+      const handleCaseSaved = useCallback(async () => { setEditor(null); await load(); showToast("已保存用例", { tone: "ok" }); }, [load]);
+      const handleCaseDeleted = useCallback(async () => {
+        setEditor(null); setCaseSelection(new Set()); await load(); showToast("已删除用例", { tone: "ok" });
+      }, [load]);
+
+      useEffect(() => {
+        DESIGN_ACTIONS.generate = openGenerate;
+        DESIGN_ACTIONS.confirm = confirmDesign;
+        return () => { DESIGN_ACTIONS.generate = null; DESIGN_ACTIONS.confirm = null; };
+      }, [openGenerate, confirmDesign]);
+
+      useEffect(() => {
+        publishDesignState({
+          version, confirmedVersion, caseCount: cases.length, includedCount,
+          pageCount: pages.length, selectedCount: selectedPageIds.length,
+          busy: busy || scanning || generating,
+        });
+      }, [version, confirmedVersion, cases.length, includedCount, pages.length, selectedPageIds.length, busy, scanning, generating]);
+
+      useEffect(() => () => {
+        // 卸载时直接清空模块级状态，不再通知监听者，避免给正在卸载的按钮设状态。
+        zcDesignState = { version: 0, confirmedVersion: 0, caseCount: 0, includedCount: 0, pageCount: 0, selectedCount: 0, busy: false };
+        DESIGN_ACTIONS.state = zcDesignState;
+      }, []);
+
+      const panelError = error || scanHook.error || generateHook.error;
+      const pageListProps = {
+        pages, selectedCount: selectedPageIds.length, scanning, hasScanned,
+        busy: busy || scanning || generating,
+        onScan: scan, onAdd: addPage, onToggle: togglePage, onEdit: editPage,
+        onDelete: page => setPendingDeletePage(page),
+      };
+      const casesPanelProps = {
+        project, pages, casesFile, selectedPageIds, caseSelection, setCaseSelection, filters, setFilters,
+        onReload: load, onOpenEditor: openEditor, openTask, ctx, error: error || generateHook.error,
+        generateOpen, onOpenGenerate: openGenerate, onCloseGenerate: () => setGenerateOpen(false),
+        onGenerateStarted: startGenerate, generateTask, generateError: taskErrorOf(generateTask, "用例生成失败。"),
+        scanning, pageCount: pages.length,
+      };
+
+      return h(Fragment, null,
+        panelError ? h(ErrorBox, { error: panelError, onRetry: () => load(), zcId: "design.error" }) : null,
+        h("div", { style: DESIGN_SPLIT_STYLE },
+          h(PageList, pageListProps),
+          typeof CasesPanel === "function"
+            ? h(CasesPanel, casesPanelProps)
+            : h(Empty, { title: "用例面板正在载入", description: "稍后会自动显示用例列表。" })),
+        h(CaseEditorDrawer, {
+          open: Boolean(editor), project, caseItem: editor ? editor.caseItem : null, pages,
+          onClose: closeEditor, onSaved: handleCaseSaved, onDeleted: handleCaseDeleted,
+        }),
+        h(ConfirmDialog, {
+          open: Boolean(pendingDeletePage), title: "删除页面", danger: true, confirmText: "删除",
+          zcId: "design.pageDelete.confirm",
+          description: pendingDeletePage
+            ? `将删除页面「${pendingDeletePage.name || pendingDeletePage.id}」。这个页面的用例不会自动删除，需要的话请到右侧用例表里逐条删除。`
+            : "",
+          onCancel: () => setPendingDeletePage(null), onConfirm: deletePendingPageNow,
+        }));
+    }
+
+    /** 标题行的主按钮逻辑：生成用例 / 确认定稿 / 去评审。 */
+    function designMainAction(state, onNavigateStep) {
+      if (!state.pageCount) {
+        return { zcId: "design.generate", label: "生成用例…", disabled: true, disabledReason: "先扫描页面，或手动添加页面后，再生成用例。" };
+      }
+      if (!state.caseCount) {
+        return {
+          zcId: "design.generate", label: "生成用例…",
+          disabled: Boolean(state.busy) || state.selectedCount === 0,
+          disabledReason: state.selectedCount === 0 ? "请先在左侧勾选至少 1 个页面。" : "正在处理其它操作，请稍候。",
+          onClick: () => { if (typeof DESIGN_ACTIONS.generate === "function") DESIGN_ACTIONS.generate(); },
+        };
+      }
+      if (state.confirmed) {
+        return {
+          zcId: "design.goReview", label: "去评审",
+          onClick: () => { if (typeof onNavigateStep === "function") onNavigateStep("review"); },
+        };
+      }
+      return {
+        zcId: "design.confirm", label: "确认定稿",
+        disabled: Boolean(state.busy) || state.includedCount === 0,
+        disabledReason: state.includedCount === 0 ? "至少保留 1 条纳入评审的用例后才能定稿。" : "正在处理其它操作，请稍候。",
+        onClick: () => { if (typeof DESIGN_ACTIONS.confirm === "function") DESIGN_ACTIONS.confirm(); },
+      };
+    }
+
+    STEP_PAGES.design = DesignPage;
+    STEP_ACTIONS.design = function DesignActions({ project, onOpenGenerate, onNavigateStep }) {
+      const state = useDesignState();
+      const main = designMainAction(state, onNavigateStep);
+      return h(Button, {
+        variant: "primary", zcId: main.zcId, disabled: Boolean(main.disabled),
+        disabledReason: main.disabledReason, onClick: main.disabled ? undefined : main.onClick,
+      }, main.label);
+    };
+
+    // ---- 32-design-cases.js ----
+    // T28 第二步：S2 右栏用例表、筛选、批量操作与「生成用例」对话框。
+    var ORIGIN_LABELS = Object.freeze({ model: "模型", rule: "规则模板", manual: "手动", import: "导入" });
+    var PRIORITY_LABELS = Object.freeze({ P0: "P0", P1: "P1", P2: "P2" });
+    var DESIGN_MODE_OPTIONS = Object.freeze([
+      { value: "fast", label: "快速", hint: "每个页面调用一次模型，速度快、花费少。" },
+      { value: "deep", label: "深度", hint: "模型会自己读取源码再写用例，更贴近真实逻辑，耗时和花费更高。" },
+      { value: "rule", label: "规则模板（不用模型）", hint: "不调用模型，按固定规则生成，默认不纳入评审。" },
+    ]);
+    var DESIGN_GENERATE_MIN = 3;
+    var DESIGN_GENERATE_MAX = 10;
+    var DESIGN_GENERATE_DEFAULT = 5;
+    var DESIGN_BAR_STYLE = Object.freeze({
+      display: "flex", alignItems: "center", gap: "var(--zc-sp-2)", flexWrap: "wrap",
+      padding: "var(--zc-sp-2)", border: "1px solid var(--zc-border)",
+      borderRadius: "var(--zc-radius)", background: "var(--zc-surface-2)",
+    });
+
+    function pageNameOf(pages, pageId) {
+      const page = (pages || []).find(item => item && item.id === pageId);
+      if (!page) return pageId ? "未知页面" : "未关联页面";
+      return page.name || page.route || page.id;
+    }
+
+    function caseOriginCell(item) {
+      const label = ORIGIN_LABELS[item.origin] || item.origin || "—";
+      if (item.origin !== "rule") return label;
+      return h("span", { title: "规则模板，未经模型分析" },
+        label,
+        h("span", { className: "zc-muted" }, "，未经模型分析"));
+    }
+
+    function filterCases(cases, filters) {
+      const query = String(filters.query || "").trim().toLowerCase();
+      return (cases || []).filter(item => {
+        if (!item) return false;
+        if (filters.pageId && item.pageId !== filters.pageId) return false;
+        if (filters.priority && item.priority !== filters.priority) return false;
+        if (filters.origin && item.origin !== filters.origin) return false;
+        if (!query) return true;
+        return `${item.id || ""} ${item.title || ""}`.toLowerCase().includes(query);
+      });
+    }
+
+    function casesEmptyState(pageCount, caseCount) {
+      if (pageCount === 0) {
+        return h(Empty, {
+          title: "先扫描页面，再为页面生成用例",
+          description: "在左侧扫描或手动添加页面，勾选页面后就可以生成用例。",
+        });
+      }
+      if (caseCount === 0) {
+        return h(Empty, {
+          title: "还没有用例",
+          description: "勾选左侧页面后，点「生成用例」。",
+        });
+      }
+      return h(Empty, { title: "没有符合筛选条件的用例", description: "调整搜索或筛选条件后再看。" });
+    }
+
+    function GenerateDialog(props) {
+      const { open, onClose, projectId, selectedPages, onStarted } = props || {};
+      const [mode, setMode] = useState("fast");
+      const [count, setCount] = useState(String(DESIGN_GENERATE_DEFAULT));
+      const [focus, setFocus] = useState("");
+      const [modelText, setModelText] = useState("宿主模型");
+      const [busy, setBusy] = useState(false);
+      const [error, setError] = useState("");
+
+      useEffect(() => {
+        if (!open) return undefined;
+        setMode("fast");
+        setCount(String(DESIGN_GENERATE_DEFAULT));
+        setFocus("");
+        setError("");
+        let cancelled = false;
+        api("models.list").then(data => {
+          if (cancelled) return;
+          const host = data && data.host ? data.host : null;
+          const used = host && host.usage ? Number(host.usage.today) : NaN;
+          const name = host && host.name ? host.name : "宿主模型";
+          setModelText(Number.isFinite(used)
+            ? `${name}（今日已用 ${formatNumber(used)} tokens）`
+            : name);
+        }).catch(requestError => {
+          if (cancelled) return;
+          // 模型信息只用于展示，取不到时退回「宿主模型」，但错误仍要记录（R3）。
+          console.warn("[zhice] 读取模型信息失败：", requestError);
+          setModelText("宿主模型");
+        });
+        return () => { cancelled = true; };
+      }, [open]);
+
+      const pageNames = (selectedPages || []).map(page => page.name || page.route || page.id);
+      const submit = async () => {
+        const number = Number(count);
+        const focusText = focus.trim();
+        if ((selectedPages || []).length === 0) {
+          setError("请先在左侧勾选至少 1 个页面。");
+          return;
+        }
+        if (!Number.isInteger(number) || number < DESIGN_GENERATE_MIN || number > DESIGN_GENERATE_MAX) {
+          setError(`每个页面的条数需要是 ${DESIGN_GENERATE_MIN}～${DESIGN_GENERATE_MAX} 之间的整数。`);
+          return;
+        }
+        if ([...focusText].length > 200) {
+          setError("关注点最多 200 个字符。");
+          return;
+        }
+        setBusy(true);
+        setError("");
+        try {
+          const result = await api("design.generate", {
+            projectId,
+            pageIds: (selectedPages || []).map(page => page.id),
+            mode,
+            countPerPage: number,
+            focus: focusText,
+          });
+          if (!result || !result.taskId) {
+            setError("生成任务没有返回任务编号，请重试。");
+            return;
+          }
+          if (typeof onStarted === "function") onStarted(result.taskId);
+        } catch (requestError) {
+          setError(apiErrorMessage(requestError));
+        } finally {
+          setBusy(false);
+        }
+      };
+
+      const footer = h(Fragment, null,
+        h(Button, {
+          zcId: "design.generate.cancel",
+          onClick: onClose,
+          disabled: busy,
+          disabledReason: "正在提交生成任务。",
+        }, "取消"),
+        h(Button, {
+          zcId: "design.generate.start",
+          variant: "primary",
+          onClick: submit,
+          disabled: busy || (selectedPages || []).length === 0,
+          disabledReason: busy ? "正在提交生成任务。" : "请先在左侧勾选至少 1 个页面。",
+        }, busy ? "正在提交…" : "开始生成"));
+
+      return h(Dialog, {
+        open: Boolean(open),
+        title: "生成用例",
+        onClose: busy ? undefined : onClose,
+        width: 560,
+        footer,
+        zcId: "design.generate.dialog",
+      },
+      h("p", null, `为 ${formatNumber(pageNames.length)} 个页面生成用例：${pageNames.join("、") || "还没有勾选页面"}`),
+      h("div", { className: "zc-field" },
+        h("span", { className: "zc-field__label-text" }, "方式"),
+        h("div", { className: "zc-row", "data-zc-id": "design.generate.mode" },
+          DESIGN_MODE_OPTIONS.map(option => h(RadioOption, {
+            key: option.value,
+            name: "design-generate-mode",
+            value: option.value,
+            checked: mode === option.value,
+            onChange: () => setMode(option.value),
+            zcId: `design.generate.mode.${option.value}`,
+          }, option.label))),
+        h("p", { className: "zc-field__hint" },
+          (DESIGN_MODE_OPTIONS.find(item => item.value === mode) || DESIGN_MODE_OPTIONS[0]).hint)),
+      h(Field, { label: "每个页面条数", required: true },
+        h(TextInput, {
+          value: count,
+          type: "number",
+          inputMode: "numeric",
+          zcId: "design.generate.count",
+          onChange: event => setCount(event.target.value),
+        })),
+      h(Field, { label: "关注点（可选）", hint: "最多 200 个字符，例如：重点覆盖权限和异常输入。" },
+        h(TextInput, {
+          value: focus,
+          maxLength: 200,
+          zcId: "design.generate.focus",
+          onChange: event => setFocus(event.target.value),
+        })),
+      h("p", { className: "zc-muted" }, `使用模型：${modelText}`),
+      h(Notice, { tone: "info", zcId: "design.generate.notice" },
+        "已有用例会保留，新用例追加在后面。"),
+      error ? h("p", { className: "zc-field__error", role: "alert" }, error) : null);
+    }
+
+    function CasesPanel(props) {
+      const {
+        project, pages, casesFile, selectedPageIds, caseSelection, setCaseSelection,
+        filters, setFilters, onReload, onOpenEditor, generateOpen, onOpenGenerate,
+        onCloseGenerate, onGenerateStarted, generateTask, generateError, scanning, pageCount,
+      } = props || {};
+      const projectId = project && project.id ? project.id : "";
+      const [busy, setBusy] = useState(false);
+      const [actionError, setActionError] = useState(null);
+      const [confirmDelete, setConfirmDelete] = useState(false);
+
+      const cases = casesFile && Array.isArray(casesFile.cases) ? casesFile.cases : [];
+      const version = casesFile && Number(casesFile.version) ? Number(casesFile.version) : 0;
+      const confirmedVersion = casesFile && Number(casesFile.confirmedVersion)
+        ? Number(casesFile.confirmedVersion)
+        : 0;
+      const includedCount = cases.filter(item => item && item.included === true).length;
+      const confirmed = confirmedVersion > 0 && version === confirmedVersion;
+      const selectedCount = caseSelection instanceof Set
+        ? caseSelection.size
+        : (caseSelection && typeof caseSelection.size === "number" ? caseSelection.size : 0);
+      const filtered = useMemo(() => filterCases(cases, filters || {}), [cases, filters]);
+      const selectedPages = useMemo(
+        () => (pages || []).filter(page => (selectedPageIds || []).indexOf(page.id) >= 0),
+        [pages, selectedPageIds],
+      );
+      const generating = Boolean(generateTask) && !isTaskTerminal(generateTask.status);
+      const progress = generateTask && generateTask.progress ? generateTask.progress : {};
+      const progressTotal = Number(progress.total) || selectedPages.length;
+      const progressDone = Number(progress.done) || 0;
+
+      const applyCaseOps = useCallback(async (ops, successText) => {
+        if (!projectId) return false;
+        setBusy(true);
+        setActionError(null);
+        try {
+          await api("design.updateCases", { projectId, ops });
+          if (typeof onReload === "function") await onReload();
+          showToast(successText, { tone: "ok" });
+          return true;
+        } catch (requestError) {
+          setActionError(requestError);
+          showToast(apiErrorMessage(requestError), { tone: "err" });
+          return false;
+        } finally {
+          setBusy(false);
+        }
+      }, [projectId, onReload]);
+
+      const changeIncluded = async included => {
+        const ids = Array.from(caseSelection || []);
+        if (ids.length === 0) return;
+        const ops = ids.map(caseId => (included
+          ? { type: "include", caseId }
+          : { type: "exclude", caseId }));
+        const ok = await applyCaseOps(
+          ops,
+          included ? "已纳入评审" : "已排除评审",
+        );
+        if (ok) setCaseSelection(new Set());
+      };
+
+      const removeSelected = async () => {
+        const ids = Array.from(caseSelection || []);
+        setConfirmDelete(false);
+        if (ids.length === 0) return;
+        const ok = await applyCaseOps(
+          ids.map(caseId => ({ type: "delete", caseId })),
+          `已删除 ${formatNumber(ids.length)} 条用例`,
+        );
+        if (ok) setCaseSelection(new Set());
+      };
+
+      const visibleIds = filtered.map(item => item.id);
+      const selectRows = ids => {
+        const chosen = new Set(ids);
+        setCaseSelection(previous => {
+          const next = new Set(previous || []);
+          visibleIds.forEach(id => {
+            if (chosen.has(id)) next.add(id);
+            else next.delete(id);
+          });
+          return next;
+        });
+      };
+
+      const columns = [
+        { key: "id", title: "编号", width: 82 },
+        { key: "title", title: "标题", render: item => h("span", { title: item.title }, item.title || "—") },
+        { key: "page", title: "页面", width: 120, render: item => pageNameOf(pages, item.pageId) },
+        { key: "priority", title: "优先级", width: 74 },
+        { key: "origin", title: "来源", width: 136, render: item => caseOriginCell(item) },
+        {
+          key: "included",
+          title: "是否纳入",
+          width: 90,
+          render: item => (item.included === true ? "纳入" : "已排除"),
+        },
+      ];
+
+      const filterRow = h("div", { className: "zc-row" },
+        h(TextInput, {
+          value: (filters && filters.query) || "",
+          zcId: "design.searchCases",
+          placeholder: "搜索标题或编号…",
+          ariaLabel: "搜索用例",
+          onChange: event => setFilters({ ...(filters || {}), query: event.target.value }),
+        }),
+        h(Select, {
+          value: (filters && filters.pageId) || "",
+          zcId: "design.filterPage",
+          ariaLabel: "按页面筛选",
+          options: [{ value: "", label: "全部页面" }].concat(
+            (pages || []).map(page => ({ value: page.id, label: page.name || page.route || page.id })),
+          ),
+          onChange: event => setFilters({ ...(filters || {}), pageId: event.target.value }),
+        }),
+        h(Select, {
+          value: (filters && filters.priority) || "",
+          zcId: "design.filterPriority",
+          ariaLabel: "按优先级筛选",
+          options: [{ value: "", label: "全部优先级" }].concat(
+            Object.keys(PRIORITY_LABELS).map(key => ({ value: key, label: PRIORITY_LABELS[key] })),
+          ),
+          onChange: event => setFilters({ ...(filters || {}), priority: event.target.value }),
+        }),
+        h(Select, {
+          value: (filters && filters.origin) || "",
+          zcId: "design.filterOrigin",
+          ariaLabel: "按来源筛选",
+          options: [{ value: "", label: "全部来源" }].concat(
+            Object.keys(ORIGIN_LABELS).map(key => ({ value: key, label: ORIGIN_LABELS[key] })),
+          ),
+          onChange: event => setFilters({ ...(filters || {}), origin: event.target.value }),
+        }));
+
+      const versionText = version === 0
+        ? "还没有用例"
+        : `第 ${formatNumber(version)} 版 · ${confirmedVersion > 0 ? `已定稿第 ${formatNumber(confirmedVersion)} 版` : "还没有定稿"}`;
+      const generateDisabled = scanning || generating || selectedPages.length === 0;
+      const generateReason = scanning
+        ? "正在扫描页面，请稍候。"
+        : generating
+          ? "正在生成用例，请稍候。"
+          : "请先在左侧勾选至少 1 个页面。";
+
+      return h("section", { className: "zc-col", style: DESIGN_PANEL_STYLE, "aria-label": "用例列表" },
+        h("div", { className: "zc-row" },
+          h("strong", null, `用例（${formatNumber(cases.length)} 条，已纳入 ${formatNumber(includedCount)}）`),
+          h("span", { className: "zc-muted" }, versionText),
+          h("span", { className: "zc-spacer" }),
+          h(Button, {
+            zcId: "design.generate",
+            disabled: generateDisabled,
+            disabledReason: generateReason,
+            onClick: onOpenGenerate,
+          }, "生成用例…"),
+          h(Button, { zcId: "design.addCase", onClick: () => onOpenEditor(null) }, "+ 新增"),
+          h(Button, {
+            zcId: "design.exportCsv",
+            disabled: cases.length === 0 || busy,
+            disabledReason: cases.length === 0 ? "还没有用例可以导出。" : "正在处理其它操作，请稍候。",
+            onClick: () => {
+              triggerDownload({ download: "cases", projectId, format: "csv" });
+              showToast("已开始下载用例 CSV", { tone: "ok" });
+            },
+          }, "导出 CSV")),
+        filterRow,
+        generateError ? h(ErrorBox, { error: generateError, zcId: "design.generate.error" }) : null,
+        actionError ? h(ErrorBox, { error: actionError, zcId: "design.cases.error" }) : null,
+        generating
+          ? h(Notice, { tone: "info", title: "正在生成用例", zcId: "design.generating" },
+            `正在为 ${formatNumber(progressTotal)} 个页面生成用例（${formatNumber(progressDone)}/${formatNumber(progressTotal)}）。每完成一个页面，列表会自动刷新。`)
+          : null,
+        !generating && cases.length > 0 && !confirmed
+          ? h(Notice, { tone: "warn", zcId: "design.unconfirmed" },
+            confirmedVersion > 0
+              ? "用例有改动，确认定稿后才能进入评审。"
+              : "用例还没有定稿，确认定稿后才能进入评审。")
+          : null,
+        !generating && confirmed
+          ? h(Notice, { tone: "ok", zcId: "design.confirmed" },
+            `已定稿第 ${formatNumber(confirmedVersion)} 版，可以进入评审；定稿后再改用例需要重新定稿。`)
+          : null,
+        h(DataTable, {
+          columns,
+          rows: filtered,
+          rowKey: "id",
+          selectable: true,
+          selectedIds: Array.from(caseSelection || []),
+          onSelectChange: selectRows,
+          onRowClick: item => onOpenEditor(item),
+          empty: casesEmptyState(pageCount || 0, cases.length),
+          zcId: "design.caseRow",
+        }),
+        selectedCount > 0
+          ? h("div", { className: "zc-row", style: DESIGN_BAR_STYLE, "data-zc-id": "design.bulk" },
+            confirmDelete
+              ? h(Fragment, null,
+                h("span", null, `确定删除 ${formatNumber(selectedCount)} 条？`),
+                h(Button, {
+                  zcId: "design.bulk.delete.confirm",
+                  variant: "danger",
+                  disabled: busy,
+                  disabledReason: "正在处理其它操作，请稍候。",
+                  onClick: removeSelected,
+                }, "确定删除"),
+                h(Button, {
+                  zcId: "design.bulk.delete.cancel",
+                  onClick: () => setConfirmDelete(false),
+                }, "取消"))
+              : h(Fragment, null,
+                h("span", null, `选中 ${formatNumber(selectedCount)} 条：`),
+                h(Button, {
+                  zcId: "design.bulk.include",
+                  disabled: busy,
+                  disabledReason: "正在处理其它操作，请稍候。",
+                  onClick: () => changeIncluded(true),
+                }, "纳入"),
+                h(Button, {
+                  zcId: "design.bulk.exclude",
+                  disabled: busy,
+                  disabledReason: "正在处理其它操作，请稍候。",
+                  onClick: () => changeIncluded(false),
+                }, "排除"),
+                h(Button, {
+                  zcId: "design.bulk.delete",
+                  variant: "danger",
+                  disabled: busy,
+                  disabledReason: "正在处理其它操作，请稍候。",
+                  onClick: () => setConfirmDelete(true),
+                }, "删除")))
+          : null,
+        h(GenerateDialog, {
+          open: Boolean(generateOpen),
+          onClose: onCloseGenerate,
+          projectId,
+          selectedPages,
+          onStarted: onGenerateStarted,
+        }));
+    }
+
+    // ---- 33-case-editor.js ----
+    // T28 第二步：S2 用例编辑抽屉（字段、步骤与预期结果列表、保存 / 删除）。
+    var CASE_PRIORITIES = Object.freeze(["P0", "P1", "P2"]);
+    var CASE_CATEGORIES = Object.freeze(["功能", "校验", "边界", "权限", "异常"]);
+    var CASE_EDITOR_MAX_LINES = 50;
+    var CASE_EDITOR_TITLE_MIN = 4;
+    var CASE_EDITOR_TITLE_MAX = 60;
+
+    function blankCaseForm(pages) {
+      return {
+        title: "",
+        pageId: pages && pages.length > 0 ? pages[0].id : "",
+        priority: "P1",
+        category: "功能",
+        precondition: "",
+        steps: [""],
+        expected: [""],
+        negative: false,
+        included: true,
+      };
+    }
+
+    function caseFormOf(caseItem, pages) {
+      if (!caseItem) return blankCaseForm(pages);
+      const fallbackPage = pages && pages.length > 0 ? pages[0].id : "";
+      const steps = Array.isArray(caseItem.steps) && caseItem.steps.length > 0
+        ? caseItem.steps.slice()
+        : [""];
+      const expected = Array.isArray(caseItem.expected) && caseItem.expected.length > 0
+        ? caseItem.expected.slice()
+        : [""];
+      return {
+        title: caseItem.title || "",
+        pageId: caseItem.pageId || fallbackPage,
+        priority: CASE_PRIORITIES.indexOf(caseItem.priority) >= 0 ? caseItem.priority : "P1",
+        category: CASE_CATEGORIES.indexOf(caseItem.category) >= 0 ? caseItem.category : "功能",
+        precondition: caseItem.precondition || "",
+        steps,
+        expected,
+        negative: caseItem.negative === true,
+        included: caseItem.included !== false,
+      };
+    }
+
+    function cleanCaseLines(lines) {
+      return (Array.isArray(lines) ? lines : [])
+        .map(line => String(line === undefined || line === null ? "" : line).trim())
+        .filter(line => line.length > 0);
+    }
+
+    function validateCaseForm(form) {
+      const errors = {};
+      const title = String(form.title || "").trim();
+      const titleSize = [...title].length;
+      if (titleSize < CASE_EDITOR_TITLE_MIN || titleSize > CASE_EDITOR_TITLE_MAX) {
+        errors.title = `标题需要 ${CASE_EDITOR_TITLE_MIN}～${CASE_EDITOR_TITLE_MAX} 个字符。`;
+      }
+      if (!form.pageId) errors.pageId = "请选择页面。";
+      if (cleanCaseLines(form.steps).length === 0) errors.steps = "至少填写 1 条步骤。";
+      if (cleanCaseLines(form.expected).length === 0) errors.expected = "至少填写 1 条预期结果。";
+      return errors;
+    }
+
+    function CaseLineEditor(props) {
+      const { label, kind, lines, error, onLine, onAdd, onRemove, onMove, zcPrefix } = props || {};
+      const list = Array.isArray(lines) ? lines : [];
+      return h(Field, { label, required: true, error },
+        h("div", { className: "zc-col" },
+          list.map((line, index) => h("div", { key: `${kind}-${index}`, className: "zc-row" },
+            h(TextInput, {
+              value: line,
+              zcId: `${zcPrefix}.${index}`,
+              placeholder: `第 ${index + 1} 条`,
+              ariaLabel: `${label}第 ${index + 1} 条`,
+              onChange: event => onLine(index, event.target.value),
+            }),
+            h(IconButton, {
+              ariaLabel: `上移${label}第 ${index + 1} 条`,
+              title: "上移",
+              zcId: `${zcPrefix}Up.${index}`,
+              disabled: index === 0,
+              disabledReason: "已经在第一条。",
+              onClick: () => onMove(index, -1),
+            }, "↑"),
+            h(IconButton, {
+              ariaLabel: `下移${label}第 ${index + 1} 条`,
+              title: "下移",
+              zcId: `${zcPrefix}Down.${index}`,
+              disabled: index === list.length - 1,
+              disabledReason: "已经在最后一条。",
+              onClick: () => onMove(index, 1),
+            }, "↓"),
+            h(IconButton, {
+              ariaLabel: `删除${label}第 ${index + 1} 条`,
+              title: "删除这一条",
+              zcId: `${zcPrefix}Remove.${index}`,
+              disabled: list.length <= 1,
+              disabledReason: "至少要保留 1 条。",
+              onClick: () => onRemove(index),
+            }, "×"))),
+          h(Button, {
+            zcId: `${zcPrefix}Add`,
+            disabled: list.length >= CASE_EDITOR_MAX_LINES,
+            disabledReason: `最多 ${CASE_EDITOR_MAX_LINES} 条。`,
+            onClick: onAdd,
+          }, "+ 添加一条")));
+    }
+
+    function CaseEditorDrawer(props) {
+      const { open, project, caseItem, pages, onClose, onSaved, onDeleted } = props || {};
+      const projectId = project && project.id ? project.id : "";
+      const [form, setForm] = useState(() => blankCaseForm(pages));
+      const [errors, setErrors] = useState({});
+      const [dirty, setDirty] = useState(false);
+      const [saving, setSaving] = useState(false);
+      const [requestError, setRequestError] = useState(null);
+      const [closeConfirm, setCloseConfirm] = useState(false);
+      const [deleteConfirm, setDeleteConfirm] = useState(false);
+
+      useEffect(() => {
+        if (!open) return;
+        setForm(caseFormOf(caseItem, pages));
+        setErrors({});
+        setDirty(false);
+        setRequestError(null);
+        setCloseConfirm(false);
+        setDeleteConfirm(false);
+      }, [open, caseItem]);
+
+      const patchForm = values => {
+        setForm(previous => ({ ...previous, ...values }));
+        setDirty(true);
+      };
+
+      const setLine = (kind, index, value) => {
+        patchForm({ [kind]: form[kind].map((line, current) => (current === index ? value : line)) });
+      };
+
+      const addLine = kind => {
+        if (form[kind].length >= CASE_EDITOR_MAX_LINES) return;
+        patchForm({ [kind]: form[kind].concat("") });
+      };
+
+      const removeLine = (kind, index) => {
+        if (form[kind].length <= 1) return;
+        patchForm({ [kind]: form[kind].filter((line, current) => current !== index) });
+      };
+
+      const moveLine = (kind, index, step) => {
+        const list = form[kind].slice();
+        const target = index + step;
+        if (target < 0 || target >= list.length) return;
+        const row = list.splice(index, 1)[0];
+        list.splice(target, 0, row);
+        patchForm({ [kind]: list });
+      };
+
+      const requestClose = () => {
+        if (saving) return;
+        if (dirty) {
+          setCloseConfirm(true);
+          return;
+        }
+        if (typeof onClose === "function") onClose();
+      };
+
+      const save = async () => {
+        const nextErrors = validateCaseForm(form);
+        setErrors(nextErrors);
+        if (Object.keys(nextErrors).length > 0) return;
+        setSaving(true);
+        setRequestError(null);
+        try {
+          const payload = {
+            title: form.title.trim(),
+            pageId: form.pageId,
+            priority: form.priority,
+            category: form.category,
+            precondition: form.precondition.trim(),
+            steps: cleanCaseLines(form.steps),
+            expected: cleanCaseLines(form.expected),
+            negative: Boolean(form.negative),
+            included: Boolean(form.included),
+          };
+          const ops = caseItem
+            ? [{ type: "edit", caseId: caseItem.id, case: payload }]
+            : [{ type: "add", case: { ...payload, origin: "manual" } }];
+          await api("design.updateCases", { projectId, ops });
+          setDirty(false);
+          if (typeof onSaved === "function") await onSaved();
+        } catch (requestErrorValue) {
+          setRequestError(requestErrorValue);
+          showToast(apiErrorMessage(requestErrorValue), { tone: "err" });
+        } finally {
+          setSaving(false);
+        }
+      };
+
+      const remove = async () => {
+        if (!caseItem || !projectId) return;
+        setDeleteConfirm(false);
+        setSaving(true);
+        setRequestError(null);
+        try {
+          await api("design.updateCases", {
+            projectId,
+            ops: [{ type: "delete", caseId: caseItem.id }],
+          });
+          setDirty(false);
+          if (typeof onDeleted === "function") await onDeleted();
+        } catch (requestErrorValue) {
+          setRequestError(requestErrorValue);
+          showToast(apiErrorMessage(requestErrorValue), { tone: "err" });
+        } finally {
+          setSaving(false);
+        }
+      };
+
+      const originLabel = caseItem
+        ? (ORIGIN_LABELS[caseItem.origin] || caseItem.origin || "未知")
+        : "手动";
+      const generatedAt = caseItem && caseItem.originDetail ? caseItem.originDetail.at : "";
+      const originText = caseItem
+        ? `来源：${originLabel}${generatedAt ? ` · 生成于 ${formatTime(generatedAt)}` : ""}${caseItem.edited ? " · 已编辑" : ""}`
+        : "来源：手动新增，保存后记为手动";
+
+      const footer = h(Fragment, null,
+        caseItem
+          ? h(Button, {
+            zcId: "design.caseDelete",
+            variant: "danger",
+            disabled: saving,
+            disabledReason: "正在保存。",
+            onClick: () => setDeleteConfirm(true),
+          }, "删除")
+          : null,
+        h("span", { className: "zc-spacer" }),
+        h(Button, {
+          zcId: "design.caseCancel",
+          disabled: saving,
+          disabledReason: "正在保存。",
+          onClick: requestClose,
+        }, "取消"),
+        h(Button, {
+          zcId: "design.caseSave",
+          variant: "primary",
+          disabled: saving,
+          disabledReason: "正在保存。",
+          onClick: save,
+        }, saving ? "保存中…" : "保存"));
+
+      return h(Fragment, null,
+        h(Drawer, {
+          open: Boolean(open),
+          title: caseItem ? "编辑用例" : "新增用例",
+          width: 420,
+          onClose: requestClose,
+          footer,
+          zcId: "design.caseEditor",
+        },
+        requestError ? h(ErrorBox, { error: requestError, zcId: "design.caseEditor.error" }) : null,
+        h(Field, { label: "标题", required: true, error: errors.title },
+          h(TextInput, {
+            value: form.title,
+            maxLength: CASE_EDITOR_TITLE_MAX,
+            zcId: "design.caseEditor.title",
+            onChange: event => patchForm({ title: event.target.value }),
+          })),
+        h(Field, { label: "页面", required: true, error: errors.pageId },
+          h(Select, {
+            value: form.pageId,
+            zcId: "design.caseEditor.page",
+            options: (pages || []).map(page => ({
+              value: page.id,
+              label: page.name || page.route || page.id,
+            })),
+            onChange: event => patchForm({ pageId: event.target.value }),
+          })),
+        h("div", { className: "zc-row" },
+          h(Field, { label: "优先级", required: true },
+            h(Select, {
+              value: form.priority,
+              zcId: "design.caseEditor.priority",
+              options: CASE_PRIORITIES.map(value => ({ value, label: value })),
+              onChange: event => patchForm({ priority: event.target.value }),
+            })),
+          h(Field, { label: "类别", required: true },
+            h(Select, {
+              value: form.category,
+              zcId: "design.caseEditor.category",
+              options: CASE_CATEGORIES.map(value => ({ value, label: value })),
+              onChange: event => patchForm({ category: event.target.value }),
+            }))),
+        h(Field, { label: "前置条件", hint: "最多 500 个字符。" },
+          h(TextInput, {
+            value: form.precondition,
+            maxLength: 500,
+            zcId: "design.caseEditor.precondition",
+            onChange: event => patchForm({ precondition: event.target.value }),
+          })),
+        h(CaseLineEditor, {
+          label: "步骤",
+          kind: "steps",
+          lines: form.steps,
+          error: errors.steps,
+          zcPrefix: "design.caseEditor.step",
+          onLine: (index, value) => setLine("steps", index, value),
+          onAdd: () => addLine("steps"),
+          onRemove: index => removeLine("steps", index),
+          onMove: (index, step) => moveLine("steps", index, step),
+        }),
+        h(CaseLineEditor, {
+          label: "预期结果",
+          kind: "expected",
+          lines: form.expected,
+          error: errors.expected,
+          zcPrefix: "design.caseEditor.expected",
+          onLine: (index, value) => setLine("expected", index, value),
+          onAdd: () => addLine("expected"),
+          onRemove: index => removeLine("expected", index),
+          onMove: (index, step) => moveLine("expected", index, step),
+        }),
+        h("div", { className: "zc-row" },
+          h(Switch, {
+            checked: Boolean(form.negative),
+            zcId: "design.caseEditor.negative",
+            onChange: checked => patchForm({ negative: checked }),
+          }, "负向用例"),
+          h(Switch, {
+            checked: Boolean(form.included),
+            zcId: "design.caseEditor.included",
+            onChange: checked => patchForm({ included: checked }),
+          }, "纳入评审")),
+        h("p", { className: "zc-muted", "data-zc-id": "design.caseEditor.origin" }, originText),
+        h(ConfirmDialog, {
+          open: closeConfirm,
+          title: "关闭用例编辑",
+          confirmText: "关闭",
+          zcId: "design.caseEditor.closeConfirm",
+          description: "有未保存的修改，确定关闭？",
+          onCancel: () => setCloseConfirm(false),
+          onConfirm: () => {
+            setCloseConfirm(false);
+            setDirty(false);
+            if (typeof onClose === "function") onClose();
+          },
+        }),
+        h(ConfirmDialog, {
+          open: deleteConfirm,
+          title: "删除用例",
+          danger: true,
+          confirmText: "删除",
+          zcId: "design.caseEditor.deleteConfirm",
+          description: caseItem ? `确定删除用例 ${caseItem.id}？删除后编号不会回收，且不能撤销。` : "",
+          onCancel: () => setDeleteConfirm(false),
+          onConfirm: remove,
+        })));
+    }
+
+    // ---- 34-apitest.js ----
+    // T28 第三步：S3 接口页。
+    // 接口清单来自本步补齐的只读 action apitest.getCatalog；只读 / 写入 / 已拦截数量来自只读的
+    // apitest.runPreview（空 endpointIds 在后端表示全部，不会执行任何请求）。取不到就显示空状态，
+    // 不伪造接口或结果（R2）。源文件共享同一 factory 作用域，不写 import/export。
+
+    var API_METHOD_OPTIONS = Object.freeze([
+      { value: "", label: "全部方法" }, { value: "GET", label: "GET" }, { value: "POST", label: "POST" },
+      { value: "PUT", label: "PUT" }, { value: "PATCH", label: "PATCH" }, { value: "DELETE", label: "DELETE" },
+      { value: "HEAD", label: "HEAD" }, { value: "OPTIONS", label: "OPTIONS" },
+    ]);
+    var API_RESULT_OPTIONS = Object.freeze([
+      { value: "", label: "全部结果" }, { value: "passed", label: "通过" }, { value: "failed", label: "失败" },
+      { value: "not_run", label: "未执行" }, { value: "blocked", label: "已拦截" },
+    ]);
+    // 方法标签只用设计令牌，不写字面颜色（R9）。
+    var API_METHOD_TONES = Object.freeze({
+      GET: { color: "var(--zc-accent)", background: "var(--zc-accent-soft)" },
+      HEAD: { color: "var(--zc-accent)", background: "var(--zc-accent-soft)" },
+      OPTIONS: { color: "var(--zc-text-2)", background: "var(--zc-surface-2)" },
+      POST: { color: "var(--zc-warn)", background: "var(--zc-warn-soft)" },
+      PUT: { color: "var(--zc-warn)", background: "var(--zc-warn-soft)" },
+      PATCH: { color: "var(--zc-warn)", background: "var(--zc-warn-soft)" },
+      DELETE: { color: "var(--zc-err)", background: "var(--zc-err-soft)" },
+    });
+    // 页面把主按钮需要的数据发布给 STEP_ACTIONS.apitest；两处渲染共享同一份状态。
+    var API_ACTIONS = { run: null, state: null };
+    var zcApiState = { endpointCount: 0, hasRun: false, scanning: false, running: false, busy: false };
+    var zcApiStateListeners = [];
+
+    function publishApiState(patch) {
+      zcApiState = { ...zcApiState, ...patch };
+      API_ACTIONS.state = zcApiState;
+      zcApiStateListeners.slice().forEach(listener => listener(zcApiState));
+    }
+
+    function useApiState() {
+      const [state, setState] = useState(zcApiState);
+      useEffect(() => {
+        zcApiStateListeners.push(setState);
+        setState(zcApiState);
+        return () => { zcApiStateListeners = zcApiStateListeners.filter(listener => listener !== setState); };
+      }, []);
+      return state;
+    }
+
+    function apiTextOf(value) { return typeof value === "string" ? value : ""; }
+
+    function apiBaseUrlOf(project) {
+      return project && project.target ? apiTextOf(project.target.backendUrl).trim() : "";
+    }
+    function apiSourceRefOf(endpoint) {
+      const file = apiTextOf(endpoint && endpoint.file).trim();
+      const line = Number(endpoint && endpoint.line) > 0 ? Number(endpoint.line) : 0;
+      if (!file) return "—";
+      return line > 0 ? `${file}:${line}` : file;
+    }
+
+    function apiBlockedMapOf(preview) {
+      const map = new Map();
+      const list = preview && Array.isArray(preview.blocked) ? preview.blocked : [];
+      for (const item of list) {
+        if (item) map.set(`${apiTextOf(item.method)} ${apiTextOf(item.path)}`, apiTextOf(item.reason));
+      }
+      return map;
+    }
+
+    /** 一条接口的展示结论：通过 / 失败 / 未执行 / 已拦截。 */
+    function apiBucketOf(endpoint, result, blockedMap) {
+      const key = `${apiTextOf(endpoint.method)} ${apiTextOf(endpoint.path)}`;
+      if (blockedMap.has(key)) return { key: "blocked", reason: blockedMap.get(key) };
+      if (!result) return { key: "not_run", reason: "" };
+      const status = apiTextOf(result.status);
+      const reason = apiTextOf(result.reason);
+      if (status === "passed") return { key: "passed", reason: "" };
+      if (status === "failed") return { key: "failed", reason };
+      if (/拦截|安全规则|禁止/.test(reason)) return { key: "blocked", reason };
+      if (reason.includes("写入") || reason.includes("确认")) return { key: "not_run", reason: "写入，需确认" };
+      return { key: "not_run", reason };
+    }
+
+    function apiResultCell(bucket, result) {
+      if (bucket.key === "blocked") {
+        return h("span", { className: "zc-chip zc-chip--skipped", title: bucket.reason || "已拦截" }, "已拦截");
+      }
+      const status = result && apiTextOf(result.status) ? apiTextOf(result.status) : "not_run";
+      const suffix = bucket.reason ? `（${bucket.reason}）` : "";
+      return h("div", { className: "zc-row" },
+        h(StatusChip, { status }),
+        suffix ? h("span", { className: "zc-muted zc-truncate", title: bucket.reason, style: { maxWidth: "150px" } }, suffix) : null);
+    }
+
+    function apiDurationOf(result) {
+      if (!result || apiTextOf(result.status) === "running") return "—";
+      const ms = Number(result.durationMs);
+      return Number.isFinite(ms) && ms > 0 ? formatDuration(ms) : "—";
+    }
+
+    function apiCountsOf(preview, latestRun) {
+      if (preview) {
+        return {
+          read: Number(preview.read) || 0,
+          write: Array.isArray(preview.write) ? preview.write.length : 0,
+          blocked: Array.isArray(preview.blocked) ? preview.blocked.length : 0,
+        };
+      }
+      const summary = latestRun && latestRun.summary ? latestRun.summary : {};
+      return { read: Number(summary.read) || 0, write: Number(summary.write) || 0, blocked: Number(summary.blocked) || 0 };
+    }
+
+
+    function apiFilterEndpoints(endpoints, filters, resultById, blockedMap) {
+      const keyword = String(filters.query || "").trim().toLowerCase();
+      return (endpoints || []).filter(endpoint => {
+        if (!endpoint) return false;
+        if (filters.method && apiTextOf(endpoint.method) !== filters.method) return false;
+        if (keyword && !apiTextOf(endpoint.path).toLowerCase().includes(keyword)) return false;
+        if (!filters.result) return true;
+        return apiBucketOf(endpoint, resultById.get(endpoint.id), blockedMap).key === filters.result;
+      });
+    }
+
+    function ApiMethodTag(props) {
+      const method = apiTextOf(props && props.method).toUpperCase() || "GET";
+      return h("span", {
+        className: "zc-chip zc-mono",
+        style: API_METHOD_TONES[method] || API_METHOD_TONES.OPTIONS,
+        title: method,
+      }, method);
+    }
+
+    /** 门禁提示条：blocked 给放行入口，warn 说明风险，overridden 显示理由。 */
+    function apiGateNotice(gate, onOverride) {
+      if (!gate) return null;
+      const state = apiTextOf(gate.state);
+      const failed = gate.apitestSummary ? Number(gate.apitestSummary.failed) || 0 : 0;
+      if (state === "blocked") {
+        return h(Notice, {
+          tone: "err", zcId: "api.gate.blocked",
+          title: `接口测试有 ${formatNumber(failed)} 个失败，评审已锁定`,
+          action: h(Button, { zcId: "gate.override", onClick: onOverride }, "填写放行理由"),
+        }, "可以修复后重跑接口测试，或填写放行理由继续评审。");
+      }
+      if (state === "warn") return h(Notice, { tone: "warn", zcId: "api.gate.warn" },
+        `接口测试有 ${formatNumber(failed)} 个失败，评审可以继续，报告中会标注风险。`);
+      if (state === "overridden") return h(Notice, { tone: "ok", zcId: "api.gate.overridden" }, apiTextOf(gate.reason) || "已放行。");
+      if (state === "pending") return h(Notice, { tone: "info", zcId: "api.gate.pending" }, apiTextOf(gate.reason) || "还没有可用的接口测试结果。");
+      return null;
+    }
+
+    /** 填写放行理由：5～200 字，成功后把最新门禁状态交给调用方。S4 复用本组件。 */
+    function GateOverrideDialog(props) {
+      const { open, projectId, onClose, onSaved } = props || {};
+      const [reason, setReason] = useState("");
+      const [error, setError] = useState(null);
+      const [busy, setBusy] = useState(false);
+      useEffect(() => { if (open) { setReason(""); setError(null); setBusy(false); } }, [open]);
+      const save = async () => {
+        const text = reason.trim();
+        const length = [...text].length;
+        if (length < 5 || length > 200) {
+          setError(new ZcApiError("BAD_INPUT", "请填写 5～200 字的放行理由。", "放行理由会保存在项目配置里，并显示在评审门禁状态中。"));
+          return;
+        }
+        setBusy(true); setError(null);
+        try {
+          const data = await api("gate.override", { projectId, reason: text });
+          if (typeof onSaved === "function") onSaved(data && data.gate ? data.gate : data);
+          if (typeof onClose === "function") onClose();
+        } catch (requestError) { setError(requestError); } finally { setBusy(false); }
+      };
+      const footer = h(Fragment, null,
+        h(Button, { zcId: "gate.override.cancel", onClick: onClose, disabled: busy, disabledReason: "正在保存。" }, "取消"),
+        h(Button, {
+          zcId: "gate.override.save", variant: "primary", onClick: save,
+          disabled: busy || !reason.trim(), disabledReason: busy ? "正在保存。" : "请填写放行理由。",
+        }, busy ? "保存中…" : "保存"));
+      return h(Dialog, { open: Boolean(open), title: "填写放行理由", onClose, width: 520, zcId: "gate.override.dialog", footer },
+        h("p", { className: "zc-muted" }, "放行理由会保存在项目配置里，并显示在评审门禁状态中；下一次接口测试运行后自动失效。"),
+        h(Field, { label: "放行理由", required: true, hint: "5～200 字。" },
+          h(TextInput, { value: reason, maxLength: 200, zcId: "gate.override.reason", onChange: event => setReason(event.target.value) })),
+        error ? h(ErrorBox, { error }) : null);
+    }
+
+    /** 接口详情抽屉：请求与响应摘要、断言结果、AI 诊断入口。 */
+    function ApiEndpointDrawer(props) {
+      const { open, project, endpoint, result, bucket, latestRun, onClose, openTask, onRefresh } = props || {};
+      const [diagnoseTaskId, setDiagnoseTaskId] = useState("");
+      const [busy, setBusy] = useState(false);
+      const [error, setError] = useState(null);
+      const doneRef = useRef("");
+      useEffect(() => { if (!open) { setDiagnoseTaskId(""); setBusy(false); setError(null); doneRef.current = ""; } }, [open]);
+      const diagnoseHook = useTask(diagnoseTaskId, {
+        onUpdate: current => {
+          if (!current || !isTaskTerminal(current.status) || doneRef.current === current.id) return;
+          doneRef.current = current.id;
+          if (current.error) setError(taskErrorOf(current, "接口诊断失败。"));
+          if (typeof onRefresh === "function") onRefresh();
+        },
+      });
+      if (!open || !endpoint) return null;
+
+      const projectId = project && project.id ? project.id : "";
+      const runId = latestRun && latestRun.id ? latestRun.id : "";
+      const base = apiBaseUrlOf(project);
+      const fallbackUrl = base ? `${base.replace(/\/$/, "")}${endpoint.path}` : apiTextOf(endpoint.path);
+      const requestUrl = result && apiTextOf(result.url) ? result.url : fallbackUrl;
+      const diagnosis = latestRun && latestRun.diagnosis ? latestRun.diagnosis[endpoint.id] : null;
+      const diagnosing = Boolean(diagnoseTaskId) && !diagnoseHook.error
+        && (!diagnoseHook.task || !isTaskTerminal(diagnoseHook.task.status));
+      const canDiagnose = Boolean(runId) && Boolean(result) && apiTextOf(result.status) === "failed";
+      const startDiagnose = async () => {
+        setBusy(true); setError(null);
+        try {
+          const task = await api("apitest.diagnose", { projectId, runId, endpointId: endpoint.id });
+          if (!task || !task.taskId) throw new ZcApiError("INTERNAL", "接口诊断没有返回任务编号。", "请重试；如果反复出现，请查看插件日志。");
+          setDiagnoseTaskId(String(task.taskId));
+          if (typeof openTask === "function") openTask(task.taskId);
+        } catch (requestError) { setError(requestError); } finally { setBusy(false); }
+      };
+      const reason = !runId
+        ? "先运行一次接口测试，才能诊断失败的接口。"
+        : (!result || apiTextOf(result.status) !== "failed" ? "只有最近一次结果为失败的接口才能诊断。" : "正在查找原因，请稍候。");
+      return h(Drawer, { open, title: `${apiTextOf(endpoint.method)} ${apiTextOf(endpoint.path)}`, onClose, width: 640, zcId: "api.detail" },
+        h("div", { className: "zc-col", "data-zc-id": "api.detail.body" },
+          h("div", { className: "zc-row" }, h(ApiMethodTag, { method: endpoint.method }), h("span", { className: "zc-mono" }, requestUrl)),
+          h("p", { className: "zc-muted" }, `来源文件：${apiSourceRefOf(endpoint)}`),
+          h("h3", null, "最近一次请求"),
+          result
+            ? h("pre", { className: "zc-task-log" }, `${apiTextOf(result.method)} ${apiTextOf(result.url) || requestUrl}`)
+            : h("p", { className: "zc-muted" }, "还没有执行记录。"),
+          h("h3", null, "响应摘要（已脱敏）"),
+          result && result.response
+            ? h("pre", { className: "zc-task-log" }, `HTTP ${formatNumber(result.response.status)}\n${apiTextOf(result.response.bodyPreview) || "（没有响应内容）"}`)
+            : h("p", { className: "zc-muted" }, "还没有响应内容。"),
+          h("h3", null, "断言结果"),
+          apiResultCell(bucket || { key: "not_run", reason: "" }, result),
+          h("h3", null, "原因分析"),
+          diagnosis && apiTextOf(diagnosis.text)
+            ? h(Fragment, null,
+              h("p", { className: "zc-muted" }, "以下内容由模型生成，仅供参考"),
+              h("pre", { className: "zc-task-log" }, apiTextOf(diagnosis.text)))
+            : h("p", { className: "zc-muted" }, diagnosing ? "正在查找原因，完成后会自动刷新。" : "诊断完成后刷新查看。"),
+          error ? h(ErrorBox, { error, zcId: "api.diagnose.error" }) : null,
+          h("div", { className: "zc-row" },
+            h(Button, {
+              zcId: "api.diagnose", onClick: startDiagnose, disabled: busy || diagnosing || !canDiagnose, disabledReason: reason,
+            }, diagnosing ? "正在查找原因…" : "让 AI 查找原因"))));
+    }
+
+    function ApiTestPage(props) {
+      const { project, refreshToken, openTask, onNavigateStep, onOpenSettings, onComplete, ctx } = props || {};
+      const projectId = project && project.id ? project.id : "";
+      const [projectInfo, setProjectInfo] = useState(project || null);
+      const [gate, setGate] = useState(null);
+      const [catalog, setCatalog] = useState(null);
+      const [latestRun, setLatestRun] = useState(null);
+      const [preview, setPreview] = useState(null);
+      const [loading, setLoading] = useState(false);
+      const [error, setError] = useState(null);
+      const [filters, setFilters] = useState({ query: "", method: "", result: "" });
+      const [selectedIds, setSelectedIds] = useState([]);
+      const [drawerId, setDrawerId] = useState("");
+      const [writePreview, setWritePreview] = useState(null);
+      const [overrideOpen, setOverrideOpen] = useState(false);
+      const [busy, setBusy] = useState(false);
+      const [scanTaskId, setScanTaskId] = useState("");
+      const [runTaskId, setRunTaskId] = useState("");
+      const scanDoneRef = useRef("");
+      const runDoneRef = useRef("");
+
+      const load = useCallback(async () => {
+        if (!projectId) return null;
+        setLoading(true);
+        try {
+          const [projectData, gateData, catalogData, tasks] = await Promise.all([
+            api("project.get", { projectId }),
+            api("gate.get", { projectId }),
+            api("apitest.getCatalog", { projectId }),
+            api("task.list", { projectId }).catch(requestError => {
+              // 任务列表只用来恢复“扫描中 / 运行中”的显示，取不到不影响接口清单。
+              console.warn("[zhice] 读取任务列表失败：", requestError);
+              return [];
+            }),
+          ]);
+          const endpoints = catalogData && catalogData.catalog && Array.isArray(catalogData.catalog.endpoints)
+            ? catalogData.catalog.endpoints : [];
+          let nextPreview = null;
+          if (endpoints.length > 0) {
+            try {
+              nextPreview = await api("apitest.runPreview", { projectId });
+            } catch (previewError) {
+              // 分类数量只用于头部展示；取不到时退回最近一次运行的统计，不阻断清单。
+              console.warn("[zhice] 读取接口分类数量失败：", previewError);
+            }
+          }
+          const active = (Array.isArray(tasks) ? tasks : []).find(task => task
+            && (task.status === "running" || task.status === "queued"));
+          if (active && active.kind === "apitest.scan") setScanTaskId(current => current || String(active.id));
+          if (active && active.kind === "apitest.run") setRunTaskId(current => current || String(active.id));
+          setProjectInfo(projectData || project || null);
+          setGate(gateData || null); setCatalog(catalogData ? catalogData.catalog : null);
+          setLatestRun(catalogData ? catalogData.latestRun : null); setPreview(nextPreview);
+          setError(null);
+          return { endpointCount: endpoints.length };
+        } catch (requestError) {
+          setError(requestError); return null;
+        } finally { setLoading(false); }
+      }, [projectId, project]);
+
+      useEffect(() => {
+        setProjectInfo(project || null); setGate(null); setCatalog(null); setLatestRun(null); setPreview(null);
+        setFilters({ query: "", method: "", result: "" }); setSelectedIds([]); setDrawerId("");
+        setWritePreview(null); setOverrideOpen(false); setBusy(false); setError(null); setScanTaskId(""); setRunTaskId("");
+      }, [projectId]);
+      useEffect(() => { load(); }, [load, refreshToken]);
+
+      const scanHook = useTask(scanTaskId, {
+        onUpdate: current => {
+          if (!current || !isTaskTerminal(current.status) || scanDoneRef.current === current.id) return;
+          scanDoneRef.current = current.id;
+          load().then(data => {
+            if (current.error) setError(taskErrorOf(current, "接口扫描失败。"));
+            else if (data && current.status === "succeeded") showToast(`识别到 ${formatNumber(data.endpointCount)} 个接口`, { tone: "ok" });
+          });
+        },
+      });
+      const scanTask = scanHook.task;
+      const scanning = Boolean(scanTaskId) && !scanHook.error && (!scanTask || !isTaskTerminal(scanTask.status));
+
+      const runHook = useTask(runTaskId, {
+        onUpdate: current => {
+          if (!current || !isTaskTerminal(current.status) || runDoneRef.current === current.id) return;
+          runDoneRef.current = current.id;
+          load();
+          if (current.error) setError(taskErrorOf(current, "接口测试失败。"));
+          else if (current.status === "succeeded" || current.status === "partial") showToast("接口测试已完成", { tone: "ok" });
+        },
+      });
+      const runTask = runHook.task;
+      const running = Boolean(runTaskId) && !runHook.error && (!runTask || !isTaskTerminal(runTask.status));
+
+      const endpoints = useMemo(() => {
+        const list = catalog && Array.isArray(catalog.endpoints) ? catalog.endpoints : [];
+        return list.filter(item => item && apiTextOf(item.method) && apiTextOf(item.path));
+      }, [catalog]);
+      const resultById = useMemo(() => {
+        const map = new Map();
+        const results = latestRun && Array.isArray(latestRun.results) ? latestRun.results : [];
+        results.forEach(item => { if (item && item.endpointId) map.set(item.endpointId, item); });
+        return map;
+      }, [latestRun]);
+      const blockedMap = useMemo(() => apiBlockedMapOf(preview), [preview]);
+      const visible = useMemo(() => apiFilterEndpoints(endpoints, filters, resultById, blockedMap),
+        [endpoints, filters, resultById, blockedMap]);
+      const counts = apiCountsOf(preview, latestRun);
+      const backendUrl = apiBaseUrlOf(projectInfo || project);
+      const countsText = `已识别 ${formatNumber(endpoints.length)} 个接口（只读 ${formatNumber(counts.read)} · 写入 ${formatNumber(counts.write)} · 已拦截 ${formatNumber(counts.blocked)}）`;
+
+      const scan = useCallback(async () => {
+        setBusy(true); setError(null);
+        try {
+          const result = await api("apitest.scan", { projectId });
+          if (!result || !result.taskId) {
+            throw new ZcApiError("INTERNAL", "接口扫描没有返回任务编号。", "请重试；如果反复出现，请查看插件日志。");
+          }
+          setScanTaskId(String(result.taskId));
+          if (typeof openTask === "function") openTask(result.taskId);
+        } catch (requestError) { setError(requestError); } finally { setBusy(false); }
+      }, [projectId, openTask]);
+
+      const startRun = useCallback(async (includeWrite, confirmToken, endpointIds) => {
+        setBusy(true); setError(null); setWritePreview(null);
+        try {
+          const params = { projectId, includeWrite };
+          if (Array.isArray(endpointIds) && endpointIds.length > 0) params.endpointIds = endpointIds;
+          if (confirmToken) params.confirmToken = confirmToken;
+          const result = await api("apitest.run", params);
+          if (!result || !result.taskId) {
+            throw new ZcApiError("INTERNAL", "接口测试没有返回任务编号。", "请重试；如果反复出现，请查看插件日志。");
+          }
+          setRunTaskId(String(result.taskId));
+          if (typeof openTask === "function") openTask(result.taskId);
+        } catch (requestError) { setError(requestError); } finally { setBusy(false); }
+      }, [projectId, openTask]);
+
+      const requestRun = useCallback(async () => {
+        const ids = selectedIds.slice();
+        setBusy(true); setError(null);
+        try {
+          const previewData = await api("apitest.runPreview", { projectId, endpointIds: ids });
+          const writes = previewData && Array.isArray(previewData.write) ? previewData.write : [];
+          if (writes.length > 0 && previewData.confirmToken) { setWritePreview(previewData); return; }
+          await startRun(false, "", ids);
+        } catch (requestError) { setError(requestError); } finally { setBusy(false); }
+      }, [projectId, selectedIds, startRun]);
+
+      useEffect(() => {
+        API_ACTIONS.run = requestRun;
+        return () => { API_ACTIONS.run = null; };
+      }, [requestRun]);
+      useEffect(() => {
+        publishApiState({ endpointCount: endpoints.length, hasRun: Boolean(latestRun), scanning, running, busy: busy || scanning || running });
+      }, [endpoints.length, latestRun, scanning, running, busy]);
+      useEffect(() => () => {
+        zcApiState = { endpointCount: 0, hasRun: false, scanning: false, running: false, busy: false };
+        API_ACTIONS.state = zcApiState;
+      }, []);
+
+      if (!backendUrl) {
+        return h(Empty, {
+          zcId: "api.noBackend", title: "这个项目没有填写后端地址", description: "接口测试是可选步骤，可以直接去评审。",
+          action: h("div", { className: "zc-row" },
+            h(Button, { variant: "primary", zcId: "api.goConfig", onClick: () => onNavigateStep("config") }, "去填写后端地址"),
+            h(Button, { zcId: "api.skipReview", onClick: () => onNavigateStep("review") }, "跳过，去评审")),
+        });
+      }
+
+      const columns = [
+        { key: "method", title: "方法", width: 92, render: item => h(ApiMethodTag, { method: item.method }) },
+        { key: "path", title: "路径", render: item => h("span", { className: "zc-mono", title: item.path }, item.path) },
+        { key: "source", title: "来源文件:行号", width: 230, render: item => h("span", { className: "zc-mono zc-truncate", title: apiSourceRefOf(item) }, apiSourceRefOf(item)) },
+        { key: "result", title: "最近结果", width: 230, render: item => apiResultCell(apiBucketOf(item, resultById.get(item.id) || null, blockedMap), resultById.get(item.id) || null) },
+        { key: "duration", title: "耗时", width: 90, align: "right", render: item => apiDurationOf(resultById.get(item.id) || null) },
+      ];  const drawerEndpoint = endpoints.find(item => item.id === drawerId) || null;
+      const drawerResult = drawerEndpoint ? resultById.get(drawerEndpoint.id) || null : null;
+      const tableLoading = (loading && endpoints.length === 0) || (scanning && endpoints.length === 0);
+
+      return h(Fragment, null,
+        h("section", { className: "zc-col", "aria-label": "接口测试", "data-zc-id": "api.page" },
+          h("div", { className: "zc-row" },
+            h("span", null, "后端 ", h("span", { className: "zc-mono" }, backendUrl)),
+            h("span", { className: "zc-muted" }, countsText),
+            h("span", { className: "zc-spacer" }),
+            h(Button, {
+              zcId: "api.scan",
+              disabled: scanning || busy || running,
+              disabledReason: scanning ? "正在扫描接口，请稍候。" : (running ? "正在运行接口测试，请稍候。" : "正在处理其它操作，请稍候。"),
+              onClick: scan,
+            }, scanning ? "扫描中…" : "重新扫描")),
+          apiGateNotice(gate, () => setOverrideOpen(true)),
+          error ? h(ErrorBox, { error, onRetry: () => load(), zcId: "api.error" }) : null,
+          scanning ? h(Notice, { tone: "info", zcId: "api.scanning" }, "正在扫描源码里的接口，完成后列表会自动刷新。") : null,
+          !scanning && !loading && endpoints.length > 0 && !latestRun
+            ? h(Notice, { tone: "info", zcId: "api.noRun" }, "运行接口测试后在这里查看结果。")
+            : null,
+          h("div", { className: "zc-row" },
+            h(TextInput, {
+              value: filters.query, zcId: "api.search", placeholder: "搜索接口路径…", ariaLabel: "搜索接口路径",
+              onChange: event => setFilters(previous => ({ ...previous, query: event.target.value })),
+            }),
+            h(Select, {
+              value: filters.method, zcId: "api.filterMethod", ariaLabel: "按方法筛选", options: API_METHOD_OPTIONS,
+              onChange: event => setFilters(previous => ({ ...previous, method: event.target.value })),
+            }),
+            h(Select, {
+              value: filters.result, zcId: "api.filterResult", ariaLabel: "按结果筛选", options: API_RESULT_OPTIONS,
+              onChange: event => setFilters(previous => ({ ...previous, result: event.target.value })),
+            })),
+          h(DataTable, {
+            columns, rows: visible, rowKey: "id", selectable: true, selectedIds,
+            onSelectChange: setSelectedIds, onRowClick: item => setDrawerId(item.id), loading: tableLoading,
+            empty: endpoints.length === 0
+              ? h(Empty, { title: "没有识别到接口", description: "目前支持 Spring、Express/Koa、Flask/FastAPI、Django、Gin 的常见写法。确认源码目录后点「重新扫描」再试。" })
+              : h(Empty, { title: "没有匹配的接口", description: "调整搜索或筛选条件后再看。" }),
+            zcId: "api.table",
+          })),
+        h(ApiEndpointDrawer, {
+          open: Boolean(drawerEndpoint), project: projectInfo || project, endpoint: drawerEndpoint,
+          result: drawerResult, bucket: drawerEndpoint ? apiBucketOf(drawerEndpoint, drawerResult, blockedMap) : { key: "not_run", reason: "" },
+          latestRun, onClose: () => setDrawerId(""), openTask, onRefresh: load,
+        }),
+        h(WriteConfirmDialog, {
+          open: Boolean(writePreview), preview: writePreview, onClose: () => setWritePreview(null),
+          onConfirm: includeWrite => startRun(includeWrite, writePreview ? apiTextOf(writePreview.confirmToken) : "", selectedIds),
+        }),
+        h(GateOverrideDialog, {
+          open: overrideOpen, projectId, onClose: () => setOverrideOpen(false),
+          onSaved: nextGate => { setGate(nextGate || null); showToast("已填写放行理由", { tone: "ok" }); },
+        }));
+    }
+
+    STEP_PAGES.apitest = ApiTestPage;
+
+    STEP_ACTIONS.apitest = function ApiTestActions() {
+      const state = useApiState();
+      const reason = state.scanning
+        ? "正在扫描接口，请稍候。"
+        : (state.running
+          ? "正在运行接口测试，请稍候。"
+          : (state.endpointCount === 0 ? "还没有识别到接口，先点「重新扫描」。" : (state.busy ? "正在处理其它操作，请稍候。" : "")));
+      const disabled = Boolean(reason);
+      return h(Button, {
+        variant: "primary", zcId: "api.run", disabled, disabledReason: reason,
+        onClick: disabled ? undefined : () => { if (typeof API_ACTIONS.run === "function") API_ACTIONS.run(); },
+      }, state.running ? "运行中…" : "运行接口测试…");
+    };
+
+    // ---- 35-review.js ----
+    // T28 第三步：S4 评审页（列表 / 统计 / 操作）。
+    // 数据全部来自后端：project.get（定稿版本）、design.updateCases 与 design.updatePages 的空 ops 读取、
+    // review.getSteps、review.getRun（没有记录按空状态处理）、gate.get、app.bootstrap（运行环境状态）。
+    // 详情抽屉由下一步的 36-review-detail.js 定义；本文件按 typeof 兜底，函数声明提升后自动接入。
+    // 源文件共享同一 factory 作用域，不写 import/export。
+
+    var REVIEW_RESULT_OPTIONS = Object.freeze([
+      { value: "", label: "全部结果" }, { value: "running", label: "执行中" }, { value: "passed", label: "通过" },
+      { value: "conditional", label: "有条件通过" }, { value: "failed", label: "失败" }, { value: "not_run", label: "未执行" },
+      { value: "skipped", label: "跳过" }, { value: "blocked", label: "阻塞" },
+    ]);
+    // 详情抽屉的控件 id 通过参数交给 36-review-detail.js，下一步实现时不必回改本文件。
+    var REVIEW_DETAIL_ZC_IDS = Object.freeze({
+      verdict: "review.detail.verdict", defect: "review.detail.defect",
+      rerun: "review.detail.rerun", aiFix: "review.detail.aiFix",
+    });
+    var REVIEW_ACTIONS = { run: null, genSteps: null, rerunFailed: null, state: null };
+    var zcReviewState = {
+      version: 0, confirmedVersion: 0, stepValid: 0, stepTotal: 0, confirmed: false,
+      noIncluded: false, noSteps: false, gateBlocked: false, gateReason: "", runtimeReady: true,
+      running: false, busy: false, hasRun: false,
+    };
+    var zcReviewStateListeners = [];
+
+    function publishReviewState(patch) {
+      zcReviewState = { ...zcReviewState, ...patch };
+      REVIEW_ACTIONS.state = zcReviewState;
+      zcReviewStateListeners.slice().forEach(listener => listener(zcReviewState));
+    }
+
+    function useReviewState() {
+      const [state, setState] = useState(zcReviewState);
+      useEffect(() => {
+        zcReviewStateListeners.push(setState);
+        setState(zcReviewState);
+        return () => { zcReviewStateListeners = zcReviewStateListeners.filter(listener => listener !== setState); };
+      }, []);
+      return state;
+    }
+
+    function reviewTextOf(value) { return typeof value === "string" ? value : ""; }
+
+    function reviewStepsOf(stepsMap, caseId) {
+      const entry = stepsMap && stepsMap[caseId] ? stepsMap[caseId] : null;
+      return entry && Array.isArray(entry.steps) ? entry.steps : [];
+    }
+
+    function reviewHasValidSteps(stepsMap, caseId) {
+      const entry = stepsMap && stepsMap[caseId] ? stepsMap[caseId] : null;
+      return Boolean(entry) && entry.validation && entry.validation.ok === true
+        && reviewStepsOf(stepsMap, caseId).length > 0;
+    }
+
+    function reviewResultOf(run, caseId) {
+      return run && run.results && run.results[caseId] ? run.results[caseId] : null;
+    }
+
+    function reviewStatusOf(result) {
+      if (!result) return "not_run";
+      const manual = result.manualVerdict && result.manualVerdict.status ? reviewTextOf(result.manualVerdict.status) : "";
+      return manual || reviewTextOf(result.status) || "not_run";
+    }
+
+    function reviewResultCell(result) {
+      const status = result && reviewTextOf(result.status) ? reviewTextOf(result.status) : "not_run";
+      if (status === "running") return h(StatusChip, { status: "running" });
+      const manual = result && result.manualVerdict ? reviewTextOf(result.manualVerdict.status) : "";
+      if (manual) {
+        return h("div", { className: "zc-col", style: { gap: 0 } },
+          h(StatusChip, { status: manual }),
+          h("span", { className: "zc-muted" }, `人工改判：${STATUS_LABELS[manual] || manual}（原：${STATUS_LABELS[status] || status}）`));
+      }
+      return h(StatusChip, { status });
+    }
+
+    function reviewDurationOf(result) {
+      if (!result) return "—";
+      if (reviewTextOf(result.status) === "running") return "执行中";
+      const ms = Number(result.durationMs);
+      return Number.isFinite(ms) && ms > 0 ? formatDuration(ms) : "—";
+    }
+
+    function reviewEvidenceOf(result) {
+      if (!result) return h("span", { className: "zc-muted" }, "—");
+      const steps = Array.isArray(result.steps) ? result.steps : [];
+      const shots = steps.filter(step => step && step.screenshot).length;
+      const hasVideo = Boolean(reviewTextOf(result.video));
+      if (shots === 0 && !hasVideo) return h("span", { className: "zc-muted" }, "无截图");
+      const parts = [];
+      if (shots > 0) parts.push(`截图 ${formatNumber(shots)}`);
+      if (hasVideo) parts.push("录屏");
+      return h("span", null, parts.join(" · "));
+    }
+
+    /** 提交失败时按错误码给出可执行的下一步；文案由页面渲染成「去处理」按钮。 */
+    function reviewErrorFix(error, handlers) {
+      const code = isZcApiError(error) ? error.code : "";
+      if (code === "STAGE_LOCKED") return { hint: "去「用例」步骤确认定稿", onClick: () => handlers.navigate("design") };
+      if (code === "GATE_BLOCKED") return { hint: "填写放行理由后再试", onClick: handlers.override };
+      if (code === "RUNTIME_MISSING") return { hint: "打开设置里的运行环境页一键安装", onClick: () => handlers.settings("runtime") };
+      if (code === "TARGET_UNREACHABLE") return { hint: "去「配置」步骤检查被测系统地址", onClick: () => handlers.navigate("config") };
+      if (code === "BAD_INPUT") return { hint: "先补齐缺失的执行步骤", onClick: handlers.genSteps };
+      return null;
+    }
+
+    function ReviewPage(props) {
+      const { project, refreshToken, openTask, onNavigateStep, onOpenSettings, onComplete, ctx } = props || {};
+      const projectId = project && project.id ? project.id : "";
+      const [casesFile, setCasesFile] = useState({ version: 0, confirmedVersion: 0, cases: [] });
+      const [pages, setPages] = useState([]);
+      const [stepsFile, setStepsFile] = useState({ items: {} });
+      const [gate, setGate] = useState(null);
+      const [run, setRun] = useState(null);
+      const [runtimeReady, setRuntimeReady] = useState(true);
+      const [loading, setLoading] = useState(false);
+      const [error, setError] = useState(null);
+      const [actionError, setActionError] = useState(null);
+      const [filters, setFilters] = useState({ result: "", pageId: "" });
+      const [overrideOpen, setOverrideOpen] = useState(false);
+      const [detailCaseId, setDetailCaseId] = useState("");
+      const [runTaskId, setRunTaskId] = useState("");
+      const [genTaskId, setGenTaskId] = useState("");
+      const [busy, setBusy] = useState(false);
+      const runDoneRef = useRef("");
+      const genDoneRef = useRef("");
+
+      const loadRun = useCallback(async () => {
+        if (!projectId) return null;
+        try {
+          const data = await api("review.getRun", { projectId });
+          setRun(data && data.id ? data : null);
+          return data;
+        } catch (requestError) {
+          // 没有运行记录是正常状态，按空列表处理；其他错误照常显示（R3）。
+          if (isZcApiError(requestError) && requestError.code === "NOT_FOUND") { setRun(null); return null; }
+          setError(requestError);
+          return null;
+        }
+      }, [projectId]);
+
+      const load = useCallback(async () => {
+        if (!projectId) return null;
+        setLoading(true);
+        try {
+          const [projectData, casesData, pagesData, stepsData, gateData, bootData] = await Promise.all([
+            api("project.get", { projectId }),
+            api("design.updateCases", { projectId, ops: [] }),
+            api("design.updatePages", { projectId, ops: [] }),
+            api("review.getSteps", { projectId }),
+            api("gate.get", { projectId }),
+            api("app.bootstrap").catch(requestError => {
+              // 运行环境状态只用于提示条；取不到时按“可用”处理，不阻断评审页。
+              console.warn("[zhice] 读取运行环境状态失败：", requestError);
+              return null;
+            }),
+          ]);
+          const stageDesign = projectData && projectData.stages ? projectData.stages.design : null;
+          const stageConfirmed = stageDesign && Number(stageDesign.confirmedVersion) ? Number(stageDesign.confirmedVersion) : 0;
+          const casesConfirmed = casesData && Number(casesData.confirmedVersion) ? Number(casesData.confirmedVersion) : 0;
+          setCasesFile({
+            version: Number(casesData && casesData.version) || 0,
+            confirmedVersion: Math.max(stageConfirmed, casesConfirmed),
+            cases: casesData && Array.isArray(casesData.cases) ? casesData.cases : [],
+          });
+          setPages(pagesData && Array.isArray(pagesData.pages) ? pagesData.pages : []);
+          setStepsFile(stepsData && stepsData.items ? stepsData : { items: {} });
+          setGate(gateData || null);
+          setRuntimeReady(!(bootData && bootData.runtime && bootData.runtime.ready === false));
+          let runData = null;
+          // 没有运行记录是正常状态（NOT_FOUND），按空状态处理；其他错误继续抛出。
+          try { runData = await api("review.getRun", { projectId }); }
+          catch (runError) { if (!(isZcApiError(runError) && runError.code === "NOT_FOUND")) throw runError; }
+          setRun(runData && runData.id ? runData : null);
+          setError(null);
+          return runData;
+        } catch (requestError) {
+          setError(requestError); return null;
+        } finally { setLoading(false); }
+      }, [projectId]);
+
+      useEffect(() => {
+        setCasesFile({ version: 0, confirmedVersion: 0, cases: [] }); setPages([]); setStepsFile({ items: {} });
+        setGate(null); setRun(null); setRuntimeReady(true); setFilters({ result: "", pageId: "" });
+        setOverrideOpen(false); setDetailCaseId(""); setRunTaskId(""); setGenTaskId("");
+        setBusy(false); setError(null); setActionError(null);
+      }, [projectId]);
+      useEffect(() => { load(); }, [load, refreshToken]);
+
+      const runStatus = run && run.status ? run.status : "";
+      useEffect(() => {
+        if (runStatus !== "running") return undefined;
+        const timer = setTimeout(() => { loadRun(); }, 2000);
+        return () => clearTimeout(timer);
+      }, [runStatus, run, loadRun]);
+
+      const runHook = useTask(runTaskId, {
+        onUpdate: current => {
+          if (!current) return;
+          loadRun();
+          if (!isTaskTerminal(current.status) || runDoneRef.current === current.id) return;
+          runDoneRef.current = current.id;
+          if (current.error) setActionError(taskErrorOf(current, "评审执行失败。"));
+          else if (current.status === "succeeded" || current.status === "partial") showToast("评审已完成，统计已更新。", { tone: "ok" });
+        },
+      });
+      const genHook = useTask(genTaskId, {
+        onUpdate: current => {
+          if (!current || !isTaskTerminal(current.status) || genDoneRef.current === current.id) return;
+          genDoneRef.current = current.id;
+          load();
+          if (current.error) setActionError(taskErrorOf(current, "生成执行步骤失败。"));
+          else if (current.status === "succeeded" || current.status === "partial") showToast("执行步骤已更新", { tone: "ok" });
+        },
+      });
+      const runningTask = runHook.task;
+      const running = Boolean(runTaskId) && !runHook.error && (!runningTask || !isTaskTerminal(runningTask.status));
+      const genTask = genHook.task;
+      const generating = Boolean(genTaskId) && !genHook.error && (!genTask || !isTaskTerminal(genTask.status));
+      const executing = running || runStatus === "running";
+
+      const cases = Array.isArray(casesFile.cases) ? casesFile.cases : [];
+      const included = useMemo(() => cases.filter(item => item && item.included === true), [cases]);
+      const stepsMap = stepsFile && stepsFile.items ? stepsFile.items : {};
+      const missing = useMemo(() => included.filter(item => !reviewHasValidSteps(stepsMap, item.id)), [included, stepsMap]);
+      const validSteps = included.length - missing.length;
+      const version = Number(casesFile.version) || 0;
+      const confirmedVersion = Number(casesFile.confirmedVersion) || 0;
+      const confirmed = confirmedVersion > 0 && version === confirmedVersion;
+      const gateBlocked = Boolean(gate) && reviewTextOf(gate.state) === "blocked";
+      const gateFailed = gate && gate.apitestSummary ? Number(gate.apitestSummary.failed) || 0 : 0;
+      const runSummary = run && run.summary ? run.summary : null;
+      const failedIds = useMemo(() => {
+        const results = run && run.results ? run.results : {};
+        return Object.keys(results).filter(id => results[id] && results[id].status === "failed");
+      }, [run]);
+      const visible = useMemo(() => included.filter(item => {
+        if (filters.pageId && item.pageId !== filters.pageId) return false;
+        if (!filters.result) return true;
+        return reviewStatusOf(reviewResultOf(run, item.id)) === filters.result;
+      }), [included, filters, run]);
+
+      const startReview = useCallback(async caseIds => {
+        setBusy(true); setActionError(null);
+        try {
+          const params = { projectId };
+          if (Array.isArray(caseIds) && caseIds.length > 0) params.caseIds = caseIds;
+          const result = await api("review.run", params);
+          if (!result || !result.taskId) {
+            throw new ZcApiError("INTERNAL", "评审没有返回任务编号。", "请重试；如果反复出现，请查看插件日志。");
+          }
+          setRunTaskId(String(result.taskId));
+          if (typeof openTask === "function") openTask(result.taskId);
+          await loadRun();
+        } catch (requestError) { setActionError(requestError); } finally { setBusy(false); }
+      }, [projectId, openTask, loadRun]);
+
+      const generateSteps = useCallback(async () => {
+        setBusy(true); setActionError(null);
+        try {
+          const result = await api("review.generateSteps", { projectId });
+          if (!result || !result.taskId) {
+            throw new ZcApiError("INTERNAL", "生成执行步骤没有返回任务编号。", "请重试；如果反复出现，请查看插件日志。");
+          }
+          setGenTaskId(String(result.taskId));
+          if (typeof openTask === "function") openTask(result.taskId);
+        } catch (requestError) { setActionError(requestError); } finally { setBusy(false); }
+      }, [projectId, openTask]);
+
+      const rerunFailed = useCallback(async () => {
+        if (failedIds.length === 0) return;
+        await startReview(failedIds);
+      }, [failedIds, startReview]);
+
+      useEffect(() => {
+        REVIEW_ACTIONS.run = () => startReview();
+        REVIEW_ACTIONS.genSteps = generateSteps;
+        REVIEW_ACTIONS.rerunFailed = rerunFailed;
+        return () => { REVIEW_ACTIONS.run = null; REVIEW_ACTIONS.genSteps = null; REVIEW_ACTIONS.rerunFailed = null; };
+      }, [startReview, generateSteps, rerunFailed]);
+
+      useEffect(() => {
+        publishReviewState({
+          version, confirmedVersion, stepValid: validSteps, stepTotal: included.length, confirmed,
+          noIncluded: included.length === 0, noSteps: included.length > 0 && validSteps === 0,
+          gateBlocked, gateReason: gate ? reviewTextOf(gate.reason) : "", runtimeReady,
+          running: executing || generating, busy, hasRun: Boolean(run),
+        });
+      }, [version, confirmedVersion, validSteps, included.length, confirmed, gateBlocked, gate, runtimeReady, executing, generating, busy, run]);
+      useEffect(() => () => {
+        zcReviewState = { ...zcReviewState, running: false, busy: false };
+        REVIEW_ACTIONS.state = zcReviewState;
+      }, []);
+
+      const fix = reviewErrorFix(actionError, {
+        navigate: onNavigateStep,
+        settings: onOpenSettings,
+        override: () => setOverrideOpen(true),
+        genSteps: generateSteps,
+      });
+      const columns = [
+        { key: "id", title: "编号", width: 82 },
+        { key: "title", title: "标题", render: item => h("span", { title: item.title }, item.title || "—") },
+        { key: "page", title: "页面", width: 120, render: item => pageNameOf(pages, item.pageId) },
+        { key: "steps", title: "步骤", width: 74, render: item => `${formatNumber(reviewStepsOf(stepsMap, item.id).length)} 步` },
+        { key: "result", title: "结果", width: 190, render: item => reviewResultCell(reviewResultOf(run, item.id)) },
+        { key: "duration", title: "耗时", width: 90, align: "right", render: item => reviewDurationOf(reviewResultOf(run, item.id)) },
+        { key: "evidence", title: "证据", width: 130, render: item => reviewEvidenceOf(reviewResultOf(run, item.id)) },
+      ];
+      const detailProps = {
+        open: Boolean(detailCaseId), projectId, runId: run && run.id ? run.id : "", caseId: detailCaseId,
+        cases, stepsMap, onClose: () => setDetailCaseId(""), onSaved: () => { setDetailCaseId(""); load(); },
+        openTask, ctx, zcIds: REVIEW_DETAIL_ZC_IDS,
+      };
+
+      return h(Fragment, null,
+        h("section", { className: "zc-col", "aria-label": "评审", "data-zc-id": "review.page" },
+          h("div", { className: "zc-row", "data-zc-id": "review.header" },
+            h("span", null, `用例第 ${formatNumber(version)} 版`),
+            h("span", { className: "zc-muted" }, `步骤已生成 ${formatNumber(validSteps)}/${formatNumber(included.length)}`),
+            run
+              ? h("span", { className: "zc-muted" }, `最近一次 ${formatTime(run.startedAt)}`)
+              : h("span", { className: "zc-muted" }, "还没有评审运行")),
+          !confirmed && cases.length > 0
+            ? h(Notice, {
+              tone: "warn", zcId: "review.unconfirmed", title: "用例还没有定稿",
+              action: h(Button, { zcId: "review.goDesign", onClick: () => onNavigateStep("design") }, "去定稿"),
+            }, confirmedVersion > 0 ? "用例在定稿后有改动，重新定稿后才能开始评审。" : "去「用例」步骤确认定稿后，就可以开始评审。")
+            : null,
+          gateBlocked
+            ? h(Notice, {
+              tone: "err", zcId: "review.gate", title: `接口测试有 ${formatNumber(gateFailed)} 个失败，门禁为严格模式，评审已锁定`,
+              action: h(Button, { zcId: "gate.override", onClick: () => setOverrideOpen(true) }, "填写放行理由"),
+            }, "可以修复后重跑接口测试，或填写放行理由继续评审。")
+            : null,
+          !runtimeReady
+            ? h(Notice, {
+              tone: "warn", zcId: "review.runtime", title: "没有找到可用的浏览器运行环境",
+              action: h(Button, { zcId: "review.installRuntime", onClick: () => onOpenSettings("runtime") }, "一键安装运行环境"),
+            }, "还没有安装浏览器运行环境（Python、Playwright、Chromium）。点「一键安装」，大约需要 3～10 分钟。")
+            : null,
+          missing.length > 0
+            ? h(Notice, { tone: "warn", zcId: "review.missingSteps" },
+              `${formatNumber(missing.length)} 条用例还没有执行步骤，开始评审时会跳过它们：${missing.map(item => item.id).join("、")}。点「生成执行步骤」补齐后再开始评审。`)
+            : null,
+          run && Number(run.casesVersion) > 0 && Number(run.casesVersion) !== version
+            ? h(Notice, { tone: "warn", zcId: "review.versionChanged" },
+              `用例已改到第 ${formatNumber(version)} 版，上次评审用的是第 ${formatNumber(run.casesVersion)} 版。`)
+            : null,
+          executing
+            ? h(Notice, { tone: "info", zcId: "review.executing" }, "评审正在执行，完成一条刷新一条。")
+            : null,
+          error ? h(ErrorBox, { error, onRetry: () => load(), zcId: "review.error" }) : null,
+          actionError
+            ? h("div", { className: "zc-col", "data-zc-id": "review.actionError" },
+              h(ErrorBox, { error: actionError }),
+              fix ? h("div", { className: "zc-row" }, h(Button, { zcId: "review.fix", onClick: fix.onClick }, "去处理"),
+                h("span", { className: "zc-muted" }, fix.hint)) : null)
+            : null,
+          runSummary
+            ? h("div", { className: "zc-row", "data-zc-id": "review.stats" },
+              h("span", null, `通过 ${formatNumber(runSummary.passed)}`),
+              h("span", null, `有条件通过 ${formatNumber(runSummary.conditional)}`),
+              h("span", null, `失败 ${formatNumber(runSummary.failed)}`),
+              h("span", null, `未执行 ${formatNumber(runSummary.not_run)}`),
+              h("span", null, `跳过 ${formatNumber(runSummary.skipped)}`),
+              h("span", { title: `${formatNumber(runSummary.passed)}/${formatNumber(runSummary.executed)} 已执行` },
+                `通过率 ${formatPassRate(runSummary.passRate)}`),
+              h("span", { className: "zc-muted" },
+                `（${formatNumber(runSummary.passed)}/${formatNumber(runSummary.executed)} 已执行）`))
+            : h("p", { className: "zc-muted" }, "还没有评审运行记录。"),
+          h("div", { className: "zc-row" },
+            h(Button, {
+              zcId: "review.genSteps", onClick: generateSteps,
+              disabled: included.length === 0 || busy || generating || !confirmed,
+              disabledReason: included.length === 0
+                ? "没有纳入评审的用例，先到「用例」步骤纳入用例。"
+                : (!confirmed ? "用例还没有定稿，先到「用例」步骤确认定稿。" : "正在处理其它操作，请稍候。"),
+            }, generating ? "生成中…" : "生成执行步骤"),
+            h(Button, {
+              zcId: "review.rerunFailed", onClick: rerunFailed,
+              disabled: failedIds.length === 0 || busy || executing,
+              disabledReason: failedIds.length === 0 ? "最近一次运行没有失败的用例。" : "正在处理其它操作，请稍候。",
+            }, "只重跑失败的"),
+            h("span", { className: "zc-spacer" }),
+            h(Select, {
+              value: filters.result, zcId: "review.filterResult", ariaLabel: "按结果筛选", options: REVIEW_RESULT_OPTIONS,
+              onChange: event => setFilters(previous => ({ ...previous, result: event.target.value })),
+            }),
+            h(Select, {
+              value: filters.pageId, zcId: "review.filterPage", ariaLabel: "按页面筛选",
+              options: [{ value: "", label: "全部页面" }].concat(pages.map(page => ({ value: page.id, label: page.name || page.route || page.id }))),
+              onChange: event => setFilters(previous => ({ ...previous, pageId: event.target.value })),
+            })),
+          h(DataTable, {
+            columns, rows: visible, rowKey: "id", onRowClick: item => setDetailCaseId(item.id),
+            loading: loading && cases.length === 0,
+            empty: included.length === 0
+              ? h(Empty, { title: "还没有纳入评审的用例", description: "先到「用例」步骤纳入用例并确认定稿。" })
+              : h(Empty, { title: "没有符合条件的用例", description: "调整结果或页面筛选后再看。" }),
+            zcId: "review.caseRow",
+          })),
+        typeof ReviewDetailDrawer === "function"
+          ? h(ReviewDetailDrawer, detailProps)
+          : h(Drawer, { open: Boolean(detailCaseId), title: "用例结果详情", onClose: () => setDetailCaseId("") },
+            h(Empty, { title: "详情组件将在后续接入" })),
+        h(GateOverrideDialog, {
+          open: overrideOpen, projectId, onClose: () => setOverrideOpen(false),
+          onSaved: nextGate => { setGate(nextGate || null); setActionError(null); showToast("已填写放行理由", { tone: "ok" }); },
+        }));
+    }
+
+    STEP_PAGES.review = ReviewPage;
+
+    /** 标题行主按钮：没有步骤时变成「生成执行步骤」，未定稿或门禁阻塞时禁用并说明原因。 */
+    function reviewMainAction(state) {
+      if (state.noIncluded) {
+        return { zcId: "review.run", label: "开始评审", disabled: true, disabledReason: "没有纳入评审的用例。请先在「用例」步骤纳入用例并确认定稿。" };
+      }
+      if (!state.confirmed) {
+        return { zcId: "review.run", label: "开始评审", disabled: true, disabledReason: "用例还没有定稿。去「用例」步骤确认定稿后，就可以开始评审。" };
+      }
+      if (state.noSteps) {
+        return {
+          zcId: "review.genSteps", label: "生成执行步骤", disabled: Boolean(state.busy),
+          disabledReason: "正在处理其它操作，请稍候。",
+          onClick: () => { if (typeof REVIEW_ACTIONS.genSteps === "function") REVIEW_ACTIONS.genSteps(); },
+        };
+      }
+      if (state.gateBlocked) {
+        return { zcId: "review.run", label: "开始评审", disabled: true, disabledReason: "接口测试有失败，门禁为严格模式。先填写放行理由，或修复后重跑接口测试。" };
+      }
+      const disabled = Boolean(state.busy) || Boolean(state.running);
+      return {
+        zcId: "review.run", label: "开始评审", disabled,
+        disabledReason: state.running ? "评审正在执行，请稍候。" : "正在处理其它操作，请稍候。",
+        onClick: disabled ? undefined : () => { if (typeof REVIEW_ACTIONS.run === "function") REVIEW_ACTIONS.run(); },
+      };
+    }
+
+    STEP_ACTIONS.review = function ReviewActions() {
+      const state = useReviewState();
+      const main = reviewMainAction(state);
+      return h(Button, {
+        variant: "primary", zcId: main.zcId, disabled: Boolean(main.disabled),
+        disabledReason: main.disabledReason, onClick: main.disabled ? undefined : main.onClick,
+      }, main.label);
+    };
+
+    // ---- 36-review-detail.js ----
+    // T28 第四步：S4 评审详情抽屉（结果 / 执行步骤 / 日志）。
+    // 运行结果来自 review.getRun，步骤定义来自 review.getSteps；截图、录像、日志走 GET download=evidence。
+    // 任何操作失败都留在抽屉内显示，不伪造结果、不复制截图（R2、R3）。
+    // 源文件共享同一 factory 作用域，不写 import/export。
+    var REVIEW_DETAIL_DEFAULT_ZC_IDS = Object.freeze({
+      verdict: "review.detail.verdict", defect: "review.detail.defect",
+      rerun: "review.detail.rerun", aiFix: "review.detail.aiFix",
+    });
+    var REVIEW_DETAIL_TABS = Object.freeze([
+      { key: "result", label: "结果" }, { key: "steps", label: "执行步骤" }, { key: "log", label: "日志" },
+    ]);
+    var REVIEW_STEP_STATUS_TEXT = Object.freeze({ ok: "正常", relaxed: "放宽通过", failed: "失败", not_run: "未执行" });
+    var REVIEW_STEP_CHIP = Object.freeze({ ok: "passed", relaxed: "conditional", failed: "failed", not_run: "not_run" });
+
+    function reviewDetailTextOf(value) { return typeof value === "string" ? value : ""; }
+
+    function reviewStepStatusOf(step) {
+      const status = step ? reviewDetailTextOf(step.status) : "";
+      return Object.prototype.hasOwnProperty.call(REVIEW_STEP_STATUS_TEXT, status) ? status : "not_run";
+    }
+
+    function reviewStepTargetField(op) {
+      if (op === "goto") return "path";
+      if (op === "expect_url") return "url";
+      return "selector";
+    }
+
+    function reviewStepValueField(op) { return op === "expect_text" ? "text" : "value"; }
+
+    function reviewStepTargetOf(step) {
+      return step ? reviewDetailTextOf(step[reviewStepTargetField(reviewDetailTextOf(step.op))]) : "";
+    }
+
+    function reviewStepValueOf(step) {
+      return step ? reviewDetailTextOf(step[reviewStepValueField(reviewDetailTextOf(step.op))]) : "";
+    }
+
+    /** 编辑行只保留四个可编辑字段；保存时再按 op 组装成后端校验用的步骤对象。 */
+    function reviewEditRowsOf(steps) {
+      return (Array.isArray(steps) ? steps : []).map(step => ({
+        op: reviewDetailTextOf(step && step.op) || "click",
+        target: reviewStepTargetOf(step), value: reviewStepValueOf(step),
+        label: reviewDetailTextOf(step && step.label),
+      }));
+    }
+
+    function reviewStepFromRow(row) {
+      const op = reviewDetailTextOf(row && row.op).trim();
+      const label = reviewDetailTextOf(row && row.label).trim();
+      const target = reviewDetailTextOf(row && row.target).trim();
+      const value = reviewDetailTextOf(row && row.value).trim();
+      const step = { op, label };
+      if (op === "goto") step.path = target;
+      else if (op === "expect_url") step.url = target;
+      else {
+        if (target) step.selector = target;
+        if (value) step[reviewStepValueField(op)] = value;
+      }
+      return step;
+    }
+
+    /** 把校验结果里的“第 N 步”转成行号集合，用于标红问题行。 */
+    function reviewIssueRows(validation) {
+      const issues = validation && Array.isArray(validation.issues) ? validation.issues : [];
+      const rows = new Set();
+      issues.forEach(issue => {
+        const match = /第\s*(\d+)\s*步/.exec(reviewDetailTextOf(issue));
+        if (match) rows.add(Number(match[1]) - 1);
+      });
+      return { issues, rows };
+    }
+
+    function reviewStepListText(steps) {
+      return (Array.isArray(steps) ? steps : []).map((step, index) => {
+        const label = reviewDetailTextOf(step && step.label) || reviewDetailTextOf(step && step.op) || "（未填写）";
+        return `${index + 1}. ${label}`;
+      });
+    }
+
+    /** 截图放大：左右方向键切换，Esc 由 Dialog 统一关闭。 */
+    function ReviewScreenshotDialog(props) {
+      const { open, shots, index, onChange, onClose, projectId, runId } = props || {};
+      const indexRef = useRef(index);
+      indexRef.current = index;
+      useEffect(() => {
+        if (!open || typeof document === "undefined") return undefined;
+        const onKeyDown = event => {
+          if (!Array.isArray(shots) || shots.length === 0) return;
+          if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+          event.preventDefault();
+          const step = event.key === "ArrowRight" ? 1 : -1;
+          const next = (indexRef.current + step + shots.length) % shots.length;
+          if (typeof onChange === "function") onChange(next);
+        };
+        document.addEventListener("keydown", onKeyDown);
+        return () => document.removeEventListener("keydown", onKeyDown);
+      }, [open, shots, onChange]);
+      const list = Array.isArray(shots) ? shots : [];
+      const current = list[index] || null;
+      if (!open || !current) return null;
+      const footer = h(Fragment, null,
+        h(Button, {
+          zcId: "review.detail.shot.prev", disabled: list.length < 2, disabledReason: "只有一张截图。",
+          onClick: () => onChange((index - 1 + list.length) % list.length),
+        }, "上一张"),
+        h(Button, {
+          zcId: "review.detail.shot.next", disabled: list.length < 2, disabledReason: "只有一张截图。",
+          onClick: () => onChange((index + 1) % list.length),
+        }, "下一张"),
+        h(Button, { zcId: "review.detail.shot.close", onClick: onClose }, "关闭"));
+      return h(Dialog, {
+        open: true, width: "92vw", title: `截图 ${formatNumber(index + 1)} / ${formatNumber(list.length)}`,
+        onClose, footer, zcId: "review.detail.shot",
+      },
+      h("div", { className: "zc-col" },
+        h("p", { className: "zc-muted" }, reviewDetailTextOf(current.label) || "本步截图"),
+        h("img", {
+          src: downloadUrl({ download: "evidence", projectId, runId, path: current.path }),
+          alt: "步骤截图", style: { maxWidth: "-webkit-fill-available", maxHeight: "70vh", objectFit: "contain" },
+        })));
+    }
+
+    /** 日志页签：只在有日志时读取文本；读取失败给出可重试的说明。 */
+    function ReviewLogPane(props) {
+      const { projectId, runId, path } = props || {};
+      const [state, setState] = useState({ text: "", loading: false, error: null });
+      useEffect(() => {
+        if (!path) { setState({ text: "", loading: false, error: null }); return undefined; }
+        let cancelled = false;
+        setState({ text: "", loading: true, error: null });
+        fetch(downloadUrl({ download: "evidence", projectId, runId, path }))
+          .then(response => {
+            if (!response.ok) {
+              throw new ZcApiError("EVIDENCE_READ", `日志读取失败（HTTP ${formatNumber(response.status)}）。`,
+                "可以重新评审这一条，生成新的日志。");
+            }
+            return response.text();
+          })
+          .then(text => { if (!cancelled) setState({ text, loading: false, error: null }); })
+          .catch(error => { if (!cancelled) setState({ text: "", loading: false, error }); });
+        return () => { cancelled = true; };
+      }, [projectId, runId, path]);
+      if (!path) return h("p", { className: "zc-muted" }, "无日志");
+      if (state.loading) return h("p", { className: "zc-muted" }, "正在读取日志…");
+      if (state.error) return h(ErrorBox, { error: state.error, zcId: "review.detail.logError" });
+      return h("pre", { className: "zc-task-log zc-scroll", style: { maxHeight: "380px" } }, state.text || "日志是空的。");
+    }
+
+    /** 结果页签：步骤状态、放宽原因、截图入口、录屏与失败原因。 */
+    function ReviewResultPane(props) {
+      const { result, resultSteps, shots, baseStatus, projectId, runId, loading, onOpenShot } = props || {};
+      if (!result) return h("p", { className: "zc-muted" }, loading ? "正在读取执行结果…" : "还没有执行结果。");
+      return h("div", { className: "zc-col", "data-zc-id": "review.detail.result" },
+        resultSteps.length === 0
+          ? h("p", { className: "zc-muted" }, "这一条没有执行步骤记录。")
+          : h("div", { className: "zc-col" }, resultSteps.map((step, index) => {
+            const stepStatus = reviewStepStatusOf(step);
+            return h("div", {
+              key: step.index === undefined ? `step-${index}` : String(step.index),
+              className: "zc-col", "data-zc-id": "review.detail.step",
+            },
+            h("div", { className: "zc-row" },
+              h("span", { className: "zc-muted" }, formatNumber(index + 1)),
+              h("span", null, reviewDetailTextOf(step.label) || reviewDetailTextOf(step.op) || "—"),
+              h("span", { className: `zc-chip zc-chip--${REVIEW_STEP_CHIP[stepStatus]}` }, REVIEW_STEP_STATUS_TEXT[stepStatus]),
+              h("span", { className: "zc-muted" }, Number(step.ms) > 0 ? formatDuration(step.ms) : "—"),
+              reviewDetailTextOf(step.screenshot)
+                ? h(Button, { variant: "text", zcId: "review.detail.screenshot", onClick: () => onOpenShot(step.screenshot) }, "截图")
+                : h("span", { className: "zc-muted" }, "本步没有截图")),
+            stepStatus === "relaxed" && step.relax && reviewDetailTextOf(step.relax.detail)
+              ? h("p", { className: "zc-muted" }, `原因：${step.relax.detail}`) : null,
+            stepStatus === "failed" && reviewDetailTextOf(step.error)
+              ? h("p", { className: "zc-muted" }, `错误：${step.error}`) : null);
+          })),
+        h("h3", null, "录屏"),
+        reviewDetailTextOf(result.video)
+          ? h("video", {
+            controls: true, src: downloadUrl({ download: "evidence", projectId, runId, path: result.video }),
+            style: { width: "-webkit-fill-available", maxHeight: "320px" },
+          })
+          : h("p", { className: "zc-muted" }, "无录像"),
+        baseStatus === "failed" || reviewDetailTextOf(result.error)
+          ? h(Notice, { tone: "err", title: "失败原因" },
+            reviewDetailTextOf(result.error) || "执行器没有记录具体错误信息，可以查看日志或重跑这一条。")
+          : null);
+    }
+
+    /** 执行步骤页签：可编辑表格、保存校验、AI 修复建议对比。 */
+    function ReviewStepsPane(props) {
+      const {
+        entrySteps, editing, rows, validation, issueInfo, suggestion, dismissed, busy,
+        onStartEdit, onUpdateRow, onAddRow, onRemoveRow, onSave, onCancel, onAdopt, onDiscard,
+      } = props || {};
+      const cell = (key, content) => h("td", { key, className: "zc-table__cell" }, content);
+      const input = (key, row, field, index, label) => cell(key, h(TextInput, {
+        value: row[field], zcId: `review.detail.step.${field}`, ariaLabel: `第 ${index + 1} 步${label}`,
+        onChange: event => onUpdateRow(index, { [field]: event.target.value }),
+      }));
+      const displayRows = editing ? rows : reviewEditRowsOf(entrySteps);
+      return h("div", { className: "zc-col", "data-zc-id": "review.detail.steps" },
+        entrySteps.length === 0 && !editing
+          ? h(Empty, { title: "还没有执行步骤", description: "回到评审页点「生成执行步骤」，或让 AI 修复失败用例的步骤。" }) : null,
+        displayRows.length > 0
+          ? h("table", { className: "zc-table" },
+            h("thead", null, h("tr", null,
+              h("th", { className: "zc-table__cell" }, "操作"),
+              h("th", { className: "zc-table__cell" }, "目标选择器"),
+              h("th", { className: "zc-table__cell" }, "输入值"),
+              h("th", { className: "zc-table__cell" }, "说明"),
+              editing ? h("th", { className: "zc-table__cell" }, "操作") : null)),
+            h("tbody", null, displayRows.map((row, index) => h("tr", {
+              key: `row-${index}`, className: "zc-table__row", "data-zc-id": "review.detail.stepRow",
+              style: editing && issueInfo.rows.has(index) ? { background: "var(--zc-err-soft)" } : undefined,
+            },
+            editing
+              ? [
+                input("op", row, "op", index, "操作"),
+                input("target", row, "target", index, "目标"),
+                input("value", row, "value", index, "输入值"),
+                input("label", row, "label", index, "说明"),
+                cell("remove", h(Button, { variant: "text", zcId: "review.detail.step.remove", onClick: () => onRemoveRow(index) }, "删除")),
+              ]
+              : [
+                cell("op", h("span", { className: "zc-mono" }, row.op || "—")),
+                cell("target", h("span", { className: "zc-mono" }, row.target || "—")),
+                cell("value", h("span", { className: "zc-mono" }, row.value || "—")),
+                cell("label", row.label || "—"),
+              ]))))
+          : null,
+        h("div", { className: "zc-row" },
+          editing
+            ? h(Fragment, null,
+              h(Button, { zcId: "review.detail.steps.add", onClick: onAddRow }, "添加一行"),
+              h(Button, { variant: "primary", zcId: "review.detail.steps.save", onClick: onSave, disabled: busy, disabledReason: "正在保存，请稍候。" }, busy ? "保存中…" : "保存"),
+              h(Button, { zcId: "review.detail.steps.cancel", onClick: onCancel, disabled: busy, disabledReason: "正在保存，请稍候。" }, "取消"))
+            : h(Button, { zcId: "review.detail.steps.edit", onClick: onStartEdit, disabled: entrySteps.length === 0 || busy, disabledReason: "还没有执行步骤，无法编辑。" }, "编辑")),
+        validation && validation.ok === false
+          ? h(Notice, { tone: "err", title: "执行步骤校验没有通过" },
+            h("ul", { className: "zc-col" }, issueInfo.issues.map((issue, index) => h("li", { key: `issue-${index}` }, issue))))
+          : null,
+        suggestion && !dismissed
+          ? h("div", { className: "zc-col", "data-zc-id": "review.detail.suggestion" },
+            h("h3", null, "AI 修复建议（未采用）"),
+            suggestion.verdict === "product_bug"
+              ? h(Fragment, null,
+                h("p", null, "模型判断为被测系统缺陷，没有给出新的执行步骤。"),
+                h("p", { className: "zc-muted" }, reviewDetailTextOf(suggestion.reason) || "没有填写原因。"),
+                h(Button, { zcId: "review.detail.suggestion.discard", onClick: onDiscard }, "放弃"))
+              : h(Fragment, null,
+                suggestion.validation && suggestion.validation.ok === false
+                  ? h(Notice, { tone: "warn", title: "建议步骤也没有通过校验" },
+                    h("ul", { className: "zc-col" }, (suggestion.validation.issues || []).map((issue, index) => h("li", { key: `s-issue-${index}` }, issue))))
+                  : null,
+                h("div", { className: "zc-row", style: { alignItems: "flex-start" } },
+                  h("div", { className: "zc-col", style: { flex: "1 1 0" } }, h("h4", null, "原步骤"),
+                    reviewStepListText(entrySteps).map((text, index) => h("p", { key: `old-${index}`, className: "zc-muted" }, text))),
+                  h("div", { className: "zc-col", style: { flex: "1 1 0" } }, h("h4", null, "建议步骤"),
+                    reviewStepListText(suggestion.steps).map((text, index) => h("p", { key: `new-${index}`, className: "zc-muted" }, text)))),
+                (Array.isArray(suggestion.changes) ? suggestion.changes : []).length > 0
+                  ? h("div", { className: "zc-col" }, h("h4", null, "改了什么"),
+                    suggestion.changes.map((change, index) => h("p", { key: `change-${index}`, className: "zc-muted" }, change)))
+                  : null,
+                h("div", { className: "zc-row" },
+                  h(Button, { variant: "primary", zcId: "review.detail.suggestion.adopt", onClick: onAdopt, disabled: busy, disabledReason: "正在保存，请稍候。" }, "采用"),
+                  h(Button, { zcId: "review.detail.suggestion.discard", onClick: onDiscard }, "放弃"))))
+          : null);
+    }
+
+    function ReviewDetailDrawer(props) {
+      const {
+        open, projectId, runId, caseId, cases, stepsMap, onClose, onSaved, openTask, ctx, zcIds,
+      } = props || {};
+      const ids = zcIds && zcIds.verdict ? zcIds : REVIEW_DETAIL_DEFAULT_ZC_IDS;
+      const [run, setRun] = useState(null);
+      const [stepsFile, setStepsFile] = useState({ items: {} });
+      const [loading, setLoading] = useState(false);
+      const [loadError, setLoadError] = useState(null);
+      const [actionError, setActionError] = useState(null);
+      const [tab, setTab] = useState("result");
+      const [editing, setEditing] = useState(false);
+      const [rows, setRows] = useState([]);
+      const [validation, setValidation] = useState(null);
+      const [dismissed, setDismissed] = useState(false);
+      const [zoomIndex, setZoomIndex] = useState(-1);
+      const [verdictOpen, setVerdictOpen] = useState(false);
+      const [defectOpen, setDefectOpen] = useState(false);
+      const [aiFixTaskId, setAiFixTaskId] = useState("");
+      const [rerunTaskId, setRerunTaskId] = useState("");
+      const [busy, setBusy] = useState(false);
+      const aiDoneRef = useRef("");
+      const rerunDoneRef = useRef("");
+      const runIdRef = useRef(runId);
+
+      const load = useCallback(async (options = {}) => {
+        if (!open || !projectId) return null;
+        const wantRunId = options.latest === true ? "" : runIdRef.current;
+        setLoading(true);
+        try {
+          const [runData, stepsData] = await Promise.all([
+            api("review.getRun", { projectId, runId: wantRunId || undefined }),
+            api("review.getSteps", { projectId }),
+          ]);
+          setRun(runData && runData.id ? runData : null);
+          setStepsFile(stepsData && stepsData.items ? stepsData : { items: {} });
+          setLoadError(null);
+          return runData;
+        } catch (requestError) {
+          setLoadError(requestError);
+          return null;
+        } finally {
+          setLoading(false);
+        }
+      }, [open, projectId, runId]);
+
+      useEffect(() => {
+        setTab("result"); setEditing(false); setRows([]); setValidation(null); setDismissed(false);
+        setZoomIndex(-1); setActionError(null); setLoadError(null); setVerdictOpen(false); setDefectOpen(false);
+        setAiFixTaskId(""); setRerunTaskId(""); setBusy(false);
+        aiDoneRef.current = ""; rerunDoneRef.current = "";
+        if (!open) { setRun(null); setStepsFile({ items: {} }); return; }
+        load();
+      }, [open, projectId, runId, caseId, load]);
+
+      const aiFixHook = useTask(aiFixTaskId, {
+        onUpdate: current => {
+          if (!current || !isTaskTerminal(current.status) || aiDoneRef.current === current.id) return;
+          aiDoneRef.current = current.id;
+          if (current.error) { setActionError(taskErrorOf(current, "AI 修复步骤失败。")); return; }
+          setTab("steps"); setDismissed(false);
+          load().then(() => showToast("AI 修复建议已生成，采用前不会改动原步骤。", { tone: "ok" }));
+        },
+      });
+      const rerunHook = useTask(rerunTaskId, {
+        onUpdate: current => {
+          if (!current || !isTaskTerminal(current.status) || rerunDoneRef.current === current.id) return;
+          rerunDoneRef.current = current.id;
+          if (current.error) { setActionError(taskErrorOf(current, "重跑这一条失败。")); return; }
+          load({ latest: true }).then(() => showToast("重跑完成，结果已刷新。", { tone: "ok" }));
+        },
+      });
+      const aiFixing = Boolean(aiFixTaskId) && !aiFixHook.error
+        && (!aiFixHook.task || !isTaskTerminal(aiFixHook.task.status));
+      const rerunning = Boolean(rerunTaskId) && !rerunHook.error
+        && (!rerunHook.task || !isTaskTerminal(rerunHook.task.status));
+
+      const caseItem = (Array.isArray(cases) ? cases : []).find(item => item && item.id === caseId) || null;
+      const title = caseItem && reviewDetailTextOf(caseItem.title) ? caseItem.title : "用例结果详情";
+      const result = run && run.results && run.results[caseId] ? run.results[caseId] : null;
+      const baseStatus = result && reviewDetailTextOf(result.status) ? result.status : "not_run";
+      const manual = result && result.manualVerdict ? result.manualVerdict : null;
+      const displayStatus = manual && reviewDetailTextOf(manual.status) ? manual.status : baseStatus;
+      const effectiveRunId = run && run.id ? run.id : runId;
+      runIdRef.current = effectiveRunId;
+      const entry = (stepsFile && stepsFile.items && stepsFile.items[caseId])
+        || (stepsMap && stepsMap[caseId]) || null;
+      const entrySteps = entry && Array.isArray(entry.steps) ? entry.steps : [];
+      const suggestion = entry && entry.suggestion ? entry.suggestion : null;
+      const resultSteps = useMemo(() => (result && Array.isArray(result.steps) ? result.steps : []), [result]);
+      const shots = useMemo(() => resultSteps.filter(step => step && reviewDetailTextOf(step.screenshot))
+        .map(step => ({ path: step.screenshot, label: reviewDetailTextOf(step.label) || reviewDetailTextOf(step.op) })), [resultSteps]);
+      const issueInfo = reviewIssueRows(validation);
+
+      const startEdit = () => { setRows(reviewEditRowsOf(entrySteps)); setValidation(null); setEditing(true); };
+      const updateRow = (index, patch) => {
+        setRows(previous => previous.map((row, rowIndex) => (rowIndex === index ? { ...row, ...patch } : row)));
+      };
+      const saveSteps = async () => {
+        setBusy(true); setActionError(null);
+        try {
+          const steps = rows.map(reviewStepFromRow);
+          const data = await api("review.updateSteps", { projectId, caseId, steps });
+          const next = data && data.validation ? data.validation : null;
+          setValidation(next);
+          if (next && next.ok === true) {
+            setEditing(false); await load(); showToast("执行步骤已保存", { tone: "ok" });
+          }
+        } catch (requestError) { setActionError(requestError); } finally { setBusy(false); }
+      };
+      const adoptSuggestion = async () => {
+        if (!suggestion || !Array.isArray(suggestion.steps)) return;
+        setBusy(true); setActionError(null);
+        try {
+          const data = await api("review.updateSteps", { projectId, caseId, steps: suggestion.steps });
+          const next = data && data.validation ? data.validation : null;
+          if (!next || next.ok !== true) { setValidation(next); setEditing(false); setTab("steps"); return; }
+          setDismissed(true); showToast("已采用 AI 修复建议", { tone: "ok" });
+          if (typeof onSaved === "function") onSaved();
+        } catch (requestError) { setActionError(requestError); } finally { setBusy(false); }
+      };
+      const startAiFix = async () => {
+        setBusy(true); setActionError(null);
+        try {
+          const task = await api("review.aiFixSteps", { projectId, runId: effectiveRunId, caseId });
+          if (!task || !task.taskId) {
+            throw new ZcApiError("INTERNAL", "AI 修复没有返回任务编号。", "请重试；如果反复出现，请查看插件日志。");
+          }
+          setAiFixTaskId(String(task.taskId));
+          if (typeof openTask === "function") openTask(task.taskId);
+        } catch (requestError) { setActionError(requestError); } finally { setBusy(false); }
+      };
+      const rerun = async () => {
+        setBusy(true); setActionError(null);
+        try {
+          const task = await api("review.run", { projectId, caseIds: [caseId] });
+          if (!task || !task.taskId) {
+            throw new ZcApiError("INTERNAL", "重跑没有返回任务编号。", "请重试；如果反复出现，请查看插件日志。");
+          }
+          setRerunTaskId(String(task.taskId));
+          if (typeof openTask === "function") openTask(task.taskId);
+        } catch (requestError) { setActionError(requestError); } finally { setBusy(false); }
+      };
+
+      const failedReason = "只有结果为失败的用例才能使用这个操作。";
+      const footer = h(Fragment, null,
+        h(Button, {
+          zcId: ids.verdict, disabled: !result, disabledReason: "这一条还没有执行结果，不能改判。",
+          onClick: () => setVerdictOpen(true),
+        }, "改判…"),
+        h(Button, { zcId: ids.defect, disabled: baseStatus !== "failed", disabledReason: failedReason, onClick: () => setDefectOpen(true) }, "推送缺陷…"),
+        h(Button, {
+          zcId: ids.aiFix, disabled: baseStatus !== "failed" || busy || aiFixing, disabledReason: failedReason, onClick: startAiFix,
+        }, aiFixing ? "修复中…" : "AI 修复步骤"),
+        h(Button, {
+          zcId: ids.rerun, disabled: busy || rerunning || aiFixing,
+          disabledReason: "正在处理其它操作，请稍候。", onClick: rerun,
+        }, rerunning ? "重跑中…" : "重跑这一条"));
+
+      const titleNode = h("span", { className: "zc-row" },
+        h("span", { className: "zc-truncate", title: `${caseId} ${title}` }, `${caseId} ${title}`),
+        h(StatusChip, { status: displayStatus }));
+      const stepsProps = {
+        entrySteps, editing, rows, validation, issueInfo, suggestion, dismissed, busy,
+        onStartEdit: startEdit, onUpdateRow: updateRow,
+        onAddRow: () => setRows(previous => previous.concat([{ op: "click", target: "", value: "", label: "" }])),
+        onRemoveRow: index => setRows(previous => previous.filter((unused, rowIndex) => rowIndex !== index)),
+        onSave: saveSteps, onCancel: () => { setEditing(false); setValidation(null); },
+        onAdopt: adoptSuggestion, onDiscard: () => setDismissed(true),
+      };
+      return h(Fragment, null,
+        h(Drawer, { open: Boolean(open), title: titleNode, width: 420, onClose, footer, zcId: "review.detail" },
+          h("div", { className: "zc-col zc-scroll", "data-zc-id": "review.detail.body", style: { maxHeight: "calc(100vh - 160px)" } },
+            manual && reviewDetailTextOf(manual.status)
+              ? h("p", { className: "zc-muted", "data-zc-id": "review.detail.manual" },
+                `人工改判：${STATUS_LABELS[manual.status] || manual.status}（原：${STATUS_LABELS[baseStatus] || baseStatus}）`)
+              : null,
+            loadError ? h(ErrorBox, { error: loadError, onRetry: () => load(), zcId: "review.detail.error" }) : null,
+            actionError ? h(ErrorBox, { error: actionError, zcId: "review.detail.actionError" }) : null,
+            h("div", { className: "zc-row", role: "tablist", "aria-label": "用例详情页签", "data-zc-id": "review.detail.tabs" },
+              REVIEW_DETAIL_TABS.map(item => h("button", {
+                key: item.key, type: "button", role: "tab",
+                className: `zc-btn ${tab === item.key ? "zc-btn--primary" : "zc-btn--default"}`,
+                "aria-selected": tab === item.key, "data-zc-id": `review.detail.tab.${item.key}`,
+                onClick: () => setTab(item.key),
+              }, item.label))),
+            h("div", { role: "tabpanel", "aria-label": REVIEW_DETAIL_TABS.find(item => item.key === tab).label },
+              tab === "result" ? h(ReviewResultPane, {
+                result, resultSteps, shots, baseStatus, projectId, runId: effectiveRunId, loading,
+                onOpenShot: path => {
+                  const index = shots.findIndex(item => item.path === path);
+                  setZoomIndex(index >= 0 ? index : 0);
+                },
+              }) : null,
+              tab === "steps" ? h(ReviewStepsPane, stepsProps) : null,
+              tab === "log" && result ? h(ReviewLogPane, { projectId, runId: effectiveRunId, path: reviewDetailTextOf(result.log) }) : null,
+              tab === "log" && !result ? h("p", { className: "zc-muted" }, "还没有执行结果，暂无日志。") : null))),
+        h(ReviewScreenshotDialog, {
+          open: zoomIndex >= 0 && shots.length > 0, shots, index: zoomIndex,
+          onChange: setZoomIndex, onClose: () => setZoomIndex(-1), projectId, runId: effectiveRunId,
+        }),
+        h(ManualVerdictDialog, {
+          open: verdictOpen, projectId, runId: effectiveRunId, caseId,
+          onClose: () => setVerdictOpen(false),
+          onSaved: () => { setVerdictOpen(false); setActionError(null); if (typeof onSaved === "function") onSaved(); },
+        }),
+        h(DefectDialog, {
+          open: defectOpen, projectId, runId: effectiveRunId, caseId,
+          onClose: () => setDefectOpen(false), onPushed: () => setDefectOpen(false),
+        }));
+    }
+
+    // ---- 37-report.js ----
+    // T28 第四步：S5 报告页（列表 / 预览 / 生成 / 导出）。
+    // 列表与生成来自 report.list / report.generate；预览用 GET download=report&format=html 取原始 HTML，
+    // 放进 sandbox 为空字符串的 iframe，不在界面里执行报告脚本（6.5 节）。
+    // 源文件共享同一 factory 作用域，不写 import/export。
+
+    var REPORT_ACTIONS = { openGenerate: null, export: null, state: null };
+    var zcReportState = { hasRun: false, hasReport: false, busy: false, generating: false };
+    var zcReportStateListeners = [];
+
+    function publishReportState(patch) {
+      zcReportState = { ...zcReportState, ...patch };
+      REPORT_ACTIONS.state = zcReportState;
+      zcReportStateListeners.slice().forEach(listener => listener(zcReportState));
+    }
+
+    function useReportState() {
+      const [state, setState] = useState(zcReportState);
+      useEffect(() => {
+        zcReportStateListeners.push(setState);
+        setState(zcReportState);
+        return () => { zcReportStateListeners = zcReportStateListeners.filter(listener => listener !== setState); };
+      }, []);
+      return state;
+    }
+
+    function reportTextOf(value) { return typeof value === "string" ? value : ""; }
+
+    function reportFailedCount(run) {
+      if (!run) return 0;
+      if (run.summary && Number.isFinite(Number(run.summary.failed))) return Number(run.summary.failed);
+      const results = run.results && typeof run.results === "object" ? run.results : {};
+      return Object.keys(results).filter(id => results[id] && results[id].status === "failed").length;
+    }
+
+    /** 粗估：失败用例数 × 600 + 固定 800；只是提示，不写入报告。 */
+    function reportEstimateTokens(run) {
+      return reportFailedCount(run) * 600 + 800;
+    }
+
+    function ReportGenerateDialog(props) {
+      const {
+        open, latestRun, models, loading, error, busy, withAi, onWithAi, onClose, onGenerate,
+      } = props || {};
+      const failed = reportFailedCount(latestRun);
+      const busyReason = "正在生成报告，请稍候。";
+      const footer = h(Fragment, null,
+        h(Button, { zcId: "report.generate.cancel", onClick: onClose, disabled: busy, disabledReason: busyReason }, "取消"),
+        h(Button, {
+          variant: "primary", zcId: "report.generate.confirm", onClick: onGenerate,
+          disabled: !latestRun || busy, disabledReason: busy ? busyReason : "至少有一次评审运行后才能生成报告。",
+        }, busy ? "生成中…" : "生成"));
+      return h(Dialog, { open: Boolean(open), title: "生成报告", onClose, width: 560, footer, zcId: "report.generate.dialog" },
+        loading ? h("p", { className: "zc-muted" }, "正在读取评审运行与模型信息…") : null,
+        error ? h(ErrorBox, { error, zcId: "report.generate.dialog.error" }) : null,
+        !latestRun && !loading
+          ? h(Notice, { tone: "warn", title: "还没有评审运行" },
+            "至少有一次评审运行后才能生成报告。先到「评审」步骤运行一次评审，再回来生成报告。")
+          : null,
+        latestRun
+          ? h("div", { className: "zc-col" },
+            h(Field, { label: "基于哪次评审运行", hint: "目前只能基于最近一次评审运行生成报告。" },
+              h(Select, {
+                value: latestRun.id, zcId: "report.generate.run", ariaLabel: "基于哪次评审运行",
+                options: [{ value: latestRun.id, label: `最近一次 · ${formatTime(latestRun.startedAt)}` }],
+                onChange: () => {},
+              })),
+            h(Switch, { checked: Boolean(withAi), zcId: "report.generate.withAi", onChange: onWithAi }, "附加 AI 分析"),
+            withAi
+              ? h("p", { className: "zc-muted" },
+                `将使用：${models && reportTextOf(models.name) ? models.name : "宿主模型"}；`
+                + `预计约 ${formatNumber(reportEstimateTokens(latestRun))} tokens（估算，实际用量以生成后为准）。`)
+              : null,
+            h("p", { className: "zc-muted" },
+              `本次报告会汇总 ${formatNumber(failed)} 条失败用例，并列出有条件通过、未执行与接口测试摘要。`))
+          : null);
+    }
+
+    function ReportPage(props) {
+      const { project, refreshToken, openTask, onNavigateStep, onOpenSettings, onComplete, ctx } = props || {};
+      const projectId = project && project.id ? project.id : "";
+      const [reports, setReports] = useState([]);
+      const [latestRun, setLatestRun] = useState(null);
+      const [loading, setLoading] = useState(false);
+      const [error, setError] = useState(null);
+      const [actionError, setActionError] = useState(null);
+      const [selectedId, setSelectedId] = useState("");
+      const [preview, setPreview] = useState({ html: "", loading: false, error: null });
+      const [previewToken, setPreviewToken] = useState(0);
+      const [generateOpen, setGenerateOpen] = useState(false);
+      const [generateLoading, setGenerateLoading] = useState(false);
+      const [models, setModels] = useState(null);
+      const [withAi, setWithAi] = useState(false);
+      const [genError, setGenError] = useState(null);
+      const [genTaskId, setGenTaskId] = useState("");
+      const [exportOpen, setExportOpen] = useState(false);
+      const [busy, setBusy] = useState(false);
+      const genDoneRef = useRef("");
+
+      const load = useCallback(async () => {
+        if (!projectId) return null;
+        setLoading(true);
+        try {
+          const [list, run] = await Promise.all([
+            api("report.list", { projectId }),
+            api("review.getRun", { projectId }).catch(requestError => {
+              // 没有评审运行是正常状态；其他错误只影响生成按钮的可用性，不阻断报告列表。
+              if (!(isZcApiError(requestError) && requestError.code === "NOT_FOUND")) {
+                console.warn("[zhice] 读取最近一次评审运行失败：", requestError);
+              }
+              return null;
+            }),
+          ]);
+          const next = Array.isArray(list) ? list : [];
+          setReports(next);
+          setLatestRun(run && run.id ? run : null);
+          setSelectedId(previous => {
+            if (previous && next.some(item => item.id === previous)) return previous;
+            return next.length > 0 ? next[0].id : "";
+          });
+          setError(null);
+          return next;
+        } catch (requestError) {
+          setError(requestError);
+          return null;
+        } finally {
+          setLoading(false);
+        }
+      }, [projectId]);
+
+      useEffect(() => {
+        setReports([]); setLatestRun(null); setSelectedId(""); setError(null); setActionError(null);
+        setPreview({ html: "", loading: false, error: null }); setGenerateOpen(false); setGenerateLoading(false);
+        setModels(null); setWithAi(false); setGenError(null); setGenTaskId(""); setExportOpen(false); setBusy(false);
+        genDoneRef.current = "";
+      }, [projectId]);
+      useEffect(() => { load(); }, [load, refreshToken]);
+
+      const genHook = useTask(genTaskId, {
+        onUpdate: current => {
+          if (!current || !isTaskTerminal(current.status) || genDoneRef.current === current.id) return;
+          genDoneRef.current = current.id;
+          if (current.error) { setActionError(taskErrorOf(current, "生成报告失败。")); return; }
+          load().then(list => {
+            if (Array.isArray(list) && list.length > 0) setSelectedId(list[0].id);
+            showToast("报告已生成", { tone: "ok" });
+          });
+        },
+      });
+      const generating = Boolean(genTaskId) && !genHook.error
+        && (!genHook.task || !isTaskTerminal(genHook.task.status));
+      const taskProgress = genHook.task && genHook.task.progress ? genHook.task.progress : null;
+
+      const selected = useMemo(() => reports.find(item => item.id === selectedId) || null, [reports, selectedId]);
+      useEffect(() => {
+        if (!selected) { setPreview({ html: "", loading: false, error: null }); return undefined; }
+        let cancelled = false;
+        setPreview({ html: "", loading: true, error: null });
+        fetch(downloadUrl({ download: "report", projectId, reportId: selected.id, format: "html" }))
+          .then(response => {
+            if (!response.ok) {
+              throw new ZcApiError("REPORT_READ", `报告预览加载失败（HTTP ${formatNumber(response.status)}）。`,
+                "可以先下载 HTML 报告再看，或重新生成报告。");
+            }
+            return response.text();
+          })
+          .then(html => { if (!cancelled) setPreview({ html, loading: false, error: null }); })
+          .catch(requestError => { if (!cancelled) setPreview({ html: "", loading: false, error: requestError }); });
+        return () => { cancelled = true; };
+      }, [projectId, selected, previewToken]);
+
+      useEffect(() => {
+        publishReportState({
+          hasRun: Boolean(latestRun), hasReport: reports.length > 0,
+          busy: busy || generating || loading, generating,
+        });
+      }, [latestRun, reports.length, busy, generating, loading]);
+      useEffect(() => () => {
+        zcReportState = { hasRun: false, hasReport: false, busy: false, generating: false };
+        REPORT_ACTIONS.state = zcReportState;
+      }, []);
+
+      const openGenerate = useCallback(async () => {
+        setGenerateOpen(true); setGenError(null); setGenerateLoading(true); setModels(null); setWithAi(false);
+        try {
+          const [data, run] = await Promise.all([
+            api("models.list").catch(requestError => {
+              // 模型名称只是提示；取不到时显示“宿主模型”，不阻断生成。
+              console.warn("[zhice] 读取模型列表失败：", requestError);
+              return null;
+            }),
+            api("review.getRun", { projectId }).catch(requestError => {
+              // 没有评审运行是正常状态；取不到时对话框按“还没有评审运行”禁用生成。
+              if (!(isZcApiError(requestError) && requestError.code === "NOT_FOUND")) {
+                console.warn("[zhice] 读取最近一次评审运行失败：", requestError);
+              }
+              return null;
+            }),
+          ]);
+          setModels(data && data.host ? data.host : null);
+          setLatestRun(run && run.id ? run : null);
+        } catch (requestError) {
+          setGenError(requestError);
+        } finally {
+          setGenerateLoading(false);
+        }
+      }, [projectId]);
+      const startGenerate = async () => {
+        if (!latestRun) return;
+        setBusy(true); setActionError(null); setGenError(null);
+        try {
+          const task = await api("report.generate", { projectId, runId: latestRun.id, withAi });
+          if (!task || !task.taskId) {
+            throw new ZcApiError("INTERNAL", "生成报告没有返回任务编号。", "请重试；如果反复出现，请查看插件日志。");
+          }
+          setGenTaskId(String(task.taskId));
+          setGenerateOpen(false);
+          if (typeof openTask === "function") openTask(task.taskId);
+        } catch (requestError) {
+          setGenError(requestError); setActionError(requestError);
+        } finally {
+          setBusy(false);
+        }
+      };
+      useEffect(() => {
+        REPORT_ACTIONS.openGenerate = openGenerate;
+        REPORT_ACTIONS.export = () => setExportOpen(true);
+        return () => { REPORT_ACTIONS.openGenerate = null; REPORT_ACTIONS.export = null; };
+      }, [openGenerate]);
+
+      const generateDisabledReason = !latestRun ? "至少有一次评审运行后才能生成报告。" : (loading ? "正在读取报告列表，请稍候。" : "");
+      const rows = reports.map(report => h("div", { key: report.id, className: "zc-row", "data-zc-id": "report.row" },
+        h("span", null, formatTime(report.generatedAt)),
+        h("span", { className: "zc-muted" }, `基于评审 ${report.runId || "—"}`),
+        h("span", null, `通过率 ${formatPassRate(report.passRate)}`),
+        h(Button, {
+          variant: selectedId === report.id ? "primary" : "default", zcId: "report.view",
+          onClick: () => setSelectedId(report.id),
+        }, selectedId === report.id ? "正在查看" : "查看"),
+        h(Button, {
+          zcId: "report.download.html",
+          onClick: () => triggerDownload({ download: "report", projectId, reportId: report.id, format: "html" }),
+        }, "下载 HTML"),
+        h(Button, {
+          zcId: "report.download.zip",
+          onClick: () => triggerDownload({ download: "report", projectId, reportId: report.id, format: "zip" }),
+        }, "下载 ZIP")));
+
+      return h(Fragment, null,
+        h("section", { className: "zc-col", "aria-label": "报告", "data-zc-id": "report.page" },
+          h("div", { className: "zc-row" },
+            h("span", null, "报告列表"),
+            h("span", { className: "zc-spacer" }),
+            h(Button, {
+              variant: "primary", zcId: "report.generate", onClick: openGenerate,
+              disabled: Boolean(generateDisabledReason), disabledReason: generateDisabledReason,
+            }, generating ? "生成中…" : "生成报告…")),
+          generating
+            ? h("div", { className: "zc-col", "data-zc-id": "report.generating" },
+              h(Notice, { tone: "info", title: "正在生成报告…" }, "报告生成在后台进行，可以继续查看已有报告；完成后列表自动刷新。"),
+              taskProgress ? h(ProgressBar, { done: taskProgress.done, total: taskProgress.total, label: "生成进度" }) : null)
+            : null,
+          error ? h(ErrorBox, { error, onRetry: () => load(), zcId: "report.error" }) : null,
+          actionError ? h(ErrorBox, { error: actionError, zcId: "report.actionError" }) : null,
+          loading && reports.length === 0 ? h("p", { className: "zc-muted" }, "正在读取报告列表…") : null,
+          reports.length === 0 && !loading
+            ? h(Empty, {
+              zcId: "report.empty", title: "还没有生成报告",
+              description: "完成一次评审后，点「生成报告」就能得到带证据的报告。",
+              action: h(Button, {
+                variant: "primary", zcId: "report.generate.empty", onClick: openGenerate,
+                disabled: !latestRun, disabledReason: "至少有一次评审运行后才能生成报告。",
+              }, "生成报告…"),
+            })
+            : null,
+          reports.length > 0 ? h("div", { className: "zc-col", "data-zc-id": "report.list" }, rows) : null,
+          selected
+            ? h("div", { className: "zc-col", "data-zc-id": "report.preview" },
+              h("h3", null, `预览 · ${formatTime(selected.generatedAt)}`),
+              preview.loading ? h("p", { className: "zc-muted" }, "正在读取报告预览…") : null,
+              preview.error
+                ? h(ErrorBox, {
+                  error: preview.error, onRetry: () => setPreviewToken(value => value + 1),
+                  zcId: "report.preview.error",
+                })
+                : null,
+              !preview.loading && !preview.error
+                ? h("iframe", {
+                  sandbox: "", srcDoc: preview.html, title: "报告预览", className: "zc-report-preview",
+                  style: { width: "-webkit-fill-available", height: "560px", border: "1px solid var(--zc-border-2)", background: "var(--zc-surface)" },
+                })
+                : null,
+              h("div", { className: "zc-row" },
+                h(Button, {
+                  zcId: "report.export", onClick: () => setExportOpen(true),
+                  disabled: reports.length === 0, disabledReason: "还没有生成报告。",
+                }, "导出到源码目录 / 提交 Git…")))
+            : (reports.length > 0 ? h("p", { className: "zc-muted" }, "选择一份报告查看预览。") : null)),
+        h(ReportGenerateDialog, {
+          open: generateOpen, latestRun, models, loading: generateLoading, error: genError, busy,
+          withAi, onWithAi: setWithAi, onClose: () => { setGenerateOpen(false); setGenError(null); }, onGenerate: startGenerate,
+        }),
+        h(GitExportDialog, {
+          open: exportOpen, projectId, onClose: () => setExportOpen(false),
+          onDone: () => { setExportOpen(false); setActionError(null); },
+        }));
+    }
+
+    STEP_PAGES.report = ReportPage;
+
+    STEP_ACTIONS.report = function ReportActions() {
+      const state = useReportState();
+      const reason = !state.hasRun
+        ? "至少有一次评审运行后才能生成报告。"
+        : (state.busy ? "正在处理其它操作，请稍候。" : "");
+      return h(Fragment, null,
+        h(Button, {
+          variant: "primary", zcId: "report.generate", disabled: Boolean(reason), disabledReason: reason,
+          onClick: () => { if (typeof REPORT_ACTIONS.openGenerate === "function") REPORT_ACTIONS.openGenerate(); },
+        }, state.generating ? "生成中…" : "生成报告…"),
+        h(Button, {
+          zcId: "report.export", disabled: !state.hasReport, disabledReason: "还没有生成报告。",
+          onClick: () => { if (typeof REPORT_ACTIONS.export === "function") REPORT_ACTIONS.export(); },
+        }, "导出到源码目录 / 提交 Git…"));
+    };
+
+    // ---- 50-dialogs.js ----
+    // T28 对话框（D1～D8）：新建项目、删除项目、目录选择、写请求确认、推送缺陷、
+    // 导出与 Git 提交、宿主余额授权、改判。焦点、Esc 与遮罩由 Dialog 统一处理。
+    // 源文件共享同一 factory 作用域，不写 import/export。
+
+    /** 打开时加载预览的通用钩子：open 变化或 reload 时重新请求；错误留在对话框内。 */
+    function useDialogPreview(open, loader, key) {
+      const [state, setState] = useState({ data: null, error: null, loading: false, token: 0 });
+      const loaderRef = useRef(loader);
+      loaderRef.current = loader;
+      useEffect(() => {
+        if (!open) {
+          setState({ data: null, error: null, loading: false, token: 0 });
+          return undefined;
+        }
+        let cancelled = false;
+        setState(previous => ({ data: null, error: null, loading: true, token: previous.token }));
+        Promise.resolve().then(() => loaderRef.current())
+          .then(data => {
+            if (!cancelled) setState(previous => ({ data, error: null, loading: false, token: previous.token }));
+          })
+          .catch(error => {
+            if (!cancelled) setState(previous => ({ data: null, error, loading: false, token: previous.token }));
+          });
+        return () => { cancelled = true; };
+      }, [open, key, state.token]);
+      const reload = useCallback(() => setState(previous => ({ ...previous, token: previous.token + 1 })), []);
+      return { data: state.data, error: state.error, loading: state.loading, reload };
+    }
+
+    /** 对话框底部按钮：取消 + 主按钮；准备中时两个都禁用，主按钮显示进度文字。 */
+    function dialogFooter(id, onCancel, options = {}) {
+      const busy = options.busy === true;
+      return h(Fragment, null,
+        h(Button, { zcId: `${id}.cancel`, onClick: onCancel, disabled: busy, disabledReason: "正在处理，请稍候。" }, "取消"),
+        h(Button, {
+          variant: options.danger ? "danger" : "primary", zcId: `${id}.confirm`, onClick: options.onClick,
+          disabled: busy || options.disabled === true,
+          disabledReason: busy ? "正在处理，请稍候。" : (options.disabledReason || "当前不可用。"),
+        }, busy ? (options.busyText || "处理中…") : (options.label || "确认")));
+    }
+
+    function logDateStamp() {
+      const now = new Date();
+      return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    }
+
+    /** D1 新建项目：复用 S1 的项目表单；成功后由父级切到「用例」步骤。 */
+    function NewProjectDialog({ open, ctx, onClose, onCreated }) {
+      const formRef = useRef({ submit: null });
+      const [saving, setSaving] = useState(false);
+      useEffect(() => { if (open) setSaving(false); }, [open]);
+      const submit = async form => {
+        setSaving(true);
+        try {
+          const project = await api("project.create", form);
+          showToast("已创建项目", { tone: "ok" });
+          if (typeof onCreated === "function") onCreated(project);
+          onClose();
+          return { ok: true };
+        } catch (requestError) {
+          const text = apiErrorMessage(requestError);
+          const field = text.includes("项目名称") ? "name" : (text.includes("源码") ? "sourcePath" : "");
+          return { ok: false, error: text, field };
+        } finally {
+          setSaving(false);
+        }
+      };
+      const footer = dialogFooter("newProject", onClose, {
+        label: "创建", busy: saving, busyText: "创建中…",
+        onClick: () => { if (formRef.current.submit) formRef.current.submit(); },
+      });
+      return h(Dialog, { open: Boolean(open), title: "新建项目", onClose, width: 620, footer, zcId: "newProject" },
+        h(ProjectForm, { initial: null, mode: "create", onSubmit: submit, formRef: formRef.current, ctx }));
+    }
+
+    /** D2 删除项目：显示数据量与确认令牌；输入项目名后才能点删除。 */
+    function DeleteProjectDialog({ open, projectId, name, preview, onClose, onDeleted }) {
+      const targetId = projectId || (preview && preview.projectId) || "";
+      const load = useDialogPreview(open && !preview, () => api("project.deletePreview", { projectId: targetId }), targetId);
+      const data = preview || load.data;
+      const [input, setInput] = useState("");
+      const [busy, setBusy] = useState(false);
+      const [error, setError] = useState(null);
+      useEffect(() => { if (open) { setInput(""); setBusy(false); setError(null); } }, [open]);
+      const expected = (data && data.name) || name || "";
+      const matched = Boolean(expected) && input.trim() === expected;
+      const remove = async () => {
+        if (!data) return;
+        setBusy(true); setError(null);
+        try {
+          await api("project.delete", { projectId: targetId, confirmToken: data.confirmToken });
+          if (typeof onDeleted === "function") onDeleted();
+        } catch (requestError) {
+          setError(requestError);
+        } finally {
+          setBusy(false);
+        }
+      };
+      const counts = (data && data.counts) || {};
+      const footer = dialogFooter("project.delete", onClose, {
+        label: "删除", danger: true, busy, onClick: remove,
+        disabled: !matched, disabledReason: "请先输入项目名称确认。",
+      });
+      return h(Dialog, { open: Boolean(open), title: "删除项目", onClose, width: 540, footer, zcId: "project.delete" },
+        load.error ? h(ErrorBox, { error: load.error, onRetry: load.reload }) : null,
+        data
+          ? h("div", { className: "zc-col" },
+            h("p", null, `将删除项目「${expected}」的全部数据：用例 ${formatNumber(counts.cases)} 条、`
+              + `评审记录 ${formatNumber(counts.reviewRuns)} 次、报告 ${formatNumber(counts.reports)} 份、`
+              + `截图和录屏共 ${formatBytes(data.sizeBytes)}。源码目录不会被删除。此操作不能撤销。`),
+            h(Field, { label: `请输入项目名称确认（${expected}）` },
+              h(TextInput, {
+                value: input, zcId: "project.delete.confirmName",
+                onChange: event => setInput(event.target.value),
+              })))
+          : (load.error ? null : h("p", { className: "zc-muted" }, "正在读取删除预览…")),
+        error ? h(ErrorBox, { error }) : null);
+    }
+
+    /** D7 目录选择器：盘符、当前路径、子文件夹与上一级。 */
+    function DirectoryPickerDialog({ open, initialPath, onClose, onPick }) {
+      const [path, setPath] = useState(initialPath || "");
+      const [listing, setListing] = useState(null);
+      const [error, setError] = useState(null);
+      const [loading, setLoading] = useState(false);
+      const browse = useCallback(async target => {
+        setLoading(true); setError(null);
+        try {
+          const data = await api("fs.browse", target ? { path: target } : {});
+          setListing(data);
+          setPath(data.current);
+        } catch (requestError) {
+          setError(requestError);
+        } finally {
+          setLoading(false);
+        }
+      }, []);
+      useEffect(() => { if (open) { setListing(null); browse(initialPath || ""); } }, [open, initialPath, browse]);
+      const go = () => browse(path.trim());
+      const footer = dialogFooter("dirPicker", onClose, {
+        label: "选择此目录", disabled: !listing,
+        onClick: () => { if (listing) onPick(listing.current); },
+      });
+      return h(Dialog, { open: Boolean(open), title: "选择源码目录", onClose, width: 580, footer, zcId: "dirPicker" },
+        h("div", { className: "zc-row" },
+          h(TextInput, {
+            value: path, zcId: "dirPicker.path", ariaLabel: "当前路径",
+            onChange: event => setPath(event.target.value),
+            onKeyDown: event => { if (event.key === "Enter") { event.preventDefault(); go(); } },
+          }),
+          h(Button, { zcId: "dirPicker.go", onClick: go, disabled: loading, disabledReason: "正在读取目录。" }, "转到")),
+        h("div", { className: "zc-row" },
+          (listing ? listing.roots : []).map(root => h(Button, {
+            key: root, zcId: `dirPicker.root.${root}`, onClick: () => browse(root),
+          }, root)),
+          h(Button, {
+            zcId: "dirPicker.parent", disabled: !listing || !listing.parent,
+            disabledReason: "已经是顶层目录。",
+            onClick: () => { if (listing && listing.parent) browse(listing.parent); },
+          }, "上一级")),
+        error ? h(ErrorBox, { error, onRetry: () => browse(path) }) : null,
+        loading ? h("p", { className: "zc-muted" }, "正在读取目录…") : null,
+        listing
+          ? h("div", { className: "zc-col zc-scroll", style: { maxHeight: "260px" } },
+            listing.dirs.length === 0 ? h("p", { className: "zc-muted" }, "这个目录下没有子文件夹。") : null,
+            listing.dirs.map(dir => h(Button, {
+              key: dir.path, variant: "text", zcId: "dirPicker.open", onClick: () => browse(dir.path),
+            }, dir.name)))
+          : null,
+        h("p", { className: "zc-field__hint" }, "只能选择本机上已存在的文件夹。"));
+    }
+
+    /** D3 写请求确认：危险请求必须逐个勾选，未勾选时不能开始。 */
+    function WriteConfirmDialog({ open, preview, onClose, onConfirm }) {
+      const writes = preview && Array.isArray(preview.write) ? preview.write : [];
+      const blocked = preview && Array.isArray(preview.blocked) ? preview.blocked : [];
+      const [includeWrite, setIncludeWrite] = useState(true);
+      const [acked, setAcked] = useState({});
+      useEffect(() => { if (open) setAcked({}); }, [open]);
+      const keyOf = item => `${item.method} ${item.path}`;
+      const unacked = writes.filter(item => item.dangerous && !acked[keyOf(item)]).length;
+      const footer = dialogFooter("writeConfirm", onClose, {
+        label: "开始测试", onClick: () => onConfirm(includeWrite),
+        disabled: includeWrite && unacked > 0, disabledReason: "请先勾选所有高风险写入请求。",
+      });
+      return h(Dialog, { open: Boolean(open), title: "确认写入请求", onClose, width: 580, footer, zcId: "writeConfirm" },
+        h("p", null, `这次接口测试将发送 ${formatNumber(writes.length)} 个写入请求，可能修改被测系统的数据。请确认目标是测试环境。`),
+        h("p", { className: "zc-muted" },
+          `只读请求 ${formatNumber(preview ? preview.read : 0)} 个；被安全规则拦截 ${formatNumber(blocked.length)} 个。`),
+        h("div", { className: "zc-col" }, writes.map(item => h("div", { key: keyOf(item), className: "zc-row" },
+          item.dangerous
+            ? h(Checkbox, {
+              checked: Boolean(acked[keyOf(item)]), zcId: `writeConfirm.ack.${keyOf(item)}`,
+              ariaLabel: `确认发送 ${keyOf(item)}`,
+              onChange: event => setAcked(previous => ({ ...previous, [keyOf(item)]: event.target.checked })),
+            })
+            : null,
+          h("span", { className: "zc-mono" }, keyOf(item)),
+          item.dangerous ? h("span", { style: { color: "var(--zc-warn)" } }, "高风险，默认不勾选") : null))),
+        blocked.length > 0
+          ? h(Notice, { tone: "warn", title: "已被拦截的请求" },
+            blocked.map(item => `${item.method} ${item.path}：${item.reason}`).join("；"))
+          : null,
+        h("div", { className: "zc-row" },
+          h(RadioOption, {
+            name: "zc-write", value: "read", zcId: "writeConfirm.readOnly",
+            checked: !includeWrite, onChange: () => setIncludeWrite(false),
+          }, "只运行只读接口"),
+          h(RadioOption, {
+            name: "zc-write", value: "write", zcId: "writeConfirm.includeWrite",
+            checked: includeWrite, onChange: () => setIncludeWrite(true),
+          }, "包括这些写入请求")));
+    }
+
+    /** D4 推送缺陷：预览可改标题与正文；确认令牌在预览时签发。 */
+    function DefectDialog({ open, projectId, runId, caseId, onClose, onPushed }) {
+      const load = useDialogPreview(open, () => api("defect.preview", { projectId, runId, caseId }), `${projectId}:${runId}:${caseId}`);
+      const [title, setTitle] = useState("");
+      const [body, setBody] = useState("");
+      const [busy, setBusy] = useState(false);
+      const [error, setError] = useState(null);
+      useEffect(() => {
+        if (!load.data) return;
+        setTitle(load.data.title || "");
+        setBody(load.data.body || "");
+        setError(null);
+      }, [load.data]);
+      const push = async () => {
+        if (!load.data) return;
+        setBusy(true); setError(null);
+        try {
+          const result = await api("defect.push", {
+            projectId, runId, caseId, title: title.trim(), body, confirmToken: load.data.confirmToken,
+          });
+          const url = result && result.url ? result.url : "";
+          showToast(`已创建缺陷：${url || "平台没有返回链接，请到仓库 Issue 列表查看。"}`, { tone: "ok" });
+          if (typeof onPushed === "function") onPushed(url);
+        } catch (requestError) {
+          setError(requestError);
+        } finally {
+          setBusy(false);
+        }
+      };
+      const footer = dialogFooter("defect", onClose, {
+        label: "创建缺陷", busy, onClick: push,
+        disabled: !load.data || !title.trim() || !body.trim(), disabledReason: "标题与正文不能为空。",
+      });
+      return h(Dialog, { open: Boolean(open), title: "推送缺陷", onClose, width: 700, footer, zcId: "defect" },
+        load.loading ? h("p", { className: "zc-muted" }, "正在生成缺陷预览…") : null,
+        load.error ? h(ErrorBox, { error: load.error, onRetry: load.reload }) : null,
+        load.data
+          ? h(Fragment, null,
+            h(Field, { label: "目标仓库" },
+              h(TextInput, { value: load.data.repo || "未配置", readOnly: true, zcId: "defect.repo" })),
+            h(Field, { label: "标题" },
+              h(TextInput, { value: title, zcId: "defect.title", onChange: event => setTitle(event.target.value) })),
+            h(Field, { label: "正文（Markdown，已脱敏）" },
+              h("textarea", {
+                className: "zc-input zc-mono", rows: 12, value: body, "data-zc-id": "defect.body",
+                onChange: event => setBody(event.target.value),
+              })),
+            h("p", { className: "zc-field__hint" },
+              "确认令牌在生成预览时签发；改动标题或正文后推送时可能提示确认已过期，遇到时请重新打开对话框。"))
+          : null,
+        error ? h(ErrorBox, { error }) : null);
+    }
+
+    /** D5 导出 / 提交 Git：先预览再确认；提交只在本机仓库进行。 */
+    function GitExportDialog({ open, projectId, onClose, onDone }) {
+      const [kinds, setKinds] = useState({ cases: true, report: false });
+      const [subdir, setSubdir] = useState("tests/zhice");
+      const [commit, setCommit] = useState(false);
+      const [branch, setBranch] = useState("zhice/" + logDateStamp());
+      const [preview, setPreview] = useState(null);
+      const [previewing, setPreviewing] = useState(false);
+      const [busy, setBusy] = useState(false);
+      const [error, setError] = useState(null);
+      useEffect(() => {
+        if (!open) return;
+        setKinds({ cases: true, report: false }); setSubdir("tests/zhice"); setCommit(false);
+        setBranch("zhice/" + logDateStamp()); setPreview(null); setError(null);
+      }, [open]);
+      const selectedKinds = () => Object.keys(kinds).filter(key => kinds[key]);
+      const params = () => ({
+        projectId, kinds: selectedKinds(), subdir: subdir.trim(), commit,
+        branch: commit ? branch.trim() : "",
+      });
+      const resetPreview = () => { setPreview(null); setError(null); };
+      const runPreview = async () => {
+        setPreviewing(true); setError(null);
+        try {
+          setPreview(await api("gitExport.preview", params()));
+        } catch (requestError) {
+          setError(requestError);
+        } finally {
+          setPreviewing(false);
+        }
+      };
+      const run = async () => {
+        if (!preview) return;
+        setBusy(true); setError(null);
+        try {
+          const result = await api("gitExport.run", { ...params(), confirmToken: preview.confirmToken });
+          const written = result && Array.isArray(result.written) ? result.written.length : 0;
+          let message = `已写入 ${formatNumber(written)} 个文件`;
+          if (result && result.commit) {
+            message += `，已提交到分支 ${result.commit.branch}，提交号 ${String(result.commit.sha || "").slice(0, 12)}`;
+          } else {
+            message += "；没有提交到 Git，也没有推送到远端。";
+          }
+          showToast(message, { tone: "ok" });
+          if (typeof onDone === "function") onDone(result);
+        } catch (requestError) {
+          setError(requestError);
+        } finally {
+          setBusy(false);
+        }
+      };
+      const footer = dialogFooter("gitExport", onClose, {
+        label: "确认导出", busy, onClick: run,
+        disabled: !preview || selectedKinds().length === 0,
+        disabledReason: selectedKinds().length === 0 ? "请至少选择一种导出内容。" : "请先点「预览」确认写入内容。",
+      });
+      return h(Dialog, { open: Boolean(open), title: "导出 / 提交 Git", onClose, width: 660, footer, zcId: "gitExport" },
+        h("div", { className: "zc-row" },
+          h(Checkbox, {
+            checked: kinds.cases, zcId: "gitExport.kind.cases",
+            onChange: event => { setKinds(previous => ({ ...previous, cases: event.target.checked })); resetPreview(); },
+          }, "用例 CSV"),
+          h(Checkbox, {
+            checked: kinds.report, zcId: "gitExport.kind.report",
+            onChange: event => { setKinds(previous => ({ ...previous, report: event.target.checked })); resetPreview(); },
+          }, "报告 HTML")),
+        h(Field, { label: "源码目录下的子目录" },
+          h(TextInput, {
+            value: subdir, zcId: "gitExport.subdir",
+            onChange: event => { setSubdir(event.target.value); resetPreview(); },
+          })),
+        h(Switch, {
+          checked: commit, zcId: "gitExport.commit",
+          onChange: next => { setCommit(next); resetPreview(); },
+        }, "同时提交到本地 Git"),
+        commit
+          ? h(Field, { label: "新分支名", hint: "分支已存在时提交会失败。" },
+            h(TextInput, {
+              value: branch, zcId: "gitExport.branch",
+              onChange: event => { setBranch(event.target.value); resetPreview(); },
+            }))
+          : null,
+        h("div", { className: "zc-row" },
+          h(Button, {
+            zcId: "gitExport.preview", onClick: runPreview,
+            disabled: previewing || selectedKinds().length === 0,
+            disabledReason: "请至少选择一种导出内容。",
+          }, previewing ? "预览中…" : "预览"),
+          h("span", { className: "zc-muted" }, "不会推送到远端。")),
+        error ? h(ErrorBox, { error }) : null,
+        preview
+          ? h("div", { className: "zc-col" },
+            h("p", null, `将在 ${preview.targetDir} 写入 ${formatNumber(preview.files.length)} 个文件：`),
+            h("ul", { className: "zc-col" }, preview.files.map(file => h("li", { key: file.name },
+              `${file.name} · ${file.description}`))),
+            h("p", { className: "zc-muted" }, preview.repo.isGit
+              ? `Git 仓库 · 当前分支 ${preview.repo.currentBranch || "未知"}`
+              : "源码目录不是 Git 仓库，勾选提交时会失败。"),
+            preview.repo.branchExists
+              ? h(Notice, { tone: "warn", title: "分支已存在" }, `分支 ${branch} 已存在，请换一个分支名。`)
+              : null,
+            preview.repo.isGit && !preview.repo.clean
+              ? h(Notice, { tone: "warn", title: "仓库有目标目录以外的改动" },
+                "这些改动会阻止提交，请先提交或撤销它们。")
+              : null,
+            (preview.warnings || []).map(item => h("p", { key: item, style: { color: "var(--zc-warn)" } }, item)))
+          : null);
+    }
+
+    /** D6 宿主余额授权：展示服务商与地址，允许后才查询余额。 */
+    function BalanceConsentDialog({ open, ctx, onClose, onDone }) {
+      const load = useDialogPreview(open, () => api("models.hostBalanceConsentPreview"), "hostBalance");
+      const [busy, setBusy] = useState(false);
+      const [error, setError] = useState(null);
+      const allow = async () => {
+        if (!load.data) return;
+        setBusy(true); setError(null);
+        try {
+          const result = await api("models.hostBalanceConsent", { grant: true, confirmToken: load.data.confirmToken });
+          if (typeof onDone === "function") onDone(result);
+        } catch (requestError) {
+          setError(requestError);
+        } finally {
+          setBusy(false);
+        }
+      };
+      const footer = dialogFooter("balance.consent", onClose, {
+        label: "允许", busy, onClick: allow, disabled: !load.data, disabledReason: "正在读取宿主模型信息。",
+      });
+      const provider = load.data && load.data.provider ? load.data.provider : "当前服务商";
+      const endpoint = load.data && load.data.endpoint ? load.data.endpoint : "余额查询地址";
+      return h(Dialog, { open: Boolean(open), title: "宿主余额授权", onClose, width: 580, footer, zcId: "balance.consent" },
+        load.loading ? h("p", { className: "zc-muted" }, "正在读取宿主模型信息…") : null,
+        load.error ? h(ErrorBox, { error: load.error, onRetry: load.reload }) : null,
+        load.data
+          ? h("p", null, `查询余额需要把宿主里「${provider}」的 API Key 发送到 ${endpoint}。`
+            + "智测工坊不会保存这个 Key，也不会用于其他用途。可以随时取消授权。")
+          : null,
+        error ? h(ErrorBox, { error }) : null);
+    }
+
+    /** D8 改判：新结论与理由都必填。 */
+    function ManualVerdictDialog({ open, projectId, runId, caseId, onClose, onSaved }) {
+      const [status, setStatus] = useState("");
+      const [reason, setReason] = useState("");
+      const [busy, setBusy] = useState(false);
+      const [error, setError] = useState(null);
+      useEffect(() => {
+        if (!open) return;
+        setStatus(""); setReason(""); setError(null); setBusy(false);
+      }, [open]);
+      const save = async () => {
+        if (!status) {
+          setError(new ZcApiError("BAD_INPUT", "请选择新结论。", "选择通过、有条件通过或失败。"));
+          return;
+        }
+        setBusy(true); setError(null);
+        try {
+          const result = await api("review.setManualVerdict", {
+            projectId, runId, caseId, status, reason: reason.trim(),
+          });
+          if (typeof onSaved === "function") onSaved(result);
+        } catch (requestError) {
+          setError(requestError);
+        } finally {
+          setBusy(false);
+        }
+      };
+      const footer = dialogFooter("verdict", onClose, {
+        label: "保存", busy, onClick: save,
+        disabled: !status || !reason.trim(), disabledReason: "请选择新结论并填写理由。",
+      });
+      return h(Dialog, { open: Boolean(open), title: "改判", onClose, width: 540, footer, zcId: "verdict" },
+        h("div", { className: "zc-row" },
+          h(RadioOption, {
+            name: "zc-verdict", value: "passed", zcId: "verdict.passed",
+            checked: status === "passed", onChange: () => setStatus("passed"),
+          }, "通过"),
+          h(RadioOption, {
+            name: "zc-verdict", value: "conditional", zcId: "verdict.conditional",
+            checked: status === "conditional", onChange: () => setStatus("conditional"),
+          }, "有条件通过"),
+          h(RadioOption, {
+            name: "zc-verdict", value: "failed", zcId: "verdict.failed",
+            checked: status === "failed", onChange: () => setStatus("failed"),
+          }, "失败")),
+        h(Field, { label: "理由", required: true },
+          h(TextInput, {
+            value: reason, maxLength: 500, zcId: "verdict.reason",
+            placeholder: "写清改判依据，最多 500 字",
+            onChange: event => setReason(event.target.value),
+          })),
+        error ? h(ErrorBox, { error }) : null);
+    }
+
     // ---- 99-register.js ----
     // T27 注册：只注册一个主面板和一个侧边栏入口。
     // key 沿用 PANEL_KEY（dumate-test-pipeline），保证用户已有的侧边栏入口继续有效。

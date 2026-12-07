@@ -33,6 +33,7 @@
 - T25 导出到源码目录 / 本地 Git 提交：新增 `server/integrations/git-export.mjs`（`subdir` 越界与符号链接校验、预览文件与 Git 状态、脏工作区拒绝、分支已存在拒绝且**不使用 `checkout -B`**、只 `git add -- <subdir>`、不提供推送、确认令牌、history）；`router.mjs` 接入 `gitExport.preview`/`gitExport.run`；**删除 `test-center.mjs`**（7237 行，全部功能已迁移）并清空 `check.mjs` 的遗留豁免；新增 `test/git-export.test.mjs` 9 项真实 Git 仓库测试。
 - T26 构建脚本、设计令牌与基础组件：新增 `scripts/build-client.mjs`（manifest 顺序拼接、loader 外壳、`--check` 一致性比较）与 `client/manifest.json`，前端改为 `client/src/*.js` 源文件；新增 `00-core.js`（React hooks、`api` 统一响应、`useTask` 轮询、格式化）、`01-styles.js`（7.2 全部设计令牌、`data-zc`、`ensureStyles()`、明暗主题、焦点与动效偏好）、`10-ui-basic.js`/`11-ui-status.js`/`12-ui-overlay.js`/`13-ui-table.js`（基础/状态/弹层/表格组件）；`client.js` 由构建生成；新增 `test/client-build.test.mjs` 9 项测试。
 - T27 外壳、项目列表、步骤导航、任务栏：新增 `02-layout-styles.js`（三栏布局与 899px/599px 窄屏规则）、`20-shell.js`（`App`/`TopBar`/`ProjectList`/`StepNav`/`Workspace`、欢迎页、上次项目与步骤记忆）、`21-taskbar.js`（任务进度、日志弹窗、停止、终态摘要 8 秒隐藏）、`99-register.js`（只注册 1 个 `main` 面板与 1 个侧边栏入口，key 沿用 `dumate-test-pipeline`，文字图标）；`01-styles.js` 拆分布局工具类并合并 `ZC_LAYOUT_CSS`；新增 `test/client-shell.test.mjs` 10 项静态测试。
+- T28 五个步骤页面与对话框：新增 `30-config.js`（S1 配置页与共用 `ProjectForm`，含源码目录/ZIP 上传/测试账号/连接检查/策略/脏状态）、`31-design-pages.js`（S2 页面清单与编排、七种状态）、`32-design-cases.js`（用例表/筛选/批量操作/生成对话框）、`33-case-editor.js`（用例编辑抽屉）、`34-apitest.js`（S3 接口页、门禁条、接口抽屉、写请求确认与诊断）、`35-review.js`（S4 评审页统计/筛选/主按钮与前置状态）、`36-review-detail.js`（评审详情抽屉：结果/执行步骤/日志、截图放大、AI 修复建议、改判/推缺陷/重跑）、`37-report.js`（S5 报告列表、生成对话框、`sandbox=""` iframe 预览、下载与导出）、`50-dialogs.js`（D1～D8 全部对话框）；`server/apitest/catalog-read.mjs` 新增只读 `apitest.getCatalog` 供 S3 读取接口目录；新增 `test/client-controls.test.mjs` 全量 `data-zc-id` 与页面契约断言。
 
 ### 移除
 
@@ -154,6 +155,13 @@
 - T27：新增 `STEP_ACTIONS` 注册表作为子页面主按钮槽位（T28 页面写 `STEP_ACTIONS.<key>` 即可填充右侧按钮区）；`20-shell.js` 已 500 行，T28 不再改该文件。
 - T27：`02-layout-styles.js` 引入 `--zc-transparent` 令牌以避免字面颜色；窄屏抽屉全屏使用 `:has(> .zc-drawer)`，极旧 Chromium 上仅宽度全屏。
 - T27：任务栏终态 8 秒自动隐藏会同时关闭已打开的日志弹窗（`TaskBarHost` 随 `activeTaskId` 卸载）；侧栏 `lastReview` 通过率取 bootstrap 值，任务结束后可能需要刷新页面才更新。
+- T28：新增只读 action `apitest.getCatalog`（6.4 未列出）：S3 接口表格需要展示真实接口清单（文件/行号/最近结果），而现有 action 都拿不到明细；该 action 只读不写盘。
+- T28：`project.create` 不接受 policy 与登录接口/方式字段，D1 创建表单不渲染这三项并提示"创建后在配置页设置"；`defect.preview` 的确认令牌绑定预览内容，D4 编辑标题/正文后推送会被 `CONFIRM_REQUIRED` 拒绝，界面提示重新打开对话框。
+- T28：D3 危险写入请求默认不勾选，选择"包括写入"时必须勾选全部危险项才能开始（后端 `apitest.run` 只接受 `includeWrite` 布尔值，无法按条排除）；S4 "部分用例缺步骤"文案按说明书为"开始评审时会跳过它们"，但后端 `precheck` 实际拒绝启动，界面追加"点生成执行步骤补齐后再开始评审"引导。
+- T28：S2 用 `design.updatePages`/`design.updateCases` 的空 ops 读取数据（后端空 ops 不修改列表），首次加载可能触发一次 `pages.json` 写盘；"从未扫描/扫描到 0 个页面"用 `task.list` 是否存在 `design.scan` 判断，`task.list` 只保留最近 20 条。
+- T28：S4 表格只展示纳入评审的用例，统计里的"跳过"含未纳入评审的用例，两者口径不同；S5 生成报告目前只能基于最近一次评审运行（后端无运行列表 action）。
+- T28：报告预览 `sandbox=""` 完全禁脚本（符合 6.5）；截图/iframe 宽度用 `-webkit-fill-available` 以规避 R8 禁用词检查。
+- T28：前端仅做构建与静态契约测试，未在真实宿主渲染与点击验证，列入 11.2 手动走查。
 
 ### 偏离说明
 

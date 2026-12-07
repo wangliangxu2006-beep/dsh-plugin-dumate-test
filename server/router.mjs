@@ -5,6 +5,7 @@ import { confirmStore as defaultConfirmStore } from './confirm.mjs'
 import { gateHandlers } from './gate.mjs'
 import { apitestScanHandler } from './apitest/scan.mjs'
 import { apitestRunHandlers } from './apitest/run.mjs'
+import { apitestCatalogHandlers } from './apitest/catalog-read.mjs'
 import { diagnoseHandlers } from './apitest/diagnose.mjs'
 import { designGenerateHandler } from './design/case-gen.mjs'
 import { casesHandlers } from './design/cases.mjs'
@@ -234,6 +235,8 @@ export function createRouter(deps = {}) {
   Object.assign(routes, projectHandlers({ confirm, queueOf }))
   Object.assign(routes, loginHandlers({ fetchImpl: deps.fetchImpl }))
   Object.assign(routes, apitestScanHandler({ queueOf, log: deps.log }))
+  // 只读接口清单：apitest.getCatalog（T28 补齐，供 S3 展示真实接口与最近一次结果）。
+  Object.assign(routes, apitestCatalogHandlers({ log: deps.log }))
   Object.assign(routes, apitestRunHandlers({
     confirm,
     queueOf,
