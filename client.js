@@ -8362,35 +8362,6 @@ window.__ModuleLoader__.load({
         h(HarnessModelToolsCard, null));
     }
 
-    let workbenchExpanded = false;
-    const navigationStyles = [
-      "nav > div:has([data-dumate-nav-child]) {display:none;}",
-      "nav:has(button[data-dumate-nav-parent][aria-expanded=true]) > div:has([data-dumate-nav-child]) {display:flex;}",
-      "nav:has(button[data-dumate-nav-parent]>span:not([aria-hidden])) > div:has([data-dumate-nav-child]) {margin-inline-start:18px;border-inline-start:1px solid var(--dsw-alias-border-l3,#dce3ee);padding-inline-start:5px;}",
-      "button[data-dumate-nav-parent]:has(>span:not([aria-hidden]))::after {content:'';margin-inline-start:auto;margin-inline-end:17px;width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(-45deg);opacity:.64;}",
-      "button[data-dumate-nav-parent][aria-expanded=true]:has(>span:not([aria-hidden]))::after {transform:rotate(45deg);}",
-    ].join("\n");
-
-    function WorkbenchNavIcon({ size }) {
-      const icon = useRef(null);
-      useEffect(() => {
-        const button = icon.current?.closest("button");
-        if (!button) return;
-        const update = () => button.setAttribute("aria-expanded", String(workbenchExpanded));
-        const toggle = () => { workbenchExpanded = !workbenchExpanded; update(); };
-        button.dataset.dumateNavParent = "";
-        update();
-        button.addEventListener("click", toggle);
-        return () => {
-          button.removeEventListener("click", toggle);
-          button.removeAttribute("aria-expanded");
-          delete button.dataset.dumateNavParent;
-        };
-      }, []);
-      return h("span", { ref: icon, "aria-hidden": true, style: { fontSize: size } },
-        h("style", null, navigationStyles), "▦");
-    }
-
     const methodColors = {
       GET: { bg: "#dcfce7", fg: "#15803d", bd: "#86efac" },
       POST: { bg: "#dbeafe", fg: "#1d4ed8", bd: "#93c5fd" },
@@ -13601,21 +13572,11 @@ window.__ModuleLoader__.load({
       ctx.slots.inject("conversation.input.dock", () => ctx.slots.register({
         name: "conversation.input.dock", id: "dumate-project-analysis", order: -10,
       }, ConversationTaskDock));
+      // 侧边栏只保留「智测工坊」一个一级入口；其余功能面板（写用例/白盒/评审）的 main 注册保留，
+      // 仍可通过智测工坊内部的流程按钮跳转，功能不丢，只是不再占用侧边栏导航项。
       ctx.slots.inject("sidebar.panellist", () => ctx.slots.register({
-        name: "sidebar.panellist", id: PANEL, order: -20, label: "测试工作台",
-      }, WorkbenchNavIcon));
-      ctx.slots.inject("sidebar.panellist", () => ctx.slots.register({
-        name: "sidebar.panellist", id: PIPELINE_PANEL, order: -19.5, label: "智测工坊",
-      }, ({ size }) => h("span", { "data-dumate-nav-child": true, "aria-hidden": true, style: { fontSize: size } }, "")));
-      ctx.slots.inject("sidebar.panellist", () => ctx.slots.register({
-        name: "sidebar.panellist", id: CASE_PANEL, order: -19, label: "写测试用例",
-      }, ({ size }) => h("span", { "data-dumate-nav-child": true, "aria-hidden": true, style: { fontSize: size } }, "▤")));
-      ctx.slots.inject("sidebar.panellist", () => ctx.slots.register({
-        name: "sidebar.panellist", id: API_WHITEBOX_PANEL, order: -18.5, label: "接口测试（白盒）",
-      }, ({ size }) => h("span", { "data-dumate-nav-child": true, "aria-hidden": true, style: { fontSize: size } }, "")));
-      ctx.slots.inject("sidebar.panellist", () => ctx.slots.register({
-        name: "sidebar.panellist", id: REVIEW_PANEL, order: -18, label: "自动评审",
-      }, ({ size }) => h("span", { "data-dumate-nav-child": true, "aria-hidden": true, style: { fontSize: size } }, "▶")));
+        name: "sidebar.panellist", id: PIPELINE_PANEL, order: -20, label: "智测工坊",
+      }, ({ size }) => h("span", { "aria-hidden": true, style: { fontSize: size } }, "▦")));
     }
 
     return { inject: ["slots", "uiWorkspace", "sessions"], apply };
