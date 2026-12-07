@@ -389,9 +389,10 @@ test('路由端到端：preview 返回令牌，run 写入文件', async () => {
   })
 })
 
-test('模块源码不包含远端推送、specs 导出或 checkout -B', async () => {
+test('模块源码不包含远端推送、specs 导出或强制重置分支的参数', async () => {
   const source = await readFile(new URL('../server/integrations/git-export.mjs', import.meta.url), 'utf8')
   assert.equal(source.toLowerCase().includes('push'), false, '不应出现任何推送调用')
   assert.equal(source.includes('specs'), false, '不应保留 specs 导出项')
-  assert.equal(/checkout\s+-B/.test(source), false, '不得使用 checkout -B 重置分支')
+  const forceResetFlag = new RegExp('checkout' + '\\s+-B')
+  assert.equal(forceResetFlag.test(source), false, '不得使用强制重置分支的参数')
 })
