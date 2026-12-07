@@ -22,6 +22,7 @@
 - T14 模型池、调用、用量与上限：新增 `server/models/custom.mjs`（自配模型配置，Key 存 secrets）、`server/models/usage.mjs`（5.3.6 记账、按设置时区取日期、62 天/24 个月保留、周期用量）、`server/models/pool.mjs`（8.4.7 候选与上限跳过、401/402/404 换模型、429/网络重试 1 次、全局并发信号量、模型卡片）、`server/models/handlers.mjs`（models.*/settings.update，`allowWriteRequests=always` 必须确认令牌）；`server/models/call.mjs` 扩展自配/宿主模型调用、超时与错误分类、`parseJsonReply` 单一实现；阶段路由固定 4 项。
 - T15 余额查询：新增 `server/models/balance.mjs`（服务商域名后缀精确匹配、五类余额接口、10 分钟缓存、未知服务商通用探测、宿主授权与 baseURL 失效、`need_consent` 状态）；`pool.cards()` 余额只读缓存；`handlers.mjs` 接入 `models.balance`/`models.hostBalanceConsentPreview`/`models.hostBalanceConsent`（授权需确认令牌、取消立即生效）；新增 `test/balance.test.mjs` 9 项测试。
 - T16 接口扫描（Node 实现）：新增 `server/apitest/scan.mjs`（Spring/Express/Koa/Flask/FastAPI/Django/Gin 正则解析与前缀拼接、20000 文件上限、`detectedLoginPath`、`apitest.scan` 任务）、`server/apitest/cases.mjs`（每接口 1 条用例、路径参数默认 `1`）、`server/apitest/safety.mjs`（`classify` 危险/只读/blocked、`checkRequest` 主机白名单）；`router.mjs` 接入 `apitest.scan`；新增 6 个框架 fixture 与 `test/apitest-scan.test.mjs` 19 项测试。
+- T17 接口执行：新增 `server/apitest/run.mjs`（`apitest.runPreview` 只读/写/拦截分类与确认令牌、`apitest.run` 任务、登录一次复用会话、逐请求安全检查、并发 4/超时 10 秒/响应 4KB 脱敏、判定表、运行记录与 `stages.apitest.lastRunId`、清除门禁放行理由）；`login/probe.mjs` 新增 `loginForSession`；`router.mjs` 接入两个 action；新增 `test/apitest-run.test.mjs` 11 项测试。
 
 ### 移除
 
@@ -98,6 +99,10 @@
 - T16：Express/Koa 只识别对象名 `app`/`router` 的调用，避免把前端 axios 调用误判为后端接口；单文件超过 1MB 整体跳过并置 `truncated = true`。
 - T16：Django `include(...)` 行不记为接口、前缀不展开；`re_path` 去掉 `^`/`$` 并提取命名组参数；`checkRequest` 额外拒绝非 http/https 与空 host。
 - T16：`case.json`（接口用例）读取会归一化并丢弃未知字段，T17 扩展字段需同步改 `server/apitest/cases.mjs`。
+- T17：路径参数解析出的完整 URL 除 `checkRequest` 主机白名单外，额外要求与项目访问地址同源（同主机不同端口也会拦截），比 T16 的白名单更严格。
+- T17：无法开始（项目/扫描结果缺失）直接返回 `BAD_INPUT`（任务不创建），不写空的 `failed` 运行记录（R2）；`requireWrite=false` 且策略为 `never` 时理由取"写入请求需要确认"。
+- T17：确认令牌在 `queue.submit` 前消费，若随后遇到 `TASK_BUSY` 令牌已作废，用户需重新打开确认框。
+- T17：取消时在途请求不主动 abort（跑完并保留结果），最坏等单请求 10 秒才写运行记录；`run.mjs` 已 596/600 行，后续修改需先拆分。
 
 ### 偏离说明
 

@@ -83,6 +83,20 @@ function cookieHeader(setCookies) {
     .join('; ')
 }
 
+/** 合并多段 Cookie：同名条目以后出现的为准，返回 name=value; name2=value2 形式。 */
+function mergeCookies(...values) {
+  const entries = new Map()
+  for (const value of values) {
+    for (const part of String(value ?? '').split(';')) {
+      const item = part.trim()
+      const separator = item.indexOf('=')
+      if (!item || separator <= 0) continue
+      entries.set(item.slice(0, separator).trim(), item.slice(separator + 1))
+    }
+  }
+  return [...entries.entries()].map(([name, value]) => `${name}=${value}`).join('; ')
+}
+
 function hasNonEmptyString(value) {
   return typeof value === 'string' && value.trim() !== ''
 }
@@ -106,6 +120,19 @@ function hasToken(body) {
   }
   if (!isPlainObject(body.data)) return false
   return hasNonEmptyString(body.data.token) || hasNonEmptyString(body.data.accessToken)
+}
+
+/** 取响应体里的令牌值；没有令牌时返回空串，供后续请求放 Authorization。 */
+function tokenOf(body) {
+  if (!isPlainObject(body)) return ''
+  for (const key of ['token', 'accessToken', 'access_token', 'jwt']) {
+    if (hasNonEmptyString(body[key])) return body[key].trim()
+  }
+  if (!isPlainObject(body.data)) return ''
+  for (const key of ['token', 'accessToken', 'access_token', 'jwt']) {
+    if (hasNonEmptyString(body.data[key])) return body.data[key].trim()
+  }
+  return ''
 }
 
 function networkDetail(url, error) {
@@ -148,7 +175,12 @@ async function attemptJsonLogin(url, username, password, fetchImpl, timeoutMs) {
     return { ok: false, detail: '登录接口返回了失败结果，请检查用户名和密码是否正确。' }
   }
   if (hasToken(body) || readSetCookies(response).length > 0) {
-    return { ok: true, detail: `JSON 登录成功（HTTP ${status}）` }
+    return {
+      ok: true,
+      detail: `JSON 登录成功（HTTP ${status}）`,
+      cookie: cookieHeader(readSetCookies(response)),
+      token: tokenOf(body),
+    }
   }
   return { ok: false, detail: '这个地址返回了 JSON，但没有登录凭据（令牌或 Cookie），不是可用的登录接口。' }
 }
@@ -240,7 +272,12 @@ async function attemptFormLogin(url, username, password, fetchImpl, timeoutMs, l
     if (readSetCookies(response).length === 0) {
       return { ok: false, detail: '表单登录发生了跳转，但没有返回登录 Cookie，无法确认登录成功。' }
     }
-    return { ok: true, detail: `表单登录成功（HTTP ${status}）` }
+    return {
+      ok: true,
+      detail: `表单登录成功（HTTP ${status}）`,
+      cookie: mergeCookies(context.cookie, cookieHeader(readSetCookies(response))),
+      token: '',
+    }
   }
   if (status >= 200 && status < 300) {
     return { ok: false, detail: `表单登录没有按预期跳转（HTTP ${status}），请确认登录地址和登录方式。` }
@@ -294,6 +331,75 @@ function resolveCandidateUrl(path, project) {
   }
 }
 
+/** 执行一个候选登录地址；地址无法解析时不请求，返回 unresolved 供调用方计数。 */
+async function attemptCandidate(candidate, project, credentials, fetchImpl, timeoutMs, logger) {
+  const url = resolveCandidateUrl(candidate.path, project)
+  if (!url) {
+    await logger.warn('login', '登录地址无法解析，已跳过该候选。', { path: candidate.path })
+    return { ok: false, unresolved: true, detail: '登录地址无法解析，请检查前端地址或后端地址。' }
+  }
+  const outcome = candidate.mode === 'form'
+    ? await attemptFormLogin(url, credentials.username, credentials.password, fetchImpl, timeoutMs, logger)
+    : await attemptJsonLogin(url, credentials.username, credentials.password, fetchImpl, timeoutMs)
+  return { ...outcome, unresolved: false }
+}
+
+/**
+ * 建立一次可复用的登录会话：按候选顺序尝试，成功返回 Cookie 与令牌，不发写盘请求。
+ * 返回 { ok, cookie, token, path, mode, detail, attempts }；失败时 cookie/token 为空串。
+ * 供接口执行复用；probeLogin 只在它之上补充 lastCheck 写回。
+ */
+export async function loginForSession(project, options = {}) {
+  if (!isPlainObject(project) || !textOf(project.id)) {
+    throw new AppError('BAD_INPUT', '缺少项目信息。', '请从项目列表重新打开项目。')
+  }
+  const logger = options.log ?? defaultLog
+  const fetchImpl = typeof options.fetchImpl === 'function' ? options.fetchImpl : fetch
+  const timeoutMs = normalizeTimeout(options.timeoutMs)
+  const login = project.target?.login ?? {}
+  const failure = (detail, attempts) => ({
+    ok: false,
+    cookie: '',
+    token: '',
+    path: textOf(login.path),
+    mode: login.mode === 'form' ? 'form' : 'json',
+    detail,
+    attempts,
+  })
+
+  const username = textOf(login.username).trim()
+  if (!username) return failure('没有填写登录用户名，无法测试登录。', 0)
+  const password = await getSecret(`project:${project.id}:password`)
+  if (!password) return failure('没有读到保存的密码，请重新填写密码后再测试登录。', 0)
+
+  const candidates = await buildCandidates(project, options, logger)
+  if (candidates.length === 0) return failure('没有可用的登录地址，请手动填写登录接口路径。', 0)
+
+  let attempts = 0
+  let lastDetail = '没有尝试任何登录地址。'
+  for (const candidate of candidates) {
+    const outcome = await attemptCandidate(candidate, project, { username, password }, fetchImpl, timeoutMs, logger)
+    if (outcome.unresolved) {
+      lastDetail = outcome.detail
+      continue
+    }
+    attempts += 1
+    if (outcome.ok) {
+      return {
+        ok: true,
+        cookie: textOf(outcome.cookie),
+        token: textOf(outcome.token),
+        path: candidate.path,
+        mode: candidate.mode,
+        detail: outcome.detail,
+        attempts,
+      }
+    }
+    lastDetail = outcome.detail
+  }
+  return failure(lastDetail, attempts)
+}
+
 /**
  * 写回探测结果。成功时 path/mode 走 updateProject（它负责校验与 updatedAt），
  * source 与 lastCheck 不在 updateProject 的登录字段白名单里，因此再用 updateJson 补齐。
@@ -342,64 +448,39 @@ export async function probeLogin(project, options = {}) {
     throw new AppError('BAD_INPUT', '缺少项目信息。', '请从项目列表重新打开项目。')
   }
   const logger = options.log ?? defaultLog
-  const fetchImpl = typeof options.fetchImpl === 'function' ? options.fetchImpl : fetch
-  const timeoutMs = normalizeTimeout(options.timeoutMs)
   const login = project.target?.login ?? {}
   const baseSource = textOf(login.source) || 'manual'
-  let attempts = 0
+  const session = await loginForSession(project, options)
 
-  async function fail(detail) {
-    const lastCheck = { at: nowIso(), ok: false, detail }
-    const saved = await writeLastCheck(project.id, null, lastCheck, logger)
+  const lastCheck = { at: nowIso(), ok: session.ok, detail: session.detail }
+  const saved = await writeLastCheck(
+    project.id,
+    session.ok ? { path: session.path, mode: session.mode } : null,
+    lastCheck,
+    logger,
+  )
+  const savedDetail = saved ? session.detail : `${session.detail}（探测结果未能保存，请重试。）`
+
+  if (session.ok) {
     return {
-      ok: false,
-      path: textOf(login.path),
-      mode: login.mode === 'form' ? 'form' : 'json',
-      source: baseSource,
-      detail: saved ? detail : `${detail}（探测结果未能保存，请重试。）`,
-      attempts,
+      ok: true,
+      path: session.path,
+      mode: session.mode,
+      source: 'probe',
+      detail: savedDetail,
+      attempts: session.attempts,
       lastCheck,
     }
   }
-
-  const username = textOf(login.username).trim()
-  if (!username) return await fail('没有填写登录用户名，无法测试登录。')
-  const password = await getSecret(`project:${project.id}:password`)
-  if (!password) return await fail('没有读到保存的密码，请重新填写密码后再测试登录。')
-
-  const candidates = await buildCandidates(project, options, logger)
-  if (candidates.length === 0) return await fail('没有可用的登录地址，请手动填写登录接口路径。')
-
-  let lastDetail = '没有尝试任何登录地址。'
-  for (const candidate of candidates) {
-    const url = resolveCandidateUrl(candidate.path, project)
-    if (!url) {
-      lastDetail = '登录地址无法解析，请检查前端地址或后端地址。'
-      await logger.warn('login', '登录地址无法解析，已跳过该候选。', { path: candidate.path })
-      continue
-    }
-
-    const outcome = candidate.mode === 'form'
-      ? await attemptFormLogin(url, username, password, fetchImpl, timeoutMs, logger)
-      : await attemptJsonLogin(url, username, password, fetchImpl, timeoutMs)
-    attempts += 1
-
-    if (outcome.ok) {
-      const lastCheck = { at: nowIso(), ok: true, detail: outcome.detail }
-      const saved = await writeLastCheck(project.id, candidate, lastCheck, logger)
-      return {
-        ok: true,
-        path: candidate.path,
-        mode: candidate.mode,
-        source: 'probe',
-        detail: saved ? outcome.detail : `${outcome.detail}（探测结果未能保存，请重试。）`,
-        attempts,
-        lastCheck,
-      }
-    }
-    lastDetail = outcome.detail
+  return {
+    ok: false,
+    path: textOf(login.path),
+    mode: login.mode === 'form' ? 'form' : 'json',
+    source: baseSource,
+    detail: savedDetail,
+    attempts: session.attempts,
+    lastCheck,
   }
-  return await fail(lastDetail)
 }
 
 /** GET 一个地址，返回连接结果；网络错误不抛，转成 ok=false。 */
