@@ -25,12 +25,9 @@ export const LEGACY_EXEMPT = new Set([
   'readonly-tools.mjs',
   'source.mjs',
   'session-runs.mjs',
-  'python-runtime.mjs',
   'client.js',
-  'tc_review_recorder.py',
-  'tc_dom_probe.py',
-  'case_template.py',
-  'unpack-project.py',
+  // 录制器约 1210 行，超过 R7 的 900 行上限；T21 改造缩短后移除本豁免。
+  'python/recorder.py',
 ])
 
 const LINE_LIMITS = [

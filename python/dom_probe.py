@@ -26,7 +26,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 
 try:
-    from tc_review_recorder import _login_probe_path, _origin_of, _try_auto_login
+    from recorder import _login_probe_path, _origin_of, _try_auto_login
 except Exception:  # pragma: no cover - fallback keeps the script standalone
     from urllib.parse import urlparse
 

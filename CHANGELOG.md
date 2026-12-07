@@ -9,6 +9,7 @@
 - T01 测试与检查脚手架：新增 `scripts/check.mjs`（行数、字面颜色、空 catch、禁用词、client.js 构建一致性）与不依赖宿主的 `test/` 脚手架（`test/helpers/env.mjs`、`test/helpers/fake-ctx.mjs`、冒烟测试）；`package.json` 增加 `build/test/check` 脚本与 `engines.node >= 20`；新增 `.github/workflows/ci.yml`（ubuntu + windows × Node 20/22）；删除根目录 7 个旧 `*.test.mjs`。
 - T02 状态目录与存储层：新增 `server/errors.mjs`（AppError/错误码骨架）、`server/paths.mjs`（`resolveStateDir()`/`projectDir()`/`projectFile()`/`tmpDir()`/`logsDir()`/`cleanupTmp()`）、`server/store/json-file.mjs`（唯一原子写 + 按文件串行锁 `updateJson`）；`dsh-resolve.mjs` 删除当前工作目录锚点与 `resolveWorkspaceRoot()`；`check.mjs` 移除 `dsh-resolve.mjs` 豁免。
 - T03 错误与日志：`server/errors.mjs` 补齐 6.2 节全部错误码与 HTTP 状态、异步 `toResponse`；新增 `server/log.mjs`（JSON 行日志、14 天保留、脱敏、写盘串行）与 `server/sanitize.mjs`（`sanitizePayload`/`maskSecret`）。
+- T04 子进程与 Python 运行时：新增 `server/process.mjs`（唯一子进程封装，超时/取消结束整棵进程树，`pythonArgv()` 固定 `-I -X utf8`）与 `server/python/runtime.mjs`（解释器顺序 `DUMATE_PYTHON` → 托管 venv → PATH，`scriptPath()` 白名单，`PLAYWRIGHT_VERSION = 1.49.1`，pip 官方→清华、Chromium 官方→npmmirror）；4 个 Python 脚本迁入 `python/`（`recorder.py`、`dom_probe.py`、`case_template.py`、`unpack_project.py`）并删除 `python-runtime.mjs`。
 
 ### 移除
 
@@ -25,6 +26,11 @@
 - T03：`AppError` 使用未登记的错误码时，HTTP 状态按 500、body 保留原 code（遵循"AppError 用自身 code/message/hint"）。
 - T03：日志 14 天保留按"早于 14 天前"严格比较，14 天前当天文件保留、15 天前删除（保守不删）。
 - T03：`sanitizePayload` 的敏感键名正则包含 `token`，会命中 `promptTokens` 等用量字段；按说明书正则执行，取"多脱敏"的保守做法。
+- T04：`maxOutputBytes` 按 stdout + stderr 合计截断，超出部分丢弃并在 stderr 尾部追加中文提醒，另返回可选 `truncated` 字段（说明书未定义该细节）。
+- T04：`runtime.install()` 保留旧逻辑的幂等性（非 `force` 时跳过已存在 venv / 版本匹配的 playwright / 已存在 Chromium）；成功后设置 `PLAYWRIGHT_BROWSERS_PATH` 为状态目录，会覆盖用户自定义值（按 R5"受控位置"取从严做法）。
+- T04：`pythonPath()` 找不到解释器时返回空串而不抛错，由调用方转成 `RUNTIME_MISSING`；`status()` 暂不缓存、`refresh` 参数保留未生效。
+- T04：所有 Python 调用（含 `-m venv`、`-m pip`、`-m playwright`）都带 `-I -X utf8`，是对"运行 Python 一律加 -I -X utf8"的从严理解。
+- T04："全仓库搜不到 `join(project, '.venv'`"的自动测试限定在 `server/**`、`python/**`、`dsh-resolve.mjs`、`host.mjs`：根目录遗留 `workflow.mjs` 第 194-195 行仍含该写法，T07 删除后自动消失。
 
 ### 偏离说明
 
