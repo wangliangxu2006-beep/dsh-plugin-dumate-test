@@ -66,7 +66,7 @@ test('manifest 的源文件都存在、路径在 client/src 内且行数不超�
   const manifest = readManifest()
   assert.ok(Array.isArray(manifest.files) && manifest.files.length > 0, 'manifest.files 必须是非空数组')
   assert.ok(manifest.files[0].startsWith('00-'), '拼接顺序应从 00-core.js 开始')
-  assert.ok(manifest.files[manifest.files.length - 1].startsWith('13-'), '本阶段最后一个源文件应是 13-ui-table.js')
+  assert.ok(manifest.files[manifest.files.length - 1].startsWith('99-'), '最后一个源文件应是 99-register.js')
   for (const name of manifest.files) {
     const full = resolve(CLIENT_SRC, name)
     const relativePath = relative(CLIENT_SRC, full)

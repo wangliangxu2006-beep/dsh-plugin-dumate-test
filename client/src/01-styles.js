@@ -24,6 +24,7 @@ var ZC_STYLES = `
   --zc-radius:    var(--dsw-radius-md, 6px);
   --zc-radius-lg: var(--dsw-radius-lg, 10px);
   --zc-shadow:    var(--dsw-elevation-panel, none);
+  --zc-transparent: transparent;
   /* 字号与间距 */
   --zc-fs-xs: 12px; --zc-fs-sm: 13px; --zc-fs-md: 14px; --zc-fs-lg: 16px; --zc-fs-xl: 20px;
   --zc-sp-1: 4px; --zc-sp-2: 8px; --zc-sp-3: 12px; --zc-sp-4: 16px; --zc-sp-5: 24px; --zc-sp-6: 32px;
@@ -44,14 +45,7 @@ var ZC_STYLES = `
   outline: 2px solid var(--zc-accent);
   outline-offset: 2px;
 }
-/* ---- 布局工具类 ---- */
-.zc-row { display: flex; align-items: center; gap: var(--zc-sp-2); flex-wrap: wrap; }
-.zc-col { display: flex; flex-direction: column; gap: var(--zc-sp-2); }
-.zc-stack { display: flex; flex-direction: column; gap: var(--zc-sp-3); }
-.zc-spacer { flex: 1 1 auto; }
-.zc-actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--zc-sp-2); }
-.zc-muted { color: var(--zc-text-2); }
-.zc-mono { font-family: var(--zc-mono); }
+/* 布局与工具类样式见 02-layout-styles.js，由 ensureStyles() 合并注入。 */
 /* ---- 按钮 ---- */
 .zc-btn {
   display: inline-flex;
@@ -492,9 +486,10 @@ function ensureStyles() {
     zcStylesInserted = true;
     return;
   }
+  const css = ZC_STYLES + (typeof ZC_LAYOUT_CSS === 'string' ? ZC_LAYOUT_CSS : '');
   const style = document.createElement('style');
   style.setAttribute('data-zc-styles', '');
-  style.textContent = ZC_STYLES;
+  style.textContent = css;
   document.head.appendChild(style);
   zcStylesInserted = true;
 }

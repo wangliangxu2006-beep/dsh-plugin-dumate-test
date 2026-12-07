@@ -1,11 +1,15 @@
 {
-  "comment": "拼接顺序 = 依赖顺序：先核心与样式，再基础组件；T27/T28 会继续追加。",
+  "comment": "拼接顺序 = 依赖顺序：先核心与样式，再基础组件，最后外壳与注册；T28 会继续追加。",
   "files": [
     "00-core.js",
     "01-styles.js",
+    "02-layout-styles.js",
     "10-ui-basic.js",
     "11-ui-status.js",
     "12-ui-overlay.js",
-    "13-ui-table.js"
+    "13-ui-table.js",
+    "20-shell.js",
+    "21-taskbar.js",
+    "99-register.js"
   ]
 }

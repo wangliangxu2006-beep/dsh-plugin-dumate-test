@@ -384,6 +384,7 @@ window.__ModuleLoader__.load({
       --zc-radius:    var(--dsw-radius-md, 6px);
       --zc-radius-lg: var(--dsw-radius-lg, 10px);
       --zc-shadow:    var(--dsw-elevation-panel, none);
+      --zc-transparent: transparent;
       /* 字号与间距 */
       --zc-fs-xs: 12px; --zc-fs-sm: 13px; --zc-fs-md: 14px; --zc-fs-lg: 16px; --zc-fs-xl: 20px;
       --zc-sp-1: 4px; --zc-sp-2: 8px; --zc-sp-3: 12px; --zc-sp-4: 16px; --zc-sp-5: 24px; --zc-sp-6: 32px;
@@ -404,14 +405,7 @@ window.__ModuleLoader__.load({
       outline: 2px solid var(--zc-accent);
       outline-offset: 2px;
     }
-    /* ---- 布局工具类 ---- */
-    .zc-row { display: flex; align-items: center; gap: var(--zc-sp-2); flex-wrap: wrap; }
-    .zc-col { display: flex; flex-direction: column; gap: var(--zc-sp-2); }
-    .zc-stack { display: flex; flex-direction: column; gap: var(--zc-sp-3); }
-    .zc-spacer { flex: 1 1 auto; }
-    .zc-actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--zc-sp-2); }
-    .zc-muted { color: var(--zc-text-2); }
-    .zc-mono { font-family: var(--zc-mono); }
+    /* 布局与工具类样式见 02-layout-styles.js，由 ensureStyles() 合并注入。 */
     /* ---- 按钮 ---- */
     .zc-btn {
       display: inline-flex;
@@ -852,12 +846,288 @@ window.__ModuleLoader__.load({
         zcStylesInserted = true;
         return;
       }
+      const css = ZC_STYLES + (typeof ZC_LAYOUT_CSS === 'string' ? ZC_LAYOUT_CSS : '');
       const style = document.createElement('style');
       style.setAttribute('data-zc-styles', '');
-      style.textContent = ZC_STYLES;
+      style.textContent = css;
       document.head.appendChild(style);
       zcStylesInserted = true;
     }
+
+    // ---- 02-layout-styles.js ----
+    // 外壳布局、布局工具类与响应式规则（T27）。
+    // R9：本文件只使用 var(--zc-*) 令牌与 color-mix()，不出现任何字面颜色。
+    var ZC_LAYOUT_CSS = `
+    /* ---- 三栏布局：顶栏跨两列，项目列表在左，任务栏在底部 ---- */
+    .zc-app {
+      display: grid;
+      grid-template-columns: 220px minmax(0, 1fr);
+      grid-template-rows: auto minmax(0, 1fr) auto;
+      grid-template-areas: "top top" "side main" "task task";
+      height: -webkit-fill-available;
+      height: stretch;
+      min-height: 420px;
+      background: var(--zc-bg);
+      color: var(--zc-text);
+    }
+    .zc-topbar {
+      grid-area: top;
+      display: flex;
+      align-items: center;
+      gap: var(--zc-sp-3);
+      min-height: 48px;
+      padding: 0 var(--zc-sp-4);
+      border-bottom: 1px solid var(--zc-border);
+      background: var(--zc-surface);
+    }
+    .zc-sidebar {
+      grid-area: side;
+      display: flex;
+      flex-direction: column;
+      gap: var(--zc-sp-3);
+      min-height: 0;
+      padding: var(--zc-sp-3);
+      border-right: 1px solid var(--zc-border);
+      overflow: auto;
+    }
+    .zc-main {
+      grid-area: main;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      min-height: 0;
+    }
+    .zc-main--center {
+      align-items: center;
+      justify-content: center;
+      padding: var(--zc-sp-5);
+    }
+    .zc-workspace {
+      display: flex;
+      flex: 1 1 auto;
+      flex-direction: column;
+      gap: var(--zc-sp-3);
+      min-height: 0;
+      padding: var(--zc-sp-4);
+      overflow: auto;
+    }
+    .zc-workspace__head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: var(--zc-sp-3);
+    }
+    .zc-workspace__heading { min-width: 0; }
+    .zc-workspace__title { margin: 0; font-size: var(--zc-fs-xl); font-weight: 600; }
+    .zc-workspace__desc { margin: var(--zc-sp-1) 0 0; font-size: var(--zc-fs-sm); }
+    .zc-workspace__actions { display: flex; flex: 0 0 auto; flex-wrap: wrap; align-items: center; gap: var(--zc-sp-2); }
+    .zc-workspace__body { display: flex; flex-direction: column; gap: var(--zc-sp-3); min-height: 0; }
+    .zc-drawer-area {
+      width: 420px;
+      flex: 0 0 420px;
+      min-height: 0;
+      border-left: 1px solid var(--zc-border);
+      overflow: auto;
+    }
+
+    /* ---- 布局工具类 ---- */
+    .zc-row { display: flex; align-items: center; gap: var(--zc-sp-2); flex-wrap: wrap; }
+    .zc-col { display: flex; flex-direction: column; gap: var(--zc-sp-2); }
+    .zc-stack { display: flex; flex-direction: column; gap: var(--zc-sp-3); }
+    .zc-actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--zc-sp-2); }
+    .zc-spacer { flex: 1 1 auto; }
+    .zc-muted { color: var(--zc-text-2); }
+    .zc-mono { font-family: var(--zc-mono); }
+    .zc-truncate { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .zc-scroll { min-height: 0; overflow: auto; }
+    .zc-gap-1 { gap: var(--zc-sp-1); }
+    .zc-gap-2 { gap: var(--zc-sp-2); }
+    .zc-gap-3 { gap: var(--zc-sp-3); }
+    .zc-gap-4 { gap: var(--zc-sp-4); }
+
+    /* ---- 顶栏 ---- */
+    .zc-topbar__brand { display: flex; align-items: baseline; gap: var(--zc-sp-2); min-width: 0; }
+    .zc-topbar__title { font-size: var(--zc-fs-lg); font-weight: 700; white-space: nowrap; }
+    .zc-topbar__project { min-width: 0; overflow: hidden; color: var(--zc-text-2); font-size: var(--zc-fs-sm); text-overflow: ellipsis; white-space: nowrap; }
+    .zc-topbar__project-wrap { position: relative; }
+    .zc-project-popover { position: absolute; top: 38px; left: 0; z-index: 1100; min-width: 220px; }
+    .zc-runtime--warn { border-color: var(--zc-warn); color: var(--zc-warn); }
+
+    /* ---- 项目列表 ---- */
+    .zc-sidebar__head { display: flex; align-items: center; justify-content: space-between; gap: var(--zc-sp-2); }
+    .zc-sidebar__title { margin: 0; color: var(--zc-text-2); font-size: var(--zc-fs-sm); font-weight: 600; }
+    .zc-project-list { display: flex; flex-direction: column; gap: var(--zc-sp-1); margin: 0; padding: 0; list-style: none; }
+    .zc-project-item { position: relative; }
+    .zc-project-item__row { display: flex; align-items: flex-start; gap: var(--zc-sp-1); }
+    .zc-project-item__main {
+      display: flex;
+      flex: 1 1 auto;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 2px;
+      min-width: 0;
+      padding: var(--zc-sp-2);
+      border: 1px solid var(--zc-transparent);
+      border-radius: var(--zc-radius);
+      background: var(--zc-transparent);
+      color: var(--zc-text);
+      font: inherit;
+      text-align: left;
+      cursor: pointer;
+    }
+    .zc-project-item__main:hover { background: var(--zc-surface); }
+    .zc-project-item--active .zc-project-item__main { border-color: var(--zc-accent); background: var(--zc-accent-soft); }
+    .zc-project-item__name { display: block; align-self: stretch; font-size: var(--zc-fs-sm); font-weight: 600; }
+    .zc-project-item__meta { display: block; align-self: stretch; color: var(--zc-text-2); font-size: var(--zc-fs-xs); }
+    .zc-project-item .zc-menu { top: 34px; right: 0; left: auto; }
+
+    /* ---- 步骤导航 ---- */
+    .zc-stepnav {
+      display: flex;
+      align-items: stretch;
+      gap: var(--zc-sp-1);
+      padding: var(--zc-sp-2) var(--zc-sp-4);
+      border-bottom: 1px solid var(--zc-border);
+      background: var(--zc-bg);
+      overflow-x: auto;
+    }
+    .zc-stepnav__item {
+      display: flex;
+      flex: 0 0 auto;
+      align-items: center;
+      gap: var(--zc-sp-1);
+      padding: var(--zc-sp-1) var(--zc-sp-2);
+      border: 1px solid var(--zc-transparent);
+      border-radius: var(--zc-radius);
+      background: var(--zc-transparent);
+      color: var(--zc-text);
+      font: inherit;
+      font-size: var(--zc-fs-sm);
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    .zc-stepnav__item:hover { background: var(--zc-surface); }
+    .zc-stepnav__item--active { border-color: var(--zc-accent); background: var(--zc-accent-soft); }
+    .zc-stepnav__num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: var(--zc-surface-2);
+      color: var(--zc-text-2);
+      font-size: var(--zc-fs-xs);
+    }
+    .zc-stepnav__item--active .zc-stepnav__num { background: var(--zc-accent); color: var(--zc-bg); }
+    .zc-stepnav__optional { font-size: var(--zc-fs-xs); }
+
+    /* ---- 欢迎页 ---- */
+    .zc-welcome {
+      display: flex;
+      flex: 1 1 auto;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: var(--zc-sp-3);
+      padding: var(--zc-sp-6);
+      text-align: center;
+    }
+    .zc-welcome__title { margin: 0; font-size: var(--zc-fs-xl); font-weight: 600; }
+    .zc-welcome__desc { max-width: 560px; margin: 0; color: var(--zc-text-2); font-size: var(--zc-fs-md); }
+    .zc-welcome__actions { display: flex; align-items: center; gap: var(--zc-sp-2); margin-top: var(--zc-sp-2); }
+
+    /* ---- 任务栏与日志 ---- */
+    .zc-taskbar {
+      grid-area: task;
+      display: flex;
+      align-items: center;
+      gap: var(--zc-sp-3);
+      padding: var(--zc-sp-2) var(--zc-sp-4);
+      border-top: 1px solid var(--zc-border);
+      background: var(--zc-surface);
+    }
+    .zc-taskbar__main { display: flex; flex: 1 1 auto; flex-direction: column; gap: var(--zc-sp-1); min-width: 0; }
+    .zc-taskbar__row { display: flex; align-items: center; gap: var(--zc-sp-2); min-width: 0; }
+    .zc-taskbar__label { font-size: var(--zc-fs-sm); font-weight: 600; }
+    .zc-taskbar__status,
+    .zc-taskbar__count,
+    .zc-taskbar__current { color: var(--zc-text-2); font-size: var(--zc-fs-xs); }
+    .zc-taskbar__summary { font-size: var(--zc-fs-sm); }
+    .zc-taskbar__actions { display: flex; flex: 0 0 auto; align-items: center; gap: var(--zc-sp-2); }
+    .zc-taskbar .zc-progress { min-width: 220px; }
+    .zc-task-log {
+      max-height: 50vh;
+      padding: var(--zc-sp-2);
+      border: 1px solid var(--zc-border-2);
+      border-radius: var(--zc-radius);
+      background: var(--zc-surface);
+      overflow: auto;
+      font-size: var(--zc-fs-xs);
+    }
+    .zc-task-log__line { white-space: pre-wrap; word-break: break-all; }
+
+    /* ---- 窄屏：项目列表收进顶栏下拉，抽屉全屏 ---- */
+    @media (max-width: 899px) {
+      .zc-app {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-areas: "top" "main" "task";
+      }
+      .zc-sidebar--narrow { display: none; }
+      .zc-project-popover { display: block; }
+      .zc-drawer-area { display: none; }
+      .zc-overlay:has(> .zc-drawer) { padding: 0; }
+      .zc-drawer {
+        width: 100vw !important;
+        height: 100vh;
+        max-width: 100vw;
+        max-height: 100vh;
+        border: 0;
+      }
+    }
+    @media (min-width: 900px) {
+      .zc-project-popover { display: none; }
+    }
+
+    /* ---- 更窄：步骤导航横向滚动，表格改卡片 ---- */
+    @media (max-width: 599px) {
+      .zc-topbar { padding: 0 var(--zc-sp-2); }
+      .zc-stepnav { padding: var(--zc-sp-2); }
+      .zc-workspace { padding: var(--zc-sp-2); }
+      .zc-table--cards thead { display: none; }
+      .zc-table--cards tbody tr {
+        display: block;
+        margin-bottom: var(--zc-sp-2);
+        border: 1px solid var(--zc-border);
+        border-radius: var(--zc-radius);
+        overflow: hidden;
+      }
+      .zc-table--cards .zc-table__cell {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: var(--zc-sp-2);
+        border-bottom: 1px solid var(--zc-border-2);
+        text-align: right;
+      }
+      .zc-table--cards .zc-table__cell::before {
+        content: attr(data-label);
+        color: var(--zc-text-2);
+        text-align: left;
+      }
+      .zc-table--cards tbody tr .zc-table__cell:last-child { border-bottom: 0; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .zc-app *,
+      .zc-app *::before,
+      .zc-app *::after {
+        animation: none !important;
+        transition: none !important;
+        scroll-behavior: auto !important;
+      }
+    }
+    `;
 
     // ---- 10-ui-basic.js ----
     // 基础控件：按钮、字段、输入、下拉、复选框与开关。
@@ -1912,6 +2182,737 @@ window.__ModuleLoader__.load({
         ),
       );
     }
+
+    // ---- 20-shell.js ----
+    // T27 外壳：顶栏、项目列表、步骤导航、工作区、欢迎页与对话框挂载。
+    // 源文件共享同一 factory 作用域，不写 import/export。
+    // STEP_PAGES / STEP_ACTIONS 由 T28 的页面文件写入，用 var 保证提升。
+    var STEP_PAGES = {};
+    var STEP_ACTIONS = {};
+
+    function stepPageOf(stepKey) {
+      return typeof STEP_PAGES[stepKey] === "function" ? STEP_PAGES[stepKey] : null;
+    }
+    const STEPS = [{ key: "config", label: "配置" }, { key: "design", label: "用例" },
+      { key: "apitest", label: "接口", optional: true }, { key: "review", label: "评审" },
+      { key: "report", label: "报告" }];
+    const STEP_DESCRIPTIONS = Object.freeze({
+      config: "填写被测系统的信息，保存后可以测试连接。", design: "扫描页面、生成并定稿测试用例。",
+      apitest: "扫描后端接口并发送请求验证。", review: "在真实浏览器里执行用例并录制证据。",
+      report: "汇总评审结果，生成可下载的报告。",
+    });
+    const UNLOCK_TARGET = Object.freeze({ design: "config", apitest: "config", review: "design", report: "review" });
+    const LAST_PROJECT_KEY = "zc.lastProjectId";
+    const LAST_STEP_KEY = "zc.lastStep";
+
+    function stepOf(key) { return STEPS.find(step => step.key === key) || null; }
+
+    function stepLabelOf(key) { const step = stepOf(key); return step ? step.label : key; }
+
+    /** 浏览器本地记录：读写都包 try/catch，失败只告警，不影响主流程。 */
+    function readLocalStorage(key) {
+      try {
+        if (typeof window === "undefined" || !window.localStorage) return "";
+        const value = window.localStorage.getItem(key);
+        return typeof value === "string" ? value : "";
+      } catch (error) {
+        console.warn("[zhice] 读取浏览器本地记录失败：", error);
+        return "";
+      }
+    }
+
+    function writeLocalStorage(key, value) {
+      try {
+        if (typeof window === "undefined" || !window.localStorage) return;
+        window.localStorage.setItem(key, String(value));
+      } catch (error) {
+        console.warn("[zhice] 写入浏览器本地记录失败：", error);
+      }
+    }
+
+    function readStoredStep() {
+      const value = readLocalStorage(LAST_STEP_KEY);
+      return stepOf(value) ? value : "config";
+    }
+    /** 阶段状态既支持 project.get 的对象结构，也支持列表摘要的字符串结构。 */
+    function stageStatusOf(project, key) {
+      const stage = project && project.stages ? project.stages[key] : null;
+      if (typeof stage === "string" && STAGE_LABELS[stage]) return stage;
+      if (stage && typeof stage.status === "string" && STAGE_LABELS[stage.status]) return stage.status;
+      return "todo";
+    }
+    /** 项目列表里的"当前最需要关注的阶段"：需更新 → 进行中 → 待开始。 */
+
+    function stageSummaryText(project) {
+      let text = "全部完成";
+      let found = false;
+      for (const target of ["stale", "in_progress", "todo"]) {
+        for (const step of STEPS) {
+          if (stageStatusOf(project, step.key) !== target) continue;
+          text = `${step.label} ${STAGE_LABELS[target]}`;
+          found = true;
+          break;
+        }
+        if (found) break;
+      }
+      if (!found && STEPS.every(step => stageStatusOf(project, step.key) === "locked")) text = "配置 待开始";
+      const lastReview = project && project.lastReview;
+      if (lastReview) text = `${text} · 通过率 ${formatPassRate(lastReview.passRate)}`;
+      return text;
+    }
+
+    function hasRunningTask(projectId, tasks) {
+      return (tasks || []).some(task => task && task.projectId === projectId
+        && (task.status === "queued" || task.status === "running"));
+    }
+
+    function runningTaskIdOf(projectId, tasks) {
+      const task = (tasks || []).find(item => item && item.projectId === projectId
+        && (item.status === "queued" || item.status === "running"));
+      return task ? task.id : "";
+    }
+    function summaryStagesOf(project) { const stages = {}; for (const step of STEPS) stages[step.key] = stageStatusOf(project, step.key); return stages; }
+
+    function useMediaQuery(query) {
+      const [matches, setMatches] = useState(() => {
+        if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
+        return window.matchMedia(query).matches;
+      });
+      useEffect(() => {
+        if (typeof window === "undefined" || typeof window.matchMedia !== "function") return undefined;
+        const media = window.matchMedia(query);
+        const onChange = event => setMatches(event.matches);
+        setMatches(media.matches);
+        if (typeof media.addEventListener === "function") media.addEventListener("change", onChange);
+        else if (typeof media.addListener === "function") media.addListener(onChange);
+        return () => {
+          if (typeof media.removeEventListener === "function") media.removeEventListener("change", onChange);
+          else if (typeof media.removeListener === "function") media.removeListener(onChange);
+        };
+      }, [query]);
+      return matches;
+    }
+    function TopBar(props) {
+      const { project, runtime, onOpenSettings, onSelectProject, onNewProject, projects, narrow } = props || {};
+      const [menuOpen, setMenuOpen] = useState(false);
+      const known = runtime !== null && runtime !== undefined;
+      const ready = known && runtime.ready === true;
+      const runtimeText = !known ? "运行环境：检查中" : (ready ? "运行环境：可用" : "运行环境：未安装");
+      return h("header", { className: "zc-topbar" },
+        h("div", { className: "zc-topbar__brand" },
+          h("span", { className: "zc-topbar__title" }, "智测工坊"),
+          h("span", { className: "zc-topbar__project" },
+            project ? `· ${project.name || "未命名项目"}` : "· 还没有项目")),
+        narrow ? h("div", { className: "zc-topbar__project-wrap" },
+          h(Button, {
+            variant: "text", zcId: "top.projectMenu", title: "切换项目",
+            onClick: () => setMenuOpen(value => !value),
+          }, project ? `${project.name || "未命名项目"} ▾` : "选择项目 ▾"),
+          h(NarrowProjectMenu, {
+            open: menuOpen, projects: projects || [], currentId: project ? project.id : "",
+            onSelect: id => { setMenuOpen(false); onSelectProject(id); },
+            onNew: () => { setMenuOpen(false); onNewProject(); },
+            onClose: () => setMenuOpen(false),
+          })) : null,
+        h("div", { className: "zc-spacer" }),
+        h(Button, {
+          variant: "default", className: known && !ready ? "zc-runtime--warn" : "", zcId: "top.runtime",
+          title: known && !ready ? "点击打开设置里的运行环境页" : undefined,
+          onClick: () => onOpenSettings("runtime"),
+        }, runtimeText),
+        h(Button, { variant: "default", zcId: "top.settings", onClick: () => onOpenSettings("models") }, "设置"),
+      );
+    }
+
+    function NarrowProjectMenu(props) {
+      const { open, projects, currentId, onSelect, onNew, onClose } = props || {};
+      if (!open) return null;
+      const items = (projects || []).map(project => ({
+        id: project.id,
+        label: project.id === currentId ? `${project.name || "未命名项目"}（当前）` : (project.name || "未命名项目"),
+        zcId: `nav.project.${project.id}`,
+        onSelect: () => onSelect(project.id),
+      }));
+      items.push({ id: "new", label: "新建项目", zcId: "nav.newProject", onSelect: onNew });
+      return h("div", { className: "zc-project-popover" },
+        h(Menu, { open: true, items, onClose, zcId: "nav.projectMenu", label: "项目列表" }));
+    }
+
+    function ProjectList(props) {
+      const { projects, currentId, tasks, onSelect, onNew, onDelete, onRename, narrow } = props || {};
+      const [menuFor, setMenuFor] = useState("");
+      const list = projects || [];
+      return h("aside", { className: `zc-sidebar${narrow ? " zc-sidebar--narrow" : ""}`, "aria-label": "项目列表" },
+        h("div", { className: "zc-sidebar__head" },
+          h("h2", { className: "zc-sidebar__title" }, "项目"),
+          h(Button, { variant: "primary", zcId: "nav.newProject", onClick: onNew }, "新建项目")),
+        list.length === 0
+          ? h(Empty, { title: "还没有项目", description: "新建项目后，这里会列出全部项目。" })
+          : h("ul", { className: "zc-project-list" }, list.map(project => {
+            const active = project.id === currentId;
+            const busy = hasRunningTask(project.id, tasks);
+            return h("li", { key: project.id, className: `zc-project-item${active ? " zc-project-item--active" : ""}` },
+              h("div", { className: "zc-project-item__row" },
+                h("button", {
+                  type: "button", className: "zc-project-item__main", "data-zc-id": "nav.project",
+                  "aria-current": active ? "true" : undefined, title: project.name || "未命名项目",
+                  onClick: () => onSelect(project.id),
+                },
+                h("span", { className: "zc-project-item__name zc-truncate" }, project.name || "未命名项目"),
+                h("span", { className: "zc-project-item__meta zc-truncate" }, stageSummaryText(project))),
+                h(IconButton, {
+                  ariaLabel: "项目菜单", title: "项目菜单", zcId: `nav.projectMenu.${project.id}`,
+                  onClick: () => setMenuFor(value => (value === project.id ? "" : project.id)),
+                }, "⋯")),
+              menuFor === project.id ? h(Menu, {
+                open: true, zcId: "nav.projectMenu", label: "项目操作", onClose: () => setMenuFor(""),
+                items: [
+                  { id: "rename", label: "重命名…", zcId: "nav.projectMenu.rename",
+                    onSelect: () => { setMenuFor(""); onRename(project); } },
+                  { id: "delete", label: "删除项目…", zcId: "nav.projectMenu.delete", danger: true,
+                    disabled: busy, disabledReason: "项目还有运行中的任务，等任务结束或先停止任务。",
+                    title: busy ? "项目还有运行中的任务" : undefined,
+                    onSelect: () => { setMenuFor(""); onDelete(project); } },
+                ],
+              }) : null);
+          })));
+    }
+    function StepNav(props) {
+      const { project, currentStep, onSelect } = props || {};
+      return h("nav", { className: "zc-stepnav", "aria-label": "步骤导航" },
+        STEPS.map((step, index) => {
+          const status = project ? stageStatusOf(project, step.key) : "todo";
+          const active = step.key === currentStep;
+          return h("button", {
+            key: step.key, type: "button",
+            className: `zc-stepnav__item${active ? " zc-stepnav__item--active" : ""}`,
+            "data-zc-id": `nav.step.${step.key}`, "aria-current": active ? "step" : undefined,
+            onClick: () => onSelect(step.key),
+          },
+          h("span", { className: "zc-stepnav__num", "aria-hidden": "true" }, String(index + 1)),
+          h("span", { className: "zc-stepnav__name" }, step.label),
+          step.optional ? h("span", { className: "zc-stepnav__optional zc-muted" }, "可选") : null,
+          h(StageBadge, { status }));
+        }));
+    }
+
+    function stageNotice(step, status, onNavigateStep) {
+      const targetKey = status === "locked"
+        ? (UNLOCK_TARGET[step.key] || "config")
+        : (step.key === "review" || step.key === "report" ? "design" : step.key);
+      const targetLabel = stepLabelOf(targetKey);
+      const title = `「${step.label}」${STAGE_LABELS[status]}`;
+      let body = status === "locked"
+        ? `先完成「${targetLabel}」，这一步才能继续。`
+        : `上游数据有改动，请先更新「${targetLabel}」再回来。`;
+      if (step.key === "apitest" && status === "locked") {
+        body = "配置里填写后端地址后才能做接口测试；接口测试是可选步骤，也可以直接去评审。";
+      }
+      const actionText = status === "locked" ? `去完成${targetLabel}` : `去更新${targetLabel}`;
+      return h(Notice, {
+        tone: "warn", title, zcId: `workspace.notice.${step.key}`,
+        action: h(Button, {
+          variant: "default", zcId: `workspace.notice.${step.key}.go`,
+          onClick: () => onNavigateStep(targetKey),
+        }, actionText),
+      }, body);
+    }
+
+    function Workspace(props) {
+      const { project, step, refreshToken, onNavigateStep, onOpenSettings, openTask, ctx } = props || {};
+      const [localRefresh, setLocalRefresh] = useState(0);
+      const status = project ? stageStatusOf(project, step.key) : "todo";
+      const Page = stepPageOf(step.key);
+      const Actions = typeof STEP_ACTIONS[step.key] === "function" ? STEP_ACTIONS[step.key] : null;
+      const showNotice = Boolean(project) && (status === "locked" || status === "stale");
+      return h("section", { className: "zc-workspace", "aria-label": step.label },
+        h("div", { className: "zc-workspace__head" },
+          h("div", { className: "zc-workspace__heading" },
+            h("h1", { className: "zc-workspace__title" }, step.label),
+            h("p", { className: "zc-workspace__desc zc-muted" }, STEP_DESCRIPTIONS[step.key] || "")),
+          h("div", { className: "zc-workspace__actions" },
+            Actions ? h(Actions, { project, step, openTask, onNavigateStep, onOpenSettings }) : null)),
+        showNotice ? stageNotice(step, status, onNavigateStep) : null,
+        h("div", { className: "zc-workspace__body" },
+          Page ? h(Page, {
+            project, refreshToken: refreshToken + localRefresh, openTask, onNavigateStep, onOpenSettings,
+            onComplete: () => setLocalRefresh(value => value + 1), ctx,
+          }) : h(Empty, { title: "这个页面正在改版", description: "后续任务会接入该步骤的界面。" })));
+    }
+
+    function WelcomePage(props) {
+      const { onNew, onCheckRuntime } = props || {};
+      return h("div", { className: "zc-welcome" },
+        h("h1", { className: "zc-welcome__title" }, "开始第一个测试项目"),
+        h("p", { className: "zc-welcome__desc" },
+          "选择被测系统的源码目录，填写访问地址，就可以开始扫描页面和生成用例。"),
+        h("div", { className: "zc-welcome__actions" },
+          h(Button, { variant: "primary", zcId: "nav.newProject", onClick: onNew }, "新建项目")),
+        h(Button, { variant: "text", zcId: "welcome.runtime", onClick: onCheckRuntime }, "先检查运行环境"));
+    }
+
+    function RenameProjectDialog(props) {
+      const { open, project, onClose, onSaved } = props || {};
+      const [name, setName] = useState(project && project.name ? project.name : "");
+      const [error, setError] = useState("");
+      const [busy, setBusy] = useState(false);
+      useEffect(() => { setName(project && project.name ? project.name : ""); setError(""); }, [open, project && project.id]);
+      const save = async () => {
+        const trimmed = name.trim();
+        if (!trimmed) { setError("项目名称不能为空。"); return; }
+        setBusy(true); setError("");
+        let updated = null;
+        try { updated = await api("project.update", { projectId: project.id, patch: { name: trimmed } }); }
+        catch (requestError) { setError(apiErrorMessage(requestError)); }
+        finally { setBusy(false); }
+        if (updated && typeof onSaved === "function") await onSaved(updated);
+      };
+      const footer = h(Fragment, null,
+        h(Button, { onClick: onClose, disabled: busy, disabledReason: "正在保存。" }, "取消"),
+        h(Button, {
+          variant: "primary", zcId: "project.rename.save", onClick: save,
+          disabled: busy || !name.trim(), disabledReason: "请填写项目名称。",
+        }, busy ? "保存中…" : "保存"));
+      return h(Dialog, { open: Boolean(open), title: "重命名项目", onClose, width: 420, footer, zcId: "project.rename" },
+        h(Field, { label: "项目名称", error, required: true },
+          h(TextInput, {
+            value: name, maxLength: 40, autoFocus: true, zcId: "project.rename.name",
+            onChange: event => setName(event.target.value),
+          })));
+    }
+
+    function App(props) {
+      const { ctx } = props || {};
+      const [boot, setBoot] = useState({ loading: true, error: null, settings: null, projects: [], runtime: null, tasks: [] });
+      const [currentProjectId, setCurrentProjectId] = useState("");
+      const [project, setProject] = useState(null);
+      const [currentStep, setCurrentStep] = useState(readStoredStep);
+      const [activeTaskId, setActiveTaskId] = useState("");
+      const [dialog, setDialog] = useState(null);
+      const [refreshToken, setRefreshToken] = useState(0);
+      const [deleteBusy, setDeleteBusy] = useState(false);
+      const narrow = useMediaQuery("(max-width: 899px)");
+      const mountedRef = useRef(true);
+      const loadProject = useCallback(async projectId => {
+        if (!projectId) { setProject(null); return null; }
+        try {
+          const data = await api("project.get", { projectId });
+          if (!mountedRef.current) return null;
+          setProject(data);
+          setBoot(previous => ({ ...previous, projects: previous.projects.map(item => (item.id === data.id ? { ...item, stages: summaryStagesOf(data) } : item)) }));
+          return data;
+        } catch (error) {
+          if (!mountedRef.current) return null;
+          setProject(null);
+          showToast(`项目数据读取失败：${apiErrorMessage(error)}`, { tone: "err" });
+          return null;
+        }
+      }, []);
+      const loadBootstrap = useCallback(async options => {
+        const showLoading = !options || options.showLoading !== false;
+        if (showLoading) setBoot(previous => ({ ...previous, loading: true, error: null }));
+        try {
+          const data = await api("app.bootstrap");
+          if (!mountedRef.current) return;
+          const settings = data.settings && typeof data.settings === "object" ? data.settings : {};
+          const projects = Array.isArray(data.projects) ? data.projects : [];
+          const tasks = Array.isArray(data.tasks) ? data.tasks : [];
+          setBoot({ loading: false, error: null, settings, projects, runtime: data.runtime || null, tasks });
+          const stored = readLocalStorage(LAST_PROJECT_KEY);
+          const settingsId = settings.ui && typeof settings.ui.lastProjectId === "string" ? settings.ui.lastProjectId : "";
+          const exists = id => projects.some(item => item.id === id);
+          let nextId = "";
+          if (stored && exists(stored)) nextId = stored;
+          else if (settingsId && exists(settingsId)) nextId = settingsId;
+          else if (projects.length > 0) nextId = projects[0].id;
+          setCurrentProjectId(nextId);
+          setCurrentStep(readStoredStep());
+          setActiveTaskId(nextId ? runningTaskIdOf(nextId, tasks) : "");
+          if (nextId) { writeLocalStorage(LAST_PROJECT_KEY, nextId); await loadProject(nextId); }
+          else setProject(null);
+        } catch (error) {
+          if (!mountedRef.current) return;
+          if (showLoading) setBoot(previous => ({ ...previous, loading: false, error }));
+          else showToast(apiErrorMessage(error), { tone: "err" });
+        }
+      }, [loadProject]);
+      useEffect(() => {
+        mountedRef.current = true;
+        loadBootstrap();
+        return () => { mountedRef.current = false; };
+      }, [loadBootstrap]);
+      const selectProject = useCallback(async projectId => {
+        if (!projectId) return;
+        setCurrentProjectId(projectId);
+        setActiveTaskId(runningTaskIdOf(projectId, boot.tasks));
+        writeLocalStorage(LAST_PROJECT_KEY, projectId);
+        await loadProject(projectId);
+      }, [boot.tasks, loadProject]);
+      const selectStep = useCallback(stepKey => {
+        if (!stepOf(stepKey)) return;
+        setCurrentStep(stepKey);
+        writeLocalStorage(LAST_STEP_KEY, stepKey);
+      }, []);
+      const openTask = useCallback(taskId => { if (taskId) setActiveTaskId(String(taskId)); }, []);
+      const refreshTasks = useCallback(async () => {
+        try {
+          const tasks = await api("task.list");
+          if (mountedRef.current) setBoot(previous => ({ ...previous, tasks: Array.isArray(tasks) ? tasks : [] }));
+        } catch (error) {
+          if (mountedRef.current) showToast(apiErrorMessage(error), { tone: "err" });
+        }
+      }, []);
+      const onTaskSettled = useCallback(() => {
+        setRefreshToken(value => value + 1);
+        refreshTasks();
+        if (currentProjectId) loadProject(currentProjectId);
+      }, [currentProjectId, loadProject, refreshTasks]);
+      const openSettings = useCallback(tab => setDialog({ type: "settings", payload: { tab: tab || "models" } }), []);
+      const closeDialog = useCallback(() => setDialog(null), []);
+      const openNewProject = useCallback(() => setDialog({ type: "newProject", payload: {} }), []);
+      const requestRename = useCallback(target => setDialog({ type: "renameProject", payload: { project: target } }), []);
+      const requestDelete = useCallback(async target => {
+        try {
+          const preview = await api("project.deletePreview", { projectId: target.id });
+          setDialog({ type: "deleteProject", payload: { ...preview, projectId: target.id } });
+        } catch (error) {
+          showToast(apiErrorMessage(error), { tone: "err" });
+        }
+      }, []);
+      const handleCreated = useCallback(async created => {
+        setDialog(null);
+        const id = typeof created === "string" ? created : (created && created.id ? created.id : "");
+        await loadBootstrap({ showLoading: false });
+        if (!id) return;
+        setCurrentProjectId(id);
+        setCurrentStep("design");
+        writeLocalStorage(LAST_PROJECT_KEY, id);
+        writeLocalStorage(LAST_STEP_KEY, "design");
+        setActiveTaskId("");
+        await loadProject(id);
+      }, [loadBootstrap, loadProject]);
+      const handleRenamed = useCallback(async () => {
+        setDialog(null);
+        await loadBootstrap({ showLoading: false });
+        showToast("已保存", { tone: "ok" });
+      }, [loadBootstrap]);
+      const handleDeleted = useCallback(async projectId => {
+        setDialog(null);
+        if (projectId === currentProjectId) {
+          setProject(null); setCurrentProjectId(""); setActiveTaskId("");
+          writeLocalStorage(LAST_PROJECT_KEY, "");
+        }
+        await loadBootstrap({ showLoading: false });
+        showToast("已删除项目", { tone: "ok" });
+      }, [currentProjectId, loadBootstrap]);
+      const confirmDelete = useCallback(async () => {
+        if (!dialog || dialog.type !== "deleteProject") return;
+        setDeleteBusy(true);
+        try {
+          await api("project.delete", {
+            projectId: dialog.payload.projectId, confirmToken: dialog.payload.confirmToken,
+          });
+          await handleDeleted(dialog.payload.projectId);
+        } catch (error) {
+          showToast(apiErrorMessage(error), { tone: "err" });
+        } finally {
+          if (mountedRef.current) setDeleteBusy(false);
+        }
+      }, [dialog, handleDeleted]);
+      const handleTaskDismiss = useCallback(() => setActiveTaskId(""), []);
+      let dialogView = null;
+      if (dialog && dialog.type === "settings") {
+        dialogView = typeof SettingsDialog === "function"
+          ? h(SettingsDialog, { open: true, ctx, tab: dialog.payload.tab, initialTab: dialog.payload.tab, onClose: closeDialog })
+          : h(Dialog, { open: true, title: "设置", onClose: closeDialog, width: 520, footer: h(Button, { onClick: closeDialog }, "关闭") },
+            h(Notice, { tone: "info", title: "设置页面正在改版" }, "后续任务会接入设置页。现在可以先在项目配置里填写需要的信息。"));
+      } else if (dialog && dialog.type === "newProject") {
+        dialogView = typeof NewProjectDialog === "function"
+          ? h(NewProjectDialog, { open: true, ctx, onClose: closeDialog, onCreated: handleCreated })
+          : h(Dialog, { open: true, title: "新建项目", onClose: closeDialog, width: 520, footer: h(Button, { onClick: closeDialog }, "关闭") },
+            h(Notice, { tone: "warn", title: "暂时不可用" }, "新建项目表单正在改版，后续任务会接入。"));
+      } else if (dialog && dialog.type === "deleteProject") {
+        const payload = dialog.payload;
+        const counts = payload.counts || {};
+        dialogView = typeof DeleteProjectDialog === "function"
+          ? h(DeleteProjectDialog, { open: true, preview: payload, onClose: closeDialog, onDeleted: () => handleDeleted(payload.projectId) })
+          : h(ConfirmDialog, {
+            open: true, title: "删除项目", danger: true, confirmText: "删除", busy: deleteBusy,
+            onCancel: closeDialog, onConfirm: confirmDelete,
+            description: `将删除项目「${payload.name || "未命名项目"}」的全部数据：用例 ${formatNumber(counts.cases)} 条、`
+              + `评审记录 ${formatNumber(counts.reviewRuns)} 次、报告 ${formatNumber(counts.reports)} 份、截图和录屏共 `
+              + `${formatBytes(payload.sizeBytes)}。源码目录不会被删除。此操作不能撤销。`,
+          });
+      } else if (dialog && dialog.type === "renameProject") {
+        dialogView = h(RenameProjectDialog, {
+          open: true, project: dialog.payload.project, onClose: closeDialog, onSaved: handleRenamed,
+        });
+      }
+      if (boot.loading) {
+        return h("div", { className: "zc-app" },
+          h("main", { className: "zc-main zc-main--center" },
+            h(Empty, { title: "正在载入智测工坊", description: "正在读取项目和运行环境状态。" })),
+          h(ToastViewport));
+      }
+      if (boot.error) {
+        return h("div", { className: "zc-app" },
+          h("main", { className: "zc-main zc-main--center" },
+            h(ErrorBox, { error: boot.error, onRetry: () => loadBootstrap() })),
+          h(ToastViewport));
+      }
+      const topbar = h(TopBar, {
+        project, runtime: boot.runtime, projects: boot.projects, narrow,
+        onSelectProject: selectProject, onNewProject: openNewProject, onOpenSettings: openSettings,
+      });
+      const taskbar = activeTaskId ? h(TaskBarHost, { ctx, activeTaskId, onTaskSettled, onDismiss: handleTaskDismiss }) : null;
+      if (boot.projects.length === 0) {
+        return h("div", { className: "zc-app" }, topbar,
+          h("main", { className: "zc-main" },
+            h(WelcomePage, { onNew: openNewProject, onCheckRuntime: () => openSettings("runtime") })),
+          dialogView, h(ToastViewport));
+      }
+      const step = stepOf(currentStep) || STEPS[0];
+      return h("div", { className: "zc-app" }, topbar,
+        narrow ? null : h(ProjectList, {
+          projects: boot.projects, currentId: currentProjectId, tasks: boot.tasks, narrow,
+          onSelect: selectProject, onNew: openNewProject, onDelete: requestDelete, onRename: requestRename,
+        }),
+        h("main", { className: "zc-main" },
+          h(StepNav, { project, currentStep: step.key, onSelect: selectStep }),
+          h(Workspace, {
+            project, step, refreshToken, onNavigateStep: selectStep, onOpenSettings: openSettings, openTask, ctx,
+          })),
+        taskbar, dialogView, h(ToastViewport));
+    }
+
+    // ---- 21-taskbar.js ----
+    // T27 任务栏：当前任务进度、日志弹窗与任务结束后的结果摘要。
+    // 轮询统一由 useTask 负责（8.4.9 节）：没有活动任务时这里不发任何请求。
+
+    function taskResultText(task) {
+      if (!task) return "";
+      const done = task.progress ? task.progress.done : 0;
+      switch (task.status) {
+        case "succeeded":
+          return "已完成";
+        case "partial":
+          return "部分完成";
+        case "failed":
+          return `失败：${task.error && task.error.message ? task.error.message : "未知原因"}`;
+        case "cancelled":
+          return `已停止，已完成的 ${formatNumber(done)} 条结果已保留。`;
+        case "interrupted":
+          return "服务重启导致中断";
+        default:
+          return "";
+      }
+    }
+
+    function TaskBar(props) {
+      const { task, stopping, onOpenLog, onStop, onDismiss } = props || {};
+      const dismissRef = useRef(onDismiss);
+      dismissRef.current = onDismiss;
+      const terminal = Boolean(task) && isTaskTerminal(task.status);
+      const taskId = task ? task.id : "";
+      useEffect(() => {
+        if (!terminal) return undefined;
+        const timer = setTimeout(() => {
+          if (typeof dismissRef.current === "function") dismissRef.current();
+        }, 8000);
+        return () => clearTimeout(timer);
+      }, [terminal, taskId]);
+
+      if (!task) return null;
+      const progress = task.progress || {};
+      const summary = terminal ? taskResultText(task) : "";
+      return h(
+        "footer",
+        {
+          className: "zc-taskbar",
+          role: "status",
+          "aria-live": "polite",
+          "data-zc-id": "task.bar",
+        },
+        h(
+          "div",
+          { className: "zc-taskbar__main" },
+          h(
+            "div",
+            { className: "zc-taskbar__row" },
+            h("span", { className: "zc-taskbar__label zc-truncate" }, task.label || "后台任务"),
+            h("span", { className: "zc-taskbar__status" }, STEP_LABELS[task.status] || task.status),
+            progress.total > 0
+              ? h(
+                "span",
+                { className: "zc-taskbar__count" },
+                `${formatNumber(progress.done)} / ${formatNumber(progress.total)}`,
+              )
+              : null,
+            progress.current && !terminal
+              ? h("span", { className: "zc-taskbar__current zc-truncate" }, progress.current)
+              : null,
+          ),
+          terminal
+            ? h("div", { className: "zc-taskbar__summary", "data-zc-id": "task.summary" }, summary)
+            : h(ProgressBar, { done: progress.done, total: progress.total, label: "进度" }),
+        ),
+        h(
+          "div",
+          { className: "zc-taskbar__actions" },
+          h(Button, { zcId: "task.log", onClick: onOpenLog }, "日志"),
+          terminal
+            ? h(Button, { zcId: "task.dismiss", onClick: onDismiss }, "关闭")
+            : h(
+              Button,
+              {
+                variant: "danger",
+                zcId: "task.stop",
+                onClick: onStop,
+                disabled: Boolean(stopping),
+                disabledReason: "正在请求停止任务。",
+              },
+              stopping ? "停止中…" : "停止",
+            ),
+        ),
+      );
+    }
+
+    function TaskLogDialog(props) {
+      const { open, taskId, onClose } = props || {};
+      const [lines, setLines] = useState([]);
+      const [error, setError] = useState(null);
+      useEffect(() => {
+        if (!open || !taskId) {
+          setLines([]);
+          setError(null);
+          return undefined;
+        }
+        let cancelled = false;
+        const load = async () => {
+          try {
+            const current = await api("task.get", { taskId });
+            if (cancelled) return;
+            setLines(Array.isArray(current.logTail) ? current.logTail : []);
+            setError(null);
+          } catch (requestError) {
+            if (!cancelled) setError(requestError);
+          }
+        };
+        load();
+        const timer = setInterval(load, 1000);
+        return () => {
+          cancelled = true;
+          clearInterval(timer);
+        };
+      }, [open, taskId]);
+      return h(
+        Dialog,
+        { open: Boolean(open), title: "任务日志", onClose, width: 720, zcId: "task.log.dialog" },
+        error ? h(ErrorBox, { error }) : null,
+        h(
+          "div",
+          { className: "zc-task-log zc-mono zc-scroll", "aria-live": "polite" },
+          lines.length > 0
+            ? lines.map((line, index) => h(
+              "div",
+              { key: `${index}-${line.slice(0, 24)}`, className: "zc-task-log__line" },
+              line,
+            ))
+            : h("p", { className: "zc-muted" }, "暂无日志。"),
+        ),
+      );
+    }
+
+    function TaskBarHost(props) {
+      const { activeTaskId, onTaskSettled, onDismiss } = props || {};
+      const [logOpen, setLogOpen] = useState(false);
+      const [stopping, setStopping] = useState(false);
+      const settledRef = useRef("");
+      const { task, error, refresh } = useTask(activeTaskId, {
+        onUpdate: current => {
+          if (!current || !isTaskTerminal(current.status)) return;
+          if (settledRef.current === current.id) return;
+          settledRef.current = current.id;
+          if (typeof onTaskSettled === "function") onTaskSettled(current);
+        },
+      });
+
+      useEffect(() => {
+        if (!activeTaskId) {
+          settledRef.current = "";
+          setLogOpen(false);
+          setStopping(false);
+        }
+      }, [activeTaskId]);
+
+      useEffect(() => {
+        if (error) showToast(error, { tone: "err" });
+      }, [error]);
+
+      const stop = useCallback(async () => {
+        if (!task) return;
+        setStopping(true);
+        try {
+          await api("task.cancel", { taskId: task.id });
+          await refresh();
+        } catch (requestError) {
+          showToast(apiErrorMessage(requestError), { tone: "err" });
+        } finally {
+          setStopping(false);
+        }
+      }, [task, refresh]);
+
+      const dismiss = useCallback(() => {
+        setLogOpen(false);
+        if (typeof onDismiss === "function") onDismiss();
+      }, [onDismiss]);
+
+      if (!task) return null;
+      return h(
+        Fragment,
+        null,
+        h(TaskBar, {
+          task,
+          stopping,
+          onOpenLog: () => setLogOpen(true),
+          onStop: stop,
+          onDismiss: dismiss,
+        }),
+        h(TaskLogDialog, {
+          open: logOpen,
+          taskId: task.id,
+          onClose: () => setLogOpen(false),
+        }),
+      );
+    }
+
+    // ---- 99-register.js ----
+    // T27 注册：只注册一个主面板和一个侧边栏入口。
+    // key 沿用 PANEL_KEY（dumate-test-pipeline），保证用户已有的侧边栏入口继续有效。
+    // 注意：不得再注册旧版会话行尾部入口或输入区停靠入口，
+    // 也不得注入样式隐藏会话列表。
+
+    var zcModule = {
+      inject: ["slots", "uiWorkspace"],
+      apply: function apply(ctx) {
+        ensureStyles();
+        ctx.slots.inject("main", function () {
+          return ctx.slots.register({ name: "main", key: PANEL_KEY }, function (props) {
+            return h(App, { ctx: ctx, ...props });
+          });
+        });
+        ctx.slots.inject("sidebar.panellist", function () {
+          return ctx.slots.register({
+            name: "sidebar.panellist",
+            id: PANEL_KEY,
+            order: -20,
+            label: "智测工坊",
+          }, function (props) {
+            return h("span", { "aria-hidden": true, style: { fontSize: props.size } }, "测");
+          });
+        });
+      },
+    };
     return typeof zcModule !== "undefined" ? zcModule : { inject: [], apply: function apply() {} };
   },
 });

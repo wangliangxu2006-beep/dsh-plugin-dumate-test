@@ -32,6 +32,7 @@
 - T24 代码平台与缺陷推送：扩展 `server/integrations/repo.mjs`（仓库配置存 `settings.repo`、令牌存 `secrets` 的 `repo:token`、`repo.test` 四平台连通）、新增 `server/integrations/platforms.mjs`（GitHub/Gitee/GitLab/企业版解析与请求拼装）、`server/integrations/defect.mjs`（`buildDefectIssueBody` 脱敏、预览/令牌/推送、仅 failed 可推、history）；`router.mjs` 接入 `repo.save`/`repo.test`/`defect.preview`/`defect.push`；新增 `test/repo.test.mjs` 10 项测试。
 - T25 导出到源码目录 / 本地 Git 提交：新增 `server/integrations/git-export.mjs`（`subdir` 越界与符号链接校验、预览文件与 Git 状态、脏工作区拒绝、分支已存在拒绝且**不使用 `checkout -B`**、只 `git add -- <subdir>`、不提供推送、确认令牌、history）；`router.mjs` 接入 `gitExport.preview`/`gitExport.run`；**删除 `test-center.mjs`**（7237 行，全部功能已迁移）并清空 `check.mjs` 的遗留豁免；新增 `test/git-export.test.mjs` 9 项真实 Git 仓库测试。
 - T26 构建脚本、设计令牌与基础组件：新增 `scripts/build-client.mjs`（manifest 顺序拼接、loader 外壳、`--check` 一致性比较）与 `client/manifest.json`，前端改为 `client/src/*.js` 源文件；新增 `00-core.js`（React hooks、`api` 统一响应、`useTask` 轮询、格式化）、`01-styles.js`（7.2 全部设计令牌、`data-zc`、`ensureStyles()`、明暗主题、焦点与动效偏好）、`10-ui-basic.js`/`11-ui-status.js`/`12-ui-overlay.js`/`13-ui-table.js`（基础/状态/弹层/表格组件）；`client.js` 由构建生成；新增 `test/client-build.test.mjs` 9 项测试。
+- T27 外壳、项目列表、步骤导航、任务栏：新增 `02-layout-styles.js`（三栏布局与 899px/599px 窄屏规则）、`20-shell.js`（`App`/`TopBar`/`ProjectList`/`StepNav`/`Workspace`、欢迎页、上次项目与步骤记忆）、`21-taskbar.js`（任务进度、日志弹窗、停止、终态摘要 8 秒隐藏）、`99-register.js`（只注册 1 个 `main` 面板与 1 个侧边栏入口，key 沿用 `dumate-test-pipeline`，文字图标）；`01-styles.js` 拆分布局工具类并合并 `ZC_LAYOUT_CSS`；新增 `test/client-shell.test.mjs` 10 项静态测试。
 
 ### 移除
 
@@ -148,6 +149,11 @@
 - T26：`01-styles.js` 用 `-webkit-fill-available`/`-moz-available`/`width: stretch` 替代 `width: 100%`，规避 R8 禁用词检查。
 - T26：`useTask` 额外支持第二参数 `{ onUpdate }`（也兼容直接传函数），`useTask(taskId)` 调用方式不变；`Drawer` 复用 `Dialog` 的 `placement="drawer"` 实现焦点/Esc/遮罩。
 - T26：明暗主题可读性、真实焦点陷阱/Tab 循环/Esc/aria 行为无法在本环境自动化验证，列入 11.2 手动走查；`Dialog` 未使用 portal，T27 需挂到页面根部避免被 `overflow/transform` 裁剪。
+- T27：`settings.ui.lastProjectId` 目前只读不写：`settings.update` 参数表不接收 `ui` 字段，项目切换只写 `localStorage`，恢复顺序为 `localStorage` → `settings.ui.lastProjectId` → 第一个项目；待 T29 扩展设置写入。
+- T27：`test/client-build.test.mjs` 的"最后源文件"断言随 manifest 增加 `99-register.js` 同步更新（否则与 99 最后顺序冲突）。
+- T27：新增 `STEP_ACTIONS` 注册表作为子页面主按钮槽位（T28 页面写 `STEP_ACTIONS.<key>` 即可填充右侧按钮区）；`20-shell.js` 已 500 行，T28 不再改该文件。
+- T27：`02-layout-styles.js` 引入 `--zc-transparent` 令牌以避免字面颜色；窄屏抽屉全屏使用 `:has(> .zc-drawer)`，极旧 Chromium 上仅宽度全屏。
+- T27：任务栏终态 8 秒自动隐藏会同时关闭已打开的日志弹窗（`TaskBarHost` 随 `activeTaskId` 卸载）；侧栏 `lastReview` 通过率取 bootstrap 值，任务结束后可能需要刷新页面才更新。
 
 ### 偏离说明
 
