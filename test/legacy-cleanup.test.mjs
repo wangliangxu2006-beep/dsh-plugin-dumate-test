@@ -135,12 +135,12 @@ test('新代码不再 import 被删除的旧模块', async () => {
   assert.deepEqual(problems, [], `以下文件仍引用被删除的模块：\n${problems.join('\n')}`)
 })
 
-test('check.mjs 的遗留豁免只剩两个待迁移文件', async () => {
+test('check.mjs 的遗留豁免只剩 test-center.mjs', async () => {
   const { LEGACY_EXEMPT } = await import('../scripts/check.mjs')
   assert.deepEqual(
     [...LEGACY_EXEMPT].sort(),
-    ['python/recorder.py', 'test-center.mjs'],
-    'T07 之后只应保留 test-center.mjs 与 python/recorder.py 两个豁免',
+    ['test-center.mjs'],
+    'T21 之后只应保留 test-center.mjs 一个豁免',
   )
 })
 

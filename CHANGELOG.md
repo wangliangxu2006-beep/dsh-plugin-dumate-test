@@ -26,6 +26,7 @@
 - T18 接口失败诊断：新增 `server/apitest/diagnose.mjs`（只诊断失败结果、来源文件:行号、请求/响应摘要、源码前后 40 行、宿主会话优先/模型池退回、`diagnosis[endpointId] = { text, model, generatedBy: 'model', at }`）、`server/apitest/prompts.mjs`（附录 A4 提示词）；`router.mjs` 接入 `apitest.diagnose` 任务；新增 `test/diagnose.test.mjs` 5 项测试。
 - T19 门禁：新增 `server/gate.mjs`（`evaluate` 五态判定严格按 8.3：strict 全跳过为 `pending` 而非 `open`、已执行数为 0 不能放行、`warn`/`off`/`overridden`、按 `startedAt` 取最新运行、放行理由 5~200 字、`ensureReviewAllowed` 供 T22 后端强制）；`router.mjs` 接入 `gate.get`/`gate.override`；新增 `test/gate.test.mjs` 9 项测试。
 - T20 执行步骤生成：新增 `server/review/prompts.mjs`（A3/A5 提示词）、`server/review/steps-gen.mjs`（DOM 白名单抓取、每批 ≤6 条生成、op/选择器/goto 同源/必须含断言校验、失败带问题清单重试 1 次、模型失败不造步骤、`review.aiFixSteps` 只写建议不覆盖）；`router.mjs` 接入 `review.generateSteps`/`review.updateSteps`/`review.aiFixSteps`/`review.getSteps`；新增 `test/steps-gen.test.mjs` 10 项测试（含真实 `dom_probe.py` 冒烟）。
+- T21 录制器改造：`python/recorder.py` 由 1210 行重写为 719 行单条用例协议（stdin 一个用例、stdout 一个结果、stderr 进度）；只保留 3 条放宽规则（`empty_state_visible`/`error_feedback_visible`/`disabled_control`）；删除批量入口、旧放宽、复制截图、`wait_response`、`.bot-message`、数字 401/500 文本匹配；补齐 `select`/`wait_for`/`expect_hidden`/`expect_url`；正向失败识别改为同源 5xx/错误文本/重定向登录页；证据路径 `evidence/<caseId>/{NN.png,video.webm,log.txt}`；`python/recorder.py` 移出 `check.mjs` 豁免；新增 `test/python/recorder.test.mjs` 17 项真实 Chromium 测试（无环境时自动跳过）。
 
 ### 移除
 
@@ -117,6 +118,10 @@
 - T20：`dataDependentIssues` 只作为任务日志软提示、不进入 `validation.ok`（避免误伤合法的列表容器断言）；`hardenSemanticExecSteps` 不再补写固定选择器/登录断言（避免白名单外发明元素）。
 - T20：整批失败时仍写出空 `steps.json`（`items: {}`）以保证界面可读且 `resultRef` 有效，不写任何占位步骤；所有路由合并为一次 `dom_probe.py` 调用。
 - T20：`review.getSteps` 为 T28 界面读取补充（6.4 未列，按 R10）；`steps-gen.mjs` 593 行接近上限，后续扩展需先拆分。
+- T21：移除 `python/recorder.py` 的检查豁免必须同步更新 `test/legacy-cleanup.test.mjs` 的豁免断言（T21 未列该文件，属必要联动改动）。
+- T21：正向用例 `goto` 返回 HTTP ≥400 时该步判 `failed`（沿用旧行为，说明书只规定 5xx 参与正向失败识别）；负向用例不因 4xx 失败。
+- T21（T22 必须遵守）：录制器对负向用例也原样上报 `positiveFailure`，`verdict.judge` 必须按 5.5 以 `negative === false` 过滤；空 `steps` 需判 `not_run`（"没有执行步骤"）。
+- T21：`login.mode` 未用于强制登录顺序，沿用旧实现；`expect_text` 按 5.5 断言整页可见文本、忽略步骤里的 selector（生成器仍会产出 selector）。
 
 ### 偏离说明
 
