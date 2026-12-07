@@ -13,6 +13,8 @@ import { templateHandlers } from './design/template.mjs'
 import { designHandlers } from './design/page-scan.mjs'
 import { loginHandlers } from './login/probe.mjs'
 import { modelsHandlers, settingsHandlers } from './models/handlers.mjs'
+import { reportHandlers } from './report/build.mjs'
+import { downloadResponse, readReportFile, serveEvidence } from './report/media.mjs'
 import { stepsHandlers } from './review/steps-gen.mjs'
 import { reviewHandlers } from './review/run.mjs'
 import {
@@ -280,6 +282,14 @@ export function createRouter(deps = {}) {
     runtime: deps.runtime,
     settings: deps.settings,
   }))
+  Object.assign(routes, reportHandlers({
+    queueOf,
+    queue: deps.queue,
+    log: deps.log,
+    stateDir: deps.stateDir,
+    now: deps.now,
+    callModel: deps.callModel,
+  }))
   Object.assign(routes, modelsHandlers({ ctx: deps.ctx, fetchImpl: deps.fetchImpl, confirm }))
   Object.assign(routes, settingsHandlers({ confirm }))
   if (deps.extraActions && typeof deps.extraActions === 'object') {
@@ -322,15 +332,50 @@ export function createRouter(deps = {}) {
     })
   }
 
-  async function handleGet(url) {
+  /** 证据文件下载（6.5）：保留 serveEvidence 的路径校验与 Range 支持。 */
+  async function evidenceDownloadResponse(params, request) {
+    const projectId = String(params.get('projectId') || '').trim()
+    const runId = String(params.get('runId') || '').trim()
+    const relPath = String(params.get('path') || '').trim()
+    return await serveEvidence({
+      projectId,
+      runId,
+      relPath,
+      rangeHeader: request.headers.get('range'),
+    })
+  }
+
+  /** 报告下载（6.5）：HTML 与 ZIP 都只能作为附件下载。 */
+  async function reportDownloadResponse(params) {
+    const projectId = String(params.get('projectId') || '').trim()
+    if (!projectId) {
+      throw new AppError('BAD_INPUT', '缺少参数 projectId。', '请从报告页面重新发起下载。')
+    }
+    const reportId = String(params.get('reportId') || '').trim()
+    if (!reportId) {
+      throw new AppError('BAD_INPUT', '缺少参数 reportId。', '请从报告页面重新发起下载。')
+    }
+    const format = String(params.get('format') || 'html').toLowerCase()
+    const file = await readReportFile(projectId, reportId, format)
+    return downloadResponse(file)
+  }
+
+  async function handleGet(url, request) {
     if (url.pathname !== WORKBENCH_PATH) {
       throw new AppError('BAD_INPUT', 'GET 请求只支持工作台下载。', '请从界面重新发起下载。')
     }
     if (!url.searchParams.has('download')) {
       throw new AppError('BAD_INPUT', '缺少下载参数 download。', '请从界面重新发起下载。')
     }
-    if (url.searchParams.get('download') === 'cases') {
+    const kind = url.searchParams.get('download')
+    if (kind === 'cases') {
       return await casesDownloadResponse(url.searchParams)
+    }
+    if (kind === 'evidence') {
+      return await evidenceDownloadResponse(url.searchParams, request)
+    }
+    if (kind === 'report') {
+      return await reportDownloadResponse(url.searchParams)
     }
     if (typeof deps.download !== 'function') throw downloadUnavailable()
     const result = await deps.download(url.searchParams)
@@ -381,7 +426,7 @@ export function createRouter(deps = {}) {
   async function handle(request) {
     try {
       const url = new URL(request.url)
-      if (request.method === 'GET') return await handleGet(url)
+      if (request.method === 'GET') return await handleGet(url, request)
       if (request.method === 'POST') return await handlePost(request, url)
       throw new AppError('BAD_INPUT', `不支持的请求方法：${request.method}。`, '请刷新页面后重试。')
     } catch (error) {

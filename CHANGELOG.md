@@ -28,6 +28,7 @@
 - T20 执行步骤生成：新增 `server/review/prompts.mjs`（A3/A5 提示词）、`server/review/steps-gen.mjs`（DOM 白名单抓取、每批 ≤6 条生成、op/选择器/goto 同源/必须含断言校验、失败带问题清单重试 1 次、模型失败不造步骤、`review.aiFixSteps` 只写建议不覆盖）；`router.mjs` 接入 `review.generateSteps`/`review.updateSteps`/`review.aiFixSteps`/`review.getSteps`；新增 `test/steps-gen.test.mjs` 10 项测试（含真实 `dom_probe.py` 冒烟）。
 - T21 录制器改造：`python/recorder.py` 由 1210 行重写为 719 行单条用例协议（stdin 一个用例、stdout 一个结果、stderr 进度）；只保留 3 条放宽规则（`empty_state_visible`/`error_feedback_visible`/`disabled_control`）；删除批量入口、旧放宽、复制截图、`wait_response`、`.bot-message`、数字 401/500 文本匹配；补齐 `select`/`wait_for`/`expect_hidden`/`expect_url`；正向失败识别改为同源 5xx/错误文本/重定向登录页；证据路径 `evidence/<caseId>/{NN.png,video.webm,log.txt}`；`python/recorder.py` 移出 `check.mjs` 豁免；新增 `test/python/recorder.test.mjs` 17 项真实 Chromium 测试（无环境时自动跳过）。
 - T22 评审执行与判定：新增 `server/review/verdict.mjs`（`judge`/`passRate` 唯一实现/`summarize`/`summarizeWithManual`）、`server/review/recorder.mjs`（B1 payload 与结果解析、timeout/crash/invalid_output 分类、证据路径）、`server/review/precheck.mjs`（定稿/门禁/运行环境/目标可达/步骤齐全 5 项固定顺序）、`server/review/run.mjs`（单条进程并发、超时 `reviewTimeoutSec+30`、仅超时/崩溃重试、逐条判定与进度、取消保留已完成、重启恢复、人工改判双统计）；`router.mjs` 接入 `review.run`/`review.getRun`/`review.setManualVerdict`；新增 `test/review-run.test.mjs` 10 项 stub 测试。
+- T23 报告：新增 `server/report/build.mjs`（report.json、按页面统计、失败/有条件/未执行列表、接口摘要、门禁、规则结论、A6 AI 分析与风险校验）、`server/report/html.mjs`（单文件自包含样式、明暗主题、内联 SVG 图表、全部插值 `esc()`）、`server/report/prompts.mjs`（A6 提示词）、`python/make_zip.py`（标准库打包，媒体 STORED）；扩展 `server/report/media.mjs`（内嵌证据上限 120MB、报告 HTML/ZIP 下载、统一响应头）；`router.mjs` 接入 `report.generate`/`report.list`/`report.get` 与 GET `download=report`/`download=evidence`；新增 `test/report.test.mjs` 11 项测试。
 
 ### 移除
 
@@ -127,6 +128,10 @@
 - T22：超时文案里的 N 取实际进程超时（`reviewTimeoutSec + 30`），不是用户设置的 `reviewTimeoutSec`；无已纳入用例/caseIds 指向未纳入用例时前置检查报 `BAD_INPUT`。
 - T22：录制器返回的步骤只有 `not_run` 且无 failed 时保守判 `not_run`；`setManualVerdict` 后端只校验状态与理由，不限制原结果必须已执行（界面按 6.7 表格限制入口）。
 - T22：评审结束显式写 `project.json` 的 `stages.review.status`（读取时仍由 `computeStages` 重算）；默认 `runRecorderProcess` 的真实 Chromium 联调依赖 T21 录制器，T22 测试全部使用 stub。
+- T23：报告 AI 分析复用模型池的 `diagnose` 任务（`ROUTING_TASKS` 只有 4 项，按 R10 不新增任务）；A6 提示词独立成 `server/report/prompts.mjs`（为满足 R7 多拆一个文件）。
+- T23：`make_zip.py` 允许输出到 `<报告目录>/report.zip`，其它位于运行目录/报告目录内部的输出路径一律拒绝。
+- T23：AI 风险校验按"与规则结论完全一致"执行（比最低要求更严格）；规则结论按原始统计计算，JSON 同时保留含人工改判的 `adjusted` 统计并在 HTML 注明。
+- T23：证据下载保留 T07 行为（不带 `attachment`，便于界面预览/视频拖动），只有 `download=report` 强制附件；`executed === 0` 且无失败/未执行/有条件时按"中"处理（R10 保守）。
 
 ### 偏离说明
 

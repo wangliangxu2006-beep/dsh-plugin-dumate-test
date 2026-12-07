@@ -1,13 +1,17 @@
-// 证据文件下载与内嵌（T07 草稿，T23 继续补全报告相关能力）。
+// 证据与报告文件下载（T07 草稿，T23 补全报告相关能力）。
 // 运行目录固定为 <stateDir>/projects/<projectId>/review/runs/<runId>/，
 // 所有路径先做字符串校验，再用 realpath 做第二次校验，防止符号链接越界。
 import { createReadStream } from 'node:fs'
-import { open, readFile, realpath, stat } from 'node:fs/promises'
+import { open, readFile, readdir, realpath, stat } from 'node:fs/promises'
 import { basename, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { Readable } from 'node:stream'
 
 import { AppError } from '../errors.mjs'
-import { projectDir } from '../paths.mjs'
+import { log as defaultLog } from '../log.mjs'
+import { projectDir, projectFile } from '../paths.mjs'
+import { pythonArgv, run } from '../process.mjs'
+import { pythonPath, scriptPath } from '../python/runtime.mjs'
+import { readJson } from '../store/json-file.mjs'
 
 // 单段 Range 的最大返回块；同时限制整文件缓冲的阈值。
 const MAX_RANGE_CHUNK_BYTES = 4 * 1024 * 1024
@@ -224,4 +228,257 @@ export async function readEvidenceFile({ stateDir, projectId, runId, relPath, ma
 export async function toDataUri(options = {}) {
   const result = await readEvidenceFile(options)
   return result.dataUri
+}
+
+// 报告编号格式见 5.3 节：rp_ + UTC 时间戳 + 4 位十六进制随机。
+const REPORT_ID_PATTERN = /^rp_[0-9]{8}T[0-9]{6}_[a-f0-9]{4}$/
+const ZIP_TIMEOUT_MS = 5 * 60 * 1000
+// 同一报告的 ZIP 生成按目录串行，避免并发下载同时写 <out>.tmp。
+const zipTasks = new Map()
+const REPORT_NOT_FOUND = '报告不存在。'
+const REPORT_NOT_FOUND_HINT = '请刷新报告列表后重试。'
+
+function describeError(error) {
+  return error instanceof Error ? error.message : String(error)
+}
+
+function lastLines(text, count = 3) {
+  return String(text || '')
+    .split(/\r?\n/)
+    .map(line => line.trim())
+    .filter(Boolean)
+    .slice(-count)
+    .join(' / ')
+}
+
+/** 同一个 key 上的任务排队执行；前一个失败也继续跑下一个。 */
+function withZipLock(key, task) {
+  const previous = zipTasks.get(key) || Promise.resolve()
+  const next = previous.then(() => task())
+  const tail = next.then(() => undefined, () => undefined)
+  zipTasks.set(key, tail)
+  return next.finally(() => {
+    if (zipTasks.get(key) === tail) zipTasks.delete(key)
+  })
+}
+
+/** 递归列出目录下的文件，返回相对目录的 POSIX 路径；目录不存在返回空数组。 */
+async function listFilesRelative(dir, prefix = '') {
+  let entries
+  try {
+    entries = await readdir(dir, { withFileTypes: true })
+  } catch (error) {
+    if (error && (error.code === 'ENOENT' || error.code === 'ENOTDIR')) return []
+    throw error
+  }
+  const files = []
+  for (const entry of entries) {
+    const rel = prefix ? `${prefix}/${entry.name}` : entry.name
+    if (entry.isDirectory()) files.push(...await listFilesRelative(join(dir, entry.name), rel))
+    else if (entry.isFile()) files.push(rel)
+  }
+  return files.sort()
+}
+
+/**
+ * 收集一次运行的全部证据并转成 data URI，总量不超过 maxTotalBytes。
+ * 视频排在最后，超上限时优先进入 omitted；返回 { files, totalBytes, omitted }。
+ */
+export async function collectInlineEvidence(projectId, runId, options = {}) {
+  const log = options.log ?? defaultLog
+  const limit = Number.isFinite(options.maxTotalBytes) && options.maxTotalBytes >= 0
+    ? Math.floor(options.maxTotalBytes)
+    : MAX_INLINE_EVIDENCE_BYTES
+  const stateDir = options.stateDir
+  const runDir = runDirFor(stateDir, projectId, runId)
+  const evidenceDir = join(runDir, 'evidence')
+  const relFiles = await listFilesRelative(evidenceDir)
+  const candidates = []
+  const omitted = []
+
+  for (const rel of relFiles) {
+    if (basename(rel).startsWith('.')) continue
+    const mimeType = MIME_TYPES[extname(rel).toLowerCase()]
+    if (!mimeType) continue
+    const relPath = `evidence/${rel}`
+    try {
+      const resolved = await resolveEvidencePath({ stateDir, projectId, runId, relPath })
+      const info = await stat(resolved.realTarget)
+      if (!info.isFile()) continue
+      candidates.push({ relPath, size: info.size, video: mimeType.startsWith('video/') })
+    } catch (error) {
+      await log.warn('report', `读取证据文件信息失败，已跳过：${relPath}`, { error: describeError(error) })
+      omitted.push(relPath)
+    }
+  }
+
+  // 非视频在前、视频在后：预算先给截图和日志，视频优先被略过。
+  candidates.sort((left, right) => (Number(left.video) - Number(right.video))
+    || left.relPath.localeCompare(right.relPath))
+
+  const files = {}
+  let totalBytes = 0
+  for (const item of candidates) {
+    if (totalBytes + item.size > limit) {
+      omitted.push(item.relPath)
+      continue
+    }
+    try {
+      const embedded = await readEvidenceFile({
+        stateDir,
+        projectId,
+        runId,
+        relPath: item.relPath,
+        maxBytes: limit - totalBytes,
+      })
+      if (!embedded.dataUri) {
+        omitted.push(item.relPath)
+        continue
+      }
+      files[item.relPath] = embedded.dataUri
+      totalBytes += embedded.size
+    } catch (error) {
+      await log.warn('report', `内嵌证据失败，已跳过：${item.relPath}`, { error: describeError(error) })
+      omitted.push(item.relPath)
+    }
+  }
+  omitted.sort()
+  return { files, totalBytes, omitted }
+}
+
+function assertReportId(reportId) {
+  const id = typeof reportId === 'string' ? reportId.trim() : ''
+  if (!REPORT_ID_PATTERN.test(id)) {
+    throw new AppError('NOT_FOUND', REPORT_NOT_FOUND, REPORT_NOT_FOUND_HINT)
+  }
+  return id
+}
+
+/** 生成或复用 reports/<reportId>/report.zip，返回读回的 Buffer。 */
+async function zipReport({ projectId, reportId, reportDir, report, options, log }) {
+  const htmlPath = join(reportDir, 'report.html')
+  const zipPath = join(reportDir, 'report.zip')
+  let htmlInfo
+  try {
+    htmlInfo = await stat(htmlPath)
+  } catch (error) {
+    if (error && (error.code === 'ENOENT' || error.code === 'ENOTDIR')) {
+      throw new AppError('NOT_FOUND', '报告文件不存在。', '请先重新生成报告。')
+    }
+    throw error
+  }
+
+  let needBuild = true
+  try {
+    const zipInfo = await stat(zipPath)
+    needBuild = !(zipInfo.isFile() && zipInfo.size > 0 && zipInfo.mtimeMs >= htmlInfo.mtimeMs)
+  } catch (error) {
+    if (!error || error.code !== 'ENOENT') throw error
+  }
+
+  if (needBuild) {
+    const python = pythonPath({ stateDir: options.stateDir })
+    if (!python) {
+      throw new AppError(
+        'RUNTIME_MISSING',
+        '还没有安装 Python 运行环境，暂时无法打包 ZIP 报告。',
+        '请先在设置里一键安装运行环境，或改用 HTML 报告。',
+      )
+    }
+    const runId = typeof report?.run?.id === 'string' ? report.run.id.trim() : ''
+    if (!runId) {
+      throw new AppError('BAD_INPUT', '这份报告缺少运行记录，无法打包证据。', '请重新生成报告。')
+    }
+    const runDir = runDirFor(options.stateDir, projectId, runId)
+    const script = scriptPath('make_zip.py')
+    const result = await run(python, pythonArgv(script, [runDir, reportDir, zipPath]), {
+      timeoutMs: ZIP_TIMEOUT_MS,
+    })
+    if (result.cancelled) {
+      throw new AppError('INTERNAL', '打包报告 ZIP 已取消。', '请重新发起下载。')
+    }
+    if (result.timedOut) {
+      throw new AppError('INTERNAL', '打包报告 ZIP 超时。', '请稍后重试；证据很多时可以改用 HTML 报告。')
+    }
+    if (result.code !== 0) {
+      const detail = lastLines(result.stderr) || lastLines(result.stdout) || `退出码 ${result.code}`
+      await log.err('report', `打包报告 ZIP 失败：${reportId}`, { detail })
+      throw new AppError(
+        'INTERNAL',
+        `打包报告 ZIP 失败：${detail}`,
+        '请稍后重试；如果反复出现，请把日志文件提供给开发者。',
+      )
+    }
+  }
+
+  let body
+  try {
+    body = await readFile(zipPath)
+  } catch (error) {
+    if (error && error.code === 'ENOENT') {
+      throw new AppError('INTERNAL', '打包报告 ZIP 后没有找到文件。', '请稍后重试。')
+    }
+    throw error
+  }
+  return body
+}
+
+/**
+ * 读取报告文件：format 为 html 或 zip。
+ * zip 由 python/make_zip.py 打包，已存在且比 report.html 新时复用。
+ * 返回 { body, contentType, fileName }。
+ */
+export async function readReportFile(projectId, reportId, format, options = {}) {
+  const log = options.log ?? defaultLog
+  const id = assertReportId(reportId)
+  const reportDir = projectFile(projectId, 'reports', id)
+  const report = await readJson(join(reportDir, 'report.json'), null, { log })
+  if (!report || typeof report !== 'object' || Array.isArray(report)) {
+    throw new AppError('NOT_FOUND', REPORT_NOT_FOUND, REPORT_NOT_FOUND_HINT)
+  }
+  const kind = String(format ?? 'html').toLowerCase()
+
+  if (kind === 'html') {
+    let body
+    try {
+      body = await readFile(join(reportDir, 'report.html'))
+    } catch (error) {
+      if (error && (error.code === 'ENOENT' || error.code === 'ENOTDIR')) {
+        throw new AppError('NOT_FOUND', '报告文件不存在。', '请先重新生成报告。')
+      }
+      throw error
+    }
+    return {
+      body,
+      contentType: 'text/html; charset=utf-8',
+      fileName: `report-${id}.html`,
+    }
+  }
+
+  if (kind === 'zip') {
+    const body = await withZipLock(
+      join(reportDir, 'report.zip'),
+      () => zipReport({ projectId, reportId: id, reportDir, report, options, log }),
+    )
+    return { body, contentType: 'application/zip', fileName: `report-${id}.zip` }
+  }
+
+  throw new AppError('BAD_INPUT', '报告格式只能是 html 或 zip。', '请选择 HTML 或 ZIP 后重试。')
+}
+
+/** 统一 6.5 节下载响应头：附件下载、nosniff、no-store。 */
+export function downloadResponse({ kind, body, contentType, fileName } = {}) {
+  const name = String(fileName || kind || 'download')
+  const ascii = name.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_')
+  const encoded = encodeURIComponent(name)
+  return new Response(body, {
+    status: 200,
+    headers: {
+      'Content-Type': contentType || 'application/octet-stream',
+      'Content-Disposition': `attachment; filename="${ascii}"; filename*=UTF-8''${encoded}`,
+      'X-Content-Type-Options': 'nosniff',
+      'Cache-Control': 'no-store',
+      'Content-Length': String(Buffer.byteLength(body ?? '')),
+    },
+  })
 }
