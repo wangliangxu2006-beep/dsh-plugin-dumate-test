@@ -14,6 +14,7 @@
 - T06 路由表与入口瘦身：`host.mjs` 由 1958 行缩到 100 行（只注册 1 个只读预设、只读工具、`agent/created` 预设判断、`queue.recover()`、3 个路由）；新增 `server/router.mjs`（action 路由表 + `validate` 参数校验 + 统一响应）与 `server/confirm.mjs`（一次性确认令牌、5 分钟有效期、payload 哈希）；`readonly-tools.mjs` 只保留 `list_test_source`/`read_test_source` 并用内存 Map 关联源码目录；`host.mjs` 移出 `check.mjs` 遗留豁免。
 - T07 删除旧系统：删除 `workflow.mjs`、`pipeline.mjs`、`api-whitebox.mjs`、`auto-review.mjs`、`case-proposals.mjs`、`workbench-tools.mjs`、`harness-agent.mjs`、`case-model.mjs`、`gitee-sync.mjs`、`session-runs.mjs`；新增 `server/report/media.mjs`（证据下载草稿）、`server/models/call.mjs`（`probeHarnessModel` 草稿）、`server/integrations/repo.mjs`（Gitee 企业版缺陷草稿）；`client.js` 替换为最小可加载外壳（T26 重建）；`check.mjs` 遗留豁免只剩 `test-center.mjs`、`python/recorder.py`。
 - T08 项目管理：新增 `server/store/projects.mjs`（项目 CRUD/删除/历史/`project.*` handlers）、`server/store/stages.mjs`（数据读取、计数、`computeStages` 五态）、`server/store/settings.mjs`（5.3.1 默认设置）、`server/store/secrets.mjs`（AES-256-GCM 凭据）、`server/store/upload.mjs`（流式 ZIP 上传与解压）；`router.mjs` 接入 `app.bootstrap`、`project.*`、`fs.browse`、`history.list`；`host.mjs` 上传路由改为真实实现。
+- T09 凭据加密：加固 `server/store/secrets.mjs`（解密失败降级为"未保存"并记错误日志、`deleteSecret` 原子删除并按前缀精确匹配、`mask` 边界、`secret.key` 32 字节且并发首建唯一、Unix `0600`）；新增 `test/secrets.test.mjs` 7 项专项测试。
 
 ### 移除
 
@@ -60,6 +61,10 @@
 - T08：`project.update` 传空字符串 `password` 会清除已存密码，不传该字段表示不修改；`source.kind = "dir"` 的源码目录在删除项目时永不触碰。
 - T08：`secrets.mjs` 在本任务先行实现（否则 `project.create` 无法在不落明文的前提下保存密码），T09 补其专项测试与加固。
 - T08：`counts.apitestEndpoints` 按 `catalog.endpoints[]` 统计，`catalog` 结构在 T16 落地后如有差异需同步。
+- T09：`getSecret` 在 `secret.key` 缺失/损坏/被替换时统一返回 `null` 并记 `log.err`（上层表现为"未保存"），避免向调用方抛 INTERNAL。
+- T09：`store/secrets.mjs` 的 `mask('')` 返回 `''`，与 `server/sanitize.mjs` 的 `maskSecret('')` 返回 `'****'` 不一致；界面打码统一使用 `store/secrets.mask`，后续任务如需统一语义再收敛。
+- T09：说明书原文为"新建 `secrets.mjs`"，实际 T08 先行实现基础版，本任务做加固与专项验收测试，未创建重复文件。
+- T09：`models.list` 尚未实现，其响应不含明文 Key 的检查在 T14 补测。
 
 ### 偏离说明
 

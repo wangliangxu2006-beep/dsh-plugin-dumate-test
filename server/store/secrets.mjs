@@ -1,6 +1,6 @@
-// 本机凭据加密存储（说明书 5.4 / T08，T09 继续补测）。
+// 本机凭据加密存储（说明书 5.4 / T08 实现，T09 加固与验收）。
 // secret.key 保存 32 字节随机主密钥，secrets.enc.json 保存 AES-256-GCM 加密后的条目。
-// 明文只在 setSecret 入参与 getSecret 返回值中出现，本模块不写日志、不把明文交给前端。
+// 明文只在 setSecret 入参与 getSecret 返回值中出现；日志里只记录名称与错误原因，不记录值。
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
 import { chmod, open, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -20,6 +20,7 @@ export const SECRETS_SCHEMA_VERSION = 2
 const KEY_BYTES = 32
 const IV_BYTES = 12
 const MAX_KEY_NAME = 300
+const UNIX_KEY_FILE_MODE = 0o600
 
 // 同一进程内按文件路径缓存主密钥，避免并发时生成两把不同的密钥。
 const keyCache = new Map()
@@ -28,11 +29,13 @@ function describeError(error) {
   return error instanceof Error ? error.message : String(error)
 }
 
-function secretsFile() {
+/** 加密凭据文件路径；导出给测试断言文件内容。 */
+export function secretsFilePath() {
   return join(resolveStateDir(), SECRETS_FILE_NAME)
 }
 
-function secretKeyFile() {
+/** 本机主密钥文件路径；导出给测试断言文件长度与权限。 */
+export function keyFilePath() {
   return join(resolveStateDir(), SECRET_KEY_FILE_NAME)
 }
 
@@ -57,6 +60,18 @@ function normalizeKeyName(key) {
   return key
 }
 
+function normalizePrefix(prefix) {
+  // 空前缀会匹配所有条目，必须拒绝，防止误删全部凭据（T09）。
+  if (typeof prefix !== 'string' || !prefix.trim()) {
+    throw new AppError(
+      'BAD_INPUT',
+      '删除凭据时前缀不能为空。',
+      '这是内部调用错误，请把日志文件提供给开发者。',
+    )
+  }
+  return normalizeKeyName(prefix)
+}
+
 async function readKeyFile(file) {
   const buffer = await readFile(file)
   if (buffer.length === KEY_BYTES) return buffer
@@ -75,7 +90,8 @@ async function createKeyFile(file) {
   const key = randomBytes(KEY_BYTES)
   let handle = null
   try {
-    handle = await open(file, 'wx', 0o600)
+    // flag: wx 保证并发首次创建时只有一个进程写入，其余进程走 EEXIST 重新读取。
+    handle = await open(file, 'wx', UNIX_KEY_FILE_MODE)
     await handle.writeFile(key)
   } catch (error) {
     if (error && error.code === 'EEXIST') return await readKeyFile(file)
@@ -83,14 +99,14 @@ async function createKeyFile(file) {
   } finally {
     if (handle) await handle.close()
   }
-  try {
-    await chmod(file, 0o600)
-  } catch (error) {
-    // Windows 上通常无法设置 0600，由设置页提示“本机加密”，这里不阻断用户。
-    if (process.platform === 'win32') {
-      await defaultLog.debug('secrets', '本机密钥文件无法设置 0600 权限。', { error: describeError(error) })
-    } else {
-      await defaultLog.warn('secrets', '本机密钥文件无法设置 0600 权限。', { error: describeError(error) })
+  // Windows 上无法设置 Unix 权限，跳过 chmod；Unix 上失败只记 warn，不阻断用户。
+  if (process.platform !== 'win32') {
+    try {
+      await chmod(file, UNIX_KEY_FILE_MODE)
+    } catch (error) {
+      await defaultLog.warn('secrets', '本机密钥文件无法设置 0600 权限，请检查状态目录权限。', {
+        error: describeError(error),
+      })
     }
   }
   return key
@@ -107,7 +123,7 @@ async function loadKey(file) {
 
 /** 读取（必要时生成）主密钥；同一个文件只生成一次。 */
 function getKey() {
-  const file = secretKeyFile()
+  const file = keyFilePath()
   const cached = keyCache.get(file)
   if (cached) return cached
   const promise = loadKey(file)
@@ -119,6 +135,7 @@ function getKey() {
 }
 
 function encrypt(key, plaintext) {
+  // 每次写入都重新生成 iv，绝不复用（T09）。
   const iv = randomBytes(IV_BYTES)
   const cipher = createCipheriv('aes-256-gcm', key, iv)
   const data = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()])
@@ -147,7 +164,7 @@ export async function setSecret(key, value) {
   }
   const secretKey = await getKey()
   const record = encrypt(secretKey, value)
-  await updateJson(secretsFile(), emptyStore(), current => {
+  await updateJson(secretsFilePath(), emptyStore(), current => {
     const store = normalizeStore(current)
     store.items[name] = record
     return store
@@ -155,40 +172,40 @@ export async function setSecret(key, value) {
   return true
 }
 
-/** 读取一项凭据；不存在返回 null。 */
+/** 读取一项凭据；不存在或无法解密时返回 null，不向调用方抛错。 */
 export async function getSecret(key) {
   const name = normalizeKeyName(key)
-  const store = normalizeStore(await readJson(secretsFile(), null, { log: defaultLog }))
+  const store = normalizeStore(await readJson(secretsFilePath(), null, { log: defaultLog }))
   const record = store.items[name]
   if (!record) return null
-  const secretKey = await getKey()
   try {
-    return decrypt(secretKey, record)
+    return decrypt(await getKey(), record)
   } catch (error) {
-    if (error instanceof AppError) throw error
-    throw new AppError(
-      'INTERNAL',
-      '无法解密已保存的凭据。',
-      '请检查状态目录中的 secret.key 是否被替换；必要时重新填写密码或密钥。',
-    )
+    // 密钥被替换、密文损坏或密钥文件损坏：记日志后按“没有保存”处理。
+    // 不把密文当明文返回，也不把异常抛给调用方（T09 / 说明书 5.4）。
+    await defaultLog.err('secrets', '无法解密已保存的凭据，已按未保存处理。', {
+      key: name,
+      error: describeError(error),
+    })
+    return null
   }
 }
 
-/** 判断某名称的凭据是否存在。 */
+/** 判断某名称的凭据是否存在，不尝试解密。 */
 export async function hasSecret(key) {
   const name = normalizeKeyName(key)
-  const store = normalizeStore(await readJson(secretsFile(), null, { log: defaultLog }))
+  const store = normalizeStore(await readJson(secretsFilePath(), null, { log: defaultLog }))
   return Boolean(store.items[name])
 }
 
-/** 按名称前缀批量删除，返回删除条数。 */
+/**
+ * 按名称前缀批量删除，返回删除条数。
+ * 删除在 updateJson 的串行锁内完成，避免与并发写入互相覆盖；空前缀抛 BAD_INPUT。
+ */
 export async function deleteSecret(prefix) {
-  const namePrefix = normalizeKeyName(prefix)
-  const existing = normalizeStore(await readJson(secretsFile(), null, { log: defaultLog }))
-  const matched = Object.keys(existing.items).filter(key => key.startsWith(namePrefix))
-  if (matched.length === 0) return 0
+  const namePrefix = normalizePrefix(prefix)
   let removed = 0
-  await updateJson(secretsFile(), emptyStore(), current => {
+  await updateJson(secretsFilePath(), emptyStore(), current => {
     const store = normalizeStore(current)
     for (const key of Object.keys(store.items)) {
       if (!key.startsWith(namePrefix)) continue
@@ -200,9 +217,10 @@ export async function deleteSecret(prefix) {
   return removed
 }
 
-/** 打码显示：长度不超过 8 时全部打码，否则保留前 4 后 4。 */
+/** 打码显示：空值返回空字符串；长度不超过 8 时全部打码，否则保留前 4 后 4。 */
 export function mask(value) {
   const text = value === null || value === undefined ? '' : String(value)
+  if (text === '') return ''
   if (text.length <= 8) return '****'
   return `${text.slice(0, 4)}****${text.slice(-4)}`
 }
