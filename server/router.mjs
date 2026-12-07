@@ -235,7 +235,7 @@ export function createRouter(deps = {}) {
     callModel: deps.callModel,
     hostSession: deps.hostSession,
   }))
-  Object.assign(routes, modelsHandlers({ ctx: deps.ctx, fetchImpl: deps.fetchImpl }))
+  Object.assign(routes, modelsHandlers({ ctx: deps.ctx, fetchImpl: deps.fetchImpl, confirm }))
   Object.assign(routes, settingsHandlers({ confirm }))
   if (deps.extraActions && typeof deps.extraActions === 'object') {
     Object.assign(routes, deps.extraActions)

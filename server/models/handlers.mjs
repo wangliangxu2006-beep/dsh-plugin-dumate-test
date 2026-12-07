@@ -1,7 +1,14 @@
-// 模型与设置 action 的处理器（说明书 6.4 / T14）。
+// 模型与设置 action 的处理器（说明书 6.4 / T14 / T15）。
 // 路由文件只登记 action，参数结构、确认令牌校验与业务细节放在这里。
+import { confirmStore as defaultConfirmStore } from '../confirm.mjs'
 import { AppError } from '../errors.mjs'
 import { mergeDeep, mergeSettings, publicSettings, readSettings } from '../store/settings.mjs'
+import {
+  consentPreview,
+  customBalance,
+  grantHostBalance,
+  hostBalance,
+} from './balance.mjs'
 import { testModelConnection } from './call.mjs'
 import {
   deleteCustomModel,
@@ -40,11 +47,12 @@ function validateTimeZone(value) {
 
 /**
  * 模型相关 action。
- * deps: { ctx, fetchImpl }；ctx 用于 models.list 的宿主卡片与 models.test 的宿主模型。
+ * deps: { ctx, fetchImpl, confirm }；ctx 用于 models.list 的宿主卡片与宿主模型的余额/连接测试。
  */
 export function modelsHandlers(deps = {}) {
   const ctx = deps.ctx ?? null
   const fetchImpl = deps.fetchImpl
+  const confirm = deps.confirm ?? defaultConfirmStore
   const listCards = async () => await cards({ ctx })
 
   return {
@@ -104,6 +112,49 @@ export function modelsHandlers(deps = {}) {
       params: { routing: { type: 'object' } },
       async handler({ routing }) {
         return await saveRouting(routing)
+      },
+    },
+    'models.balance': {
+      kind: 'sync',
+      params: {
+        id: { type: 'string', min: 1, max: 40 },
+        refresh: { type: 'bool', optional: true },
+      },
+      async handler({ id, refresh }) {
+        if (id === 'host') return await hostBalance({ ctx, refresh, fetchImpl })
+        return await customBalance({ id, refresh, fetchImpl })
+      },
+    },
+    'models.hostBalanceConsentPreview': {
+      kind: 'sync',
+      params: {},
+      async handler() {
+        const preview = await consentPreview({ ctx })
+        // 令牌只绑定“授权”这个动作；真正授权时必须消费同一个令牌（R6）。
+        const confirmToken = confirm.issue({
+          action: 'models.hostBalanceConsent',
+          payload: { grant: true },
+        })
+        return { ...preview, confirmToken }
+      },
+    },
+    'models.hostBalanceConsent': {
+      kind: 'sync',
+      params: {
+        grant: { type: 'bool' },
+        confirmToken: { type: 'string', min: 1, max: 128, optional: true },
+      },
+      async handler({ grant, confirmToken }) {
+        if (grant === true) {
+          if (!confirm || typeof confirm.consume !== 'function') {
+            throw new AppError('CONFIRM_REQUIRED', '确认已过期，请重新打开确认框。', '请重新打开确认框。')
+          }
+          confirm.consume(confirmToken, {
+            action: 'models.hostBalanceConsent',
+            payload: { grant: true },
+          })
+        }
+        return await grantHostBalance({ grant, ctx, fetchImpl })
       },
     },
   }

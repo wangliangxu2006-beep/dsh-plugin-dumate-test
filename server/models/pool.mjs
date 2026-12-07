@@ -6,6 +6,7 @@ import { setTimeout as sleepTimer } from 'node:timers/promises'
 import { AppError } from '../errors.mjs'
 import { log as defaultLog } from '../log.mjs'
 import { readSettings, writeSettings } from '../store/settings.mjs'
+import { mergeCardBalance } from './balance.mjs'
 import {
   callCustomModel,
   callHarnessModel,
@@ -187,11 +188,14 @@ export async function cards(deps = {}) {
     await writeSettings({ ...settings, models: { ...settings.models, routing } })
   }
   const models = await listCustomModels()
-  const host = deps.ctx ? await buildHostCard(deps.ctx, settings) : null
+  const hostCard = deps.ctx ? await buildHostCard(deps.ctx, settings) : null
+  const host = hostCard ? await mergeCardBalance(hostCard, { settings }) : null
   const custom = []
   for (const model of models) {
     const usage = await usageFor(`custom:${model.id}`, { now: deps.now })
-    custom.push(await customModelCard(model, { usage, balance: emptyBalance() }))
+    const card = await customModelCard(model, { usage })
+    // 卡片余额只读 10 分钟缓存；models.list 不发网络请求、不读取宿主密钥。
+    custom.push(await mergeCardBalance(card, { model }))
   }
   return { host, custom, routing, routingTasks: [...ROUTING_TASKS] }
 }

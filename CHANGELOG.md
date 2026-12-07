@@ -20,6 +20,7 @@
 - T12 用例生成：新增 `server/design/case-gen.mjs`（快速/深度/规则模板三种生成、`parseJsonReply`、`sanitizeBusinessCaseText`、`normalizeGeneratedCases`、`synthesizeCasesForPage`、`design.generate` 任务）、`server/design/prompts.mjs`（附录 A1/A2 提示词集中管理）、`server/models/host-session.mjs`（每次调用新建 `dumate-readonly` 会话、内存登记源码目录、只听本会话事件、240 秒超时取消、结束清理登记）；`host.mjs` 把宿主 `ctx` 传入路由供深度模式使用；新增 `test/case-gen.test.mjs` 8 项测试。
 - T13 用例编辑、模板与导出：新增 `server/design/cases.mjs`（`design.updateCases` 增删改/纳入排除、`design.confirm` 定稿版本、编号不复用）、`server/design/template.mjs`（唯一模板解析器，走 `python/case_template.py`，stdin 传字节不落临时文件）、`server/design/export.mjs`（CSV 默认列/模板列顺序、RFC 4180、UTF-8 BOM、步骤编号）；`python/case_template.py` 输出新增 `columns`；`router.mjs` 接入 `design.updateCases`/`design.confirm`/`design.updateTemplate` 与 GET `download=cases`；`host.mjs` 模板路由改为真实解析。
 - T14 模型池、调用、用量与上限：新增 `server/models/custom.mjs`（自配模型配置，Key 存 secrets）、`server/models/usage.mjs`（5.3.6 记账、按设置时区取日期、62 天/24 个月保留、周期用量）、`server/models/pool.mjs`（8.4.7 候选与上限跳过、401/402/404 换模型、429/网络重试 1 次、全局并发信号量、模型卡片）、`server/models/handlers.mjs`（models.*/settings.update，`allowWriteRequests=always` 必须确认令牌）；`server/models/call.mjs` 扩展自配/宿主模型调用、超时与错误分类、`parseJsonReply` 单一实现；阶段路由固定 4 项。
+- T15 余额查询：新增 `server/models/balance.mjs`（服务商域名后缀精确匹配、五类余额接口、10 分钟缓存、未知服务商通用探测、宿主授权与 baseURL 失效、`need_consent` 状态）；`pool.cards()` 余额只读缓存；`handlers.mjs` 接入 `models.balance`/`models.hostBalanceConsentPreview`/`models.hostBalanceConsent`（授权需确认令牌、取消立即生效）；新增 `test/balance.test.mjs` 9 项测试。
 
 ### 移除
 
@@ -88,6 +89,10 @@
 - T14：5xx 归为 `SERVER` 直接换模型、不重试（8.4.7 的重试清单只有 429/超时/网络）；`LIMIT_REACHED` 只按"可用候选"判定。
 - T14：删除自配模型不联动清理 routing 引用（保守，不静默改设置），调用时按"模型配置不存在"跳过并计入失败原因；`models.updateCustom` 的 `apiKey` 空值表示保留原 Key。
 - T14：宿主卡片名称优先用 `hostModelLabel`；ctx 存在但未选默认模型时 host 卡片为 `null`。`usageFor`/卡片中的余额在 T15 接入前固定 `not_checked`。
+- T15：`models.list` 不读取宿主配置、不发网络请求，因此宿主 baseURL 变化后卡片最多 10 分钟内可能仍显示旧缓存；`models.balance` 会立即返回 `need_consent`（避免 `models.list` 读取宿主 Key 的保守取舍）。
+- T15：前端"打开模型页自动刷新缓存过期的自配模型/已授权宿主模型"由 T29 接入（本任务只提供 `models.balance` refresh 接口）。
+- T15：未识别服务商的缓存键 `providerId` 记为 `billing`；OpenRouter 余额差值下限取 0；余额查询失败不缓存，下次调用重试。
+- T15：`server/models/balance.mjs` 574 行，接近 R7 上限，后续扩展需拆分。
 
 ### 偏离说明
 
