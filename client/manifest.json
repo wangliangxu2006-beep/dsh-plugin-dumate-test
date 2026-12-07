@@ -18,6 +18,8 @@
     "35-review.js",
     "36-review-detail.js",
     "37-report.js",
+    "40-settings.js",
+    "41-settings-more.js",
     "50-dialogs.js",
     "99-register.js"
   ]

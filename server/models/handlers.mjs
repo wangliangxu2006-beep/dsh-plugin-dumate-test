@@ -189,7 +189,12 @@ export function settingsHandlers(deps = {}) {
           patch.safety = safety
         }
         if (gateDefault !== undefined) patch.gateDefault = gateDefault
-        if (concurrency !== undefined) patch.concurrency = concurrency
+        if (concurrency !== undefined) {
+          // 说明书 5.3.1 把并发上限放在 settings.models.concurrency，6.4 的 settings.update
+          // 只暴露一个 concurrency 参数；这里同时写两处，保证模型池实际读到新值。
+          patch.concurrency = concurrency
+          patch.models = { concurrency }
+        }
         if (timezone !== undefined) patch.timezone = validateTimeZone(timezone)
         if (Object.keys(patch).length === 0) return await publicSettings()
 

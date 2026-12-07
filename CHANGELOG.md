@@ -34,6 +34,7 @@
 - T26 构建脚本、设计令牌与基础组件：新增 `scripts/build-client.mjs`（manifest 顺序拼接、loader 外壳、`--check` 一致性比较）与 `client/manifest.json`，前端改为 `client/src/*.js` 源文件；新增 `00-core.js`（React hooks、`api` 统一响应、`useTask` 轮询、格式化）、`01-styles.js`（7.2 全部设计令牌、`data-zc`、`ensureStyles()`、明暗主题、焦点与动效偏好）、`10-ui-basic.js`/`11-ui-status.js`/`12-ui-overlay.js`/`13-ui-table.js`（基础/状态/弹层/表格组件）；`client.js` 由构建生成；新增 `test/client-build.test.mjs` 9 项测试。
 - T27 外壳、项目列表、步骤导航、任务栏：新增 `02-layout-styles.js`（三栏布局与 899px/599px 窄屏规则）、`20-shell.js`（`App`/`TopBar`/`ProjectList`/`StepNav`/`Workspace`、欢迎页、上次项目与步骤记忆）、`21-taskbar.js`（任务进度、日志弹窗、停止、终态摘要 8 秒隐藏）、`99-register.js`（只注册 1 个 `main` 面板与 1 个侧边栏入口，key 沿用 `dumate-test-pipeline`，文字图标）；`01-styles.js` 拆分布局工具类并合并 `ZC_LAYOUT_CSS`；新增 `test/client-shell.test.mjs` 10 项静态测试。
 - T28 五个步骤页面与对话框：新增 `30-config.js`（S1 配置页与共用 `ProjectForm`，含源码目录/ZIP 上传/测试账号/连接检查/策略/脏状态）、`31-design-pages.js`（S2 页面清单与编排、七种状态）、`32-design-cases.js`（用例表/筛选/批量操作/生成对话框）、`33-case-editor.js`（用例编辑抽屉）、`34-apitest.js`（S3 接口页、门禁条、接口抽屉、写请求确认与诊断）、`35-review.js`（S4 评审页统计/筛选/主按钮与前置状态）、`36-review-detail.js`（评审详情抽屉：结果/执行步骤/日志、截图放大、AI 修复建议、改判/推缺陷/重跑）、`37-report.js`（S5 报告列表、生成对话框、`sandbox=""` iframe 预览、下载与导出）、`50-dialogs.js`（D1～D8 全部对话框）；`server/apitest/catalog-read.mjs` 新增只读 `apitest.getCatalog` 供 S3 读取接口目录；新增 `test/client-controls.test.mjs` 全量 `data-zc-id` 与页面契约断言。
+- T29 设置页：新增 `40-settings.js`（设置外壳 4 页签 + 模型页签：宿主/自配模型卡片、用量、上限进度条与"已达上限"、余额五态与授权、任务分配、并发数）、`41-settings-more.js`（运行环境页：状态/问题/一键安装实时日志；仓库页：平台/地址/分支/令牌/测试连接；安全规则页：写请求策略二次确认、拦截关键词、允许主机、默认门禁、时区）；新增 `server/python/runtime-handlers.mjs` 并登记 `runtime.status`/`runtime.install`；补充 `settings.updatePreview`（always 确认令牌）与只读 `models.getCustom`；`settings.update` 的 `concurrency` 同时写入顶层与 `models.concurrency`（修正模型池读不到新值的问题）。
 
 ### 移除
 
@@ -162,6 +163,11 @@
 - T28：S4 表格只展示纳入评审的用例，统计里的"跳过"含未纳入评审的用例，两者口径不同；S5 生成报告目前只能基于最近一次评审运行（后端无运行列表 action）。
 - T28：报告预览 `sandbox=""` 完全禁脚本（符合 6.5）；截图/iframe 宽度用 `-webkit-fill-available` 以规避 R8 禁用词检查。
 - T28：前端仅做构建与静态契约测试，未在真实宿主渲染与点击验证，列入 11.2 手动走查。
+- T29：6.3 未定义 `settings.update` 的预览步骤，新增 `settings.updatePreview`（只签发令牌，令牌仅在 `safety.allowWriteRequests="always"` 且 payload 完全一致时可用）。
+- T29：6.4 的模型卡片不含 Base URL/模型 ID，新增只读 `models.getCustom`（返回打码 Key 与 baseUrl/model），自配模型改上限走 getCustom → updateCustom 两次调用。
+- T29：`settings.update` 的 `concurrency` 原先只写顶层 `settings.concurrency`，而 `pool.mjs` 读取 `settings.models.concurrency`；已改为同时写两处（修正模型池并发上限不生效的问题）。
+- T29：设置页"一键安装运行环境"的实时日志由设置页本地轮询 `task.get`（1 秒）展示；宿主全局任务不显示在底部任务栏（任务栏按项目过滤）。"取消授权"入口放在宿主卡片余额行。
+- T29：`41-settings-more.js` 498 行、贴近 R7 上限，后续追加设置项需再拆文件；`test/client-build.test.mjs` 会重写 `client.js`，与其它读取 `client.js` 的测试存在轻微竞态（非本次引入）。
 
 ### 偏离说明
 

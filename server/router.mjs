@@ -14,6 +14,8 @@ import { templateHandlers } from './design/template.mjs'
 import { designHandlers } from './design/page-scan.mjs'
 import { loginHandlers } from './login/probe.mjs'
 import { modelsHandlers, settingsHandlers } from './models/handlers.mjs'
+import { customModelCard, getCustomModel } from './models/custom.mjs'
+import { runtimeHandlers } from './python/runtime-handlers.mjs'
 import { reportHandlers } from './report/build.mjs'
 import { downloadResponse, readReportFile, serveEvidence } from './report/media.mjs'
 import { stepsHandlers } from './review/steps-gen.mjs'
@@ -297,6 +299,40 @@ export function createRouter(deps = {}) {
   }))
   Object.assign(routes, modelsHandlers({ ctx: deps.ctx, fetchImpl: deps.fetchImpl, confirm }))
   Object.assign(routes, settingsHandlers({ confirm }))
+  const runtimeRoutes = runtimeHandlers({
+    queueOf,
+    runtimeOf,
+    stateDir: deps.stateDir,
+    log: deps.log,
+  })
+  // 运行环境：同步探测与 4 步后台安装分别登记为两个 action。
+  routes['runtime.status'] = runtimeRoutes['runtime.status']
+  routes['runtime.install'] = runtimeRoutes['runtime.install']
+  // settings.update 把写请求策略改成 always 时必须带确认令牌（6.3）；
+  // 6.3 没有定义对应的预览 action，这里补一个只签发令牌的同步入口。
+  routes['settings.updatePreview'] = {
+    kind: 'sync',
+    params: {},
+    handler() {
+      return {
+        confirmToken: confirm.issue({
+          action: 'settings.update',
+          payload: { safety: { allowWriteRequests: 'always' } },
+        }),
+      }
+    },
+  }
+  // 模型卡片按 6.4 不返回 Base URL 与模型 ID；编辑自配模型前用这个只读 action 取当前配置（不含明文 Key）。
+  routes['models.getCustom'] = {
+    kind: 'sync',
+    params: { id: string(1, 64) },
+    async handler({ id }) {
+      const model = await getCustomModel(id)
+      if (!model) throw new AppError('NOT_FOUND', '找不到这个自配模型。', '请刷新模型列表后重试。')
+      const card = await customModelCard(model)
+      return { ...card, baseUrl: model.baseUrl, model: model.model }
+    },
+  }
   Object.assign(routes, repoHandlers({
     log: deps.log,
     fetchImpl: deps.fetchImpl,

@@ -2,7 +2,7 @@
 // 只用 Node 内置 test / assert，不依赖宿主与 npm 包（R1）。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -401,9 +401,8 @@ test('后端登记只读 action apitest.getCatalog，返回 catalog / cases / la
 
 const DETAIL_REPORT_SOURCES = ['36-review-detail.js', '37-report.js']
 
-// 7.5 控件表全量 ID。nav.step / design.bulk / report.download 用前缀匹配覆盖。
-// set.models.add、set.models.test、set.models.hostConsent、set.runtime.install、set.repo.test
-// 属于 T29 设置页，本步尚未实现，暂不列入断言（T29 补齐）。
+// 7.5 控件表全量 ID。nav.step / design.bulk / report.download / set.* 用前缀匹配覆盖。
+// set.* 属于 T29 设置页，T29 已补齐，必须能在 client/src 中找到。
 const FULL_CONTROL_ZC_IDS = [
   'nav.newProject',
   'nav.project',
@@ -441,9 +440,14 @@ const FULL_CONTROL_ZC_IDS = [
   'report.export',
   'task.stop',
   'task.log',
+  'set.models.add',
+  'set.models.test',
+  'set.models.hostConsent',
+  'set.runtime.install',
+  'set.repo.test',
 ]
 
-test('7.5 控件表全量 data-zc-id 覆盖（set.* 属于 T29，本步排除）', () => {
+test('7.5 控件表全量 data-zc-id 覆盖（含 T29 设置页 set.*）', () => {
   const texts = allSources().map(item => item.text).join('\n')
   const ids = collectZcIds(texts)
   for (const required of FULL_CONTROL_ZC_IDS) {
@@ -532,8 +536,112 @@ test('review.detail.* 四个控件 id 都定义在 36-review-detail.js 中', () 
     'review.detail.rerun',
     'review.detail.aiFix',
   ]) {
-    assert.ok(detail.includes(`"${id}"`), `36-review-detail.js 缺少控件 id：${id}`)
+    assert.ok(detail.includes(`"${id}"`), '36-review-detail.js 缺少控件 id：' + id)
   }
 })
+
+// ---- T29 设置页（模型 / 运行环境 / 代码仓库与缺陷平台 / 安全规则）----
+
+const SETTINGS_SOURCES = ['40-settings.js', '41-settings-more.js']
+const SETTINGS_ZC_IDS = [
+  'set.models.add',
+  'set.models.test',
+  'set.models.hostConsent',
+  'set.runtime.install',
+  'set.repo.test',
+]
+
+test('设置页四个页签的组件函数都在 40/41 源文件中定义', () => {
+  const all = SETTINGS_SOURCES.map(name => source(name)).join('\n')
+  for (const signature of [
+    'function SettingsDialog(',
+    'function SettingsModelsTab(',
+    'function SettingsRuntimeTab(',
+    'function SettingsRepoTab(',
+    'function SettingsSafetyTab(',
+  ]) {
+    assert.ok(all.includes(signature), `设置页缺少函数：${signature}`)
+  }
+})
+
+test('manifest 把 40/41 依次排在 37 之后、50 之前', () => {
+  const files = readManifest().files
+  const indexOf = name => files.indexOf(name)
+  for (const name of SETTINGS_SOURCES) {
+    assert.ok(indexOf(name) >= 0, `manifest 缺少 ${name}`)
+  }
+  assert.ok(indexOf('40-settings.js') > indexOf('37-report.js'), '40 应排在 37 之后')
+  assert.ok(indexOf('41-settings-more.js') > indexOf('40-settings.js'), '41 应排在 40 之后')
+  assert.ok(indexOf('41-settings-more.js') < indexOf('50-dialogs.js'), '41 应排在 50 之前')
+})
+
+test('设置页新文件不超过 500 行、无字面颜色、无 emoji、无禁用词', () => {
+  const forbidden = [
+    'test' + '-agent',
+    'harness' + '-home',
+    '\u4e1d\u6ed1',
+    '\u9ad8\u8d28\u91cf',
+    '100' + '%',
+    '\u6c38\u4e45\u5c4f\u853d',
+  ]
+  for (const name of SETTINGS_SOURCES) {
+    const text = source(name)
+    const lines = countLines(text)
+    assert.ok(lines <= 500, `client/src/${name} 有 ${lines} 行，超过 500 行上限（R7）`)
+    const colorLine = text.split('\n').findIndex(line => COLOR_PATTERN.test(line))
+    assert.equal(colorLine, -1, `${name}:${colorLine + 1} 出现字面颜色值（R9）`)
+    assert.equal(EMOJI_PATTERN.test(text), false, `${name} 出现 emoji（R8）`)
+    for (const term of forbidden) {
+      assert.equal(text.includes(term), false, `${name} 出现禁用词「${term}」（R8）`)
+    }
+  }
+})
+
+test('设置页关键文案齐全（源文件与 client.js）', () => {
+  const texts = SETTINGS_SOURCES.map(name => source(name)).join('\n')
+  const client = readText(CLIENT_JS)
+  for (const text of [
+    '设置',
+    '模型',
+    '运行环境',
+    '代码仓库与缺陷平台',
+    '安全规则',
+    '未授权查询',
+    '该服务商不支持查询余额',
+    '一键安装运行环境',
+    '总是允许',
+    '已保存，留空不变',
+  ]) {
+    assert.ok(texts.includes(text), `设置页源文件缺少文案「${text}」`)
+    assert.ok(client.includes(text), `client.js 缺少文案「${text}」`)
+  }
+})
+
+test('T29 设置页的 set.* 控件 id 都能在源文件中找到', () => {
+  const ids = collectZcIds(SETTINGS_SOURCES.map(name => source(name)).join('\n'))
+  for (const required of SETTINGS_ZC_IDS) {
+    const hit = ids.some(value => value === required || value.startsWith(`${required}.`))
+    assert.ok(hit, `设置页源文件缺少 data-zc-id：${required}`)
+  }
+})
+
+test('后端登记 runtime.status / runtime.install / settings.updatePreview，并新增运行时处理器', () => {
+  const router = readText(join(ROOT, 'server', 'router.mjs'))
+  for (const action of ['runtime.status', 'runtime.install', 'settings.updatePreview']) {
+    assert.ok(router.includes(action), `server/router.mjs 未登记 ${action}`)
+  }
+  assert.ok(
+    existsSync(join(ROOT, 'server', 'python', 'runtime-handlers.mjs')),
+    '缺少 server/python/runtime-handlers.mjs',
+  )
+})
+
+test('余额安全：未授权时不查询宿主余额（need_consent 与 hostBalanceConsent 都出现）', () => {
+  const texts = SETTINGS_SOURCES.map(name => source(name)).join('\n')
+  assert.ok(texts.includes('need_consent'), '设置页需要按 need_consent 显示授权入口')
+  assert.ok(texts.includes('hostBalanceConsent'), '设置页需要调用 models.hostBalanceConsent')
+  assert.ok(texts.includes('未授权查询'), '未授权时应显示「未授权查询」')
+})
+
 
 
