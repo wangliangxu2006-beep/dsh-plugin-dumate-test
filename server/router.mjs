@@ -14,6 +14,7 @@ import { designHandlers } from './design/page-scan.mjs'
 import { loginHandlers } from './login/probe.mjs'
 import { modelsHandlers, settingsHandlers } from './models/handlers.mjs'
 import { stepsHandlers } from './review/steps-gen.mjs'
+import { reviewHandlers } from './review/run.mjs'
 import {
   browseDirectories,
   getProject,
@@ -267,6 +268,17 @@ export function createRouter(deps = {}) {
     callModel: deps.callModel,
     hostSession: deps.hostSession,
     probeDom: deps.probeDom,
+  }))
+  Object.assign(routes, reviewHandlers({
+    queueOf,
+    queue: deps.queue,
+    log: deps.log,
+    stateDir: deps.stateDir,
+    now: deps.now,
+    fetchImpl: deps.fetchImpl,
+    recorder: deps.recorder,
+    runtime: deps.runtime,
+    settings: deps.settings,
   }))
   Object.assign(routes, modelsHandlers({ ctx: deps.ctx, fetchImpl: deps.fetchImpl, confirm }))
   Object.assign(routes, settingsHandlers({ confirm }))
