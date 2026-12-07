@@ -2,6 +2,7 @@
 // host.mjs 只注册路径，具体 action 在这里登记；参数校验、统一响应与异常转换也在本文件。
 import { AppError, toResponse } from './errors.mjs'
 import { confirmStore as defaultConfirmStore } from './confirm.mjs'
+import { designGenerateHandler } from './design/case-gen.mjs'
 import { designHandlers } from './design/page-scan.mjs'
 import { loginHandlers } from './login/probe.mjs'
 import {
@@ -122,6 +123,7 @@ export function validate(schema, params) {
  * 创建工作台路由。
  * deps.queue 后台任务队列（默认惰性使用 taskQueue）；deps.confirm 确认令牌存储；
  * deps.log 日志实现；deps.download 下载处理函数；deps.fetchImpl 测试注入的 fetch；
+ * deps.ctx 宿主上下文（深度模式会话需要）；deps.callModel / deps.hostSession 测试注入的模型依赖；
  * deps.extraActions 追加的路由。
  */
 export function createRouter(deps = {}) {
@@ -218,6 +220,15 @@ export function createRouter(deps = {}) {
   Object.assign(routes, projectHandlers({ confirm, queueOf }))
   Object.assign(routes, loginHandlers({ fetchImpl: deps.fetchImpl }))
   Object.assign(routes, designHandlers({ queueOf, log: deps.log }))
+  Object.assign(routes, designGenerateHandler({
+    queueOf,
+    log: deps.log,
+    ctx: deps.ctx,
+    stateDir: deps.stateDir,
+    now: deps.now,
+    callModel: deps.callModel,
+    hostSession: deps.hostSession,
+  }))
   if (deps.extraActions && typeof deps.extraActions === 'object') {
     Object.assign(routes, deps.extraActions)
   }

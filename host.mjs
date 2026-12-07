@@ -102,7 +102,7 @@ export async function apply(ctx) {
     })
   }
 
-  const router = createRouter({ queue: taskQueue, confirm: confirmStore, log })
+  const router = createRouter({ queue: taskQueue, confirm: confirmStore, log, ctx })
   for (const route of workbenchRoutes(router)) {
     ctx.effect(() => ctx.connection.fetch.register(route), `zhice: ${route.path}`)
   }

@@ -17,6 +17,7 @@
 - T09 凭据加密：加固 `server/store/secrets.mjs`（解密失败降级为"未保存"并记错误日志、`deleteSecret` 原子删除并按前缀精确匹配、`mask` 边界、`secret.key` 32 字节且并发首建唯一、Unix `0600`）；新增 `test/secrets.test.mjs` 7 项专项测试。
 - T10 登录探测：新增 `server/login/probe.mjs`（源码识别登录接口、候选去重最多 4 个、JSON/表单/CSRF 三种判定、2xx HTML 一律判失败、成功写回 `source: "probe"`）与 `server/login/source-scan.mjs`；`router.mjs` 接入 `project.testConnection`（前端/后端/登录三项检查）；新增 `test/login.test.mjs` 9 项测试（本地 http server 模拟 SPA/JSON/CSRF/401）。
 - T11 页面扫描：新增 `server/design/page-scan.mjs`（`scanPages`/`mergeScannedPages`/`designHandlers`）、`router-scan.mjs`（Vue/React/Angular 路由与页面文件推测）、`source-scan.mjs`（Spring/Django/Flask/Express 控制器与技术栈）；`routeSource` 区分 `router`/`controller`/`guess`；删除"核心业务模块"假页面兜底与业务相关 `friendlyNameMap` 条目；`design.scanPages` 任务化（20000 文件/512KB 上限、`truncated`），`design.updatePages` 支持增删改选并保留人工页面/手工路由。
+- T12 用例生成：新增 `server/design/case-gen.mjs`（快速/深度/规则模板三种生成、`parseJsonReply`、`sanitizeBusinessCaseText`、`normalizeGeneratedCases`、`synthesizeCasesForPage`、`design.generate` 任务）、`server/design/prompts.mjs`（附录 A1/A2 提示词集中管理）、`server/models/host-session.mjs`（每次调用新建 `dumate-readonly` 会话、内存登记源码目录、只听本会话事件、240 秒超时取消、结束清理登记）；`host.mjs` 把宿主 `ctx` 传入路由供深度模式使用；新增 `test/case-gen.test.mjs` 8 项测试。
 
 ### 移除
 
@@ -72,6 +73,10 @@
 - T11：单文件超过 512KB 被跳过时也置 `truncated = true`；界面提示"项目较大，只扫描了前 2 万个文件"只用于文件数上限场景。
 - T11：合并时最大 `pg_` 编号取旧文件全部页面（含本次未再扫描到的页面），避免复用可能已被用例引用的 id；嵌套 `views/*/index.vue` 的推测路由使用父目录名。
 - T11：`design.updatePages` 的 `add` 要求 route 以 `/` 开头；`design.scanPages` 取消时已完成部分不写盘（任务由队列标记 `cancelled`）。
+- T12：说明书标注 T12 依赖 T14（模型池），但任务顺序在 T14 之前；按说明书"可以先用 fake-ctx 开发"的说明，本任务把模型调用做成可注入依赖 `deps.callModel`，默认惰性 `import('../models/pool.mjs')`，T14 落地后自动接线；深度模式依赖 `deps.ctx`，`host.mjs` 已把宿主 ctx 传入路由。
+- T12：深度模式每次调用新建会话、结束即释放内存登记；宿主没有关闭/删除会话接口时保留会话（不再注入 CSS 隐藏）。
+- T12：规则模板用例 `included: false` 且不调用模型；模型返回空文本/非法 JSON 时该页面不写用例、任务为 `partial`，不把半截回复当成功。
+- T12：提示词集中在 `server/design/prompts.mjs`（附录 A 要求 `server/**/prompts.mjs`），A3/A5/A6 由 T20/T23 继续加入。
 
 ### 偏离说明
 
