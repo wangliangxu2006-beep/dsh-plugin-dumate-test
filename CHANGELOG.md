@@ -29,6 +29,7 @@
 - T21 录制器改造：`python/recorder.py` 由 1210 行重写为 719 行单条用例协议（stdin 一个用例、stdout 一个结果、stderr 进度）；只保留 3 条放宽规则（`empty_state_visible`/`error_feedback_visible`/`disabled_control`）；删除批量入口、旧放宽、复制截图、`wait_response`、`.bot-message`、数字 401/500 文本匹配；补齐 `select`/`wait_for`/`expect_hidden`/`expect_url`；正向失败识别改为同源 5xx/错误文本/重定向登录页；证据路径 `evidence/<caseId>/{NN.png,video.webm,log.txt}`；`python/recorder.py` 移出 `check.mjs` 豁免；新增 `test/python/recorder.test.mjs` 17 项真实 Chromium 测试（无环境时自动跳过）。
 - T22 评审执行与判定：新增 `server/review/verdict.mjs`（`judge`/`passRate` 唯一实现/`summarize`/`summarizeWithManual`）、`server/review/recorder.mjs`（B1 payload 与结果解析、timeout/crash/invalid_output 分类、证据路径）、`server/review/precheck.mjs`（定稿/门禁/运行环境/目标可达/步骤齐全 5 项固定顺序）、`server/review/run.mjs`（单条进程并发、超时 `reviewTimeoutSec+30`、仅超时/崩溃重试、逐条判定与进度、取消保留已完成、重启恢复、人工改判双统计）；`router.mjs` 接入 `review.run`/`review.getRun`/`review.setManualVerdict`；新增 `test/review-run.test.mjs` 10 项 stub 测试。
 - T23 报告：新增 `server/report/build.mjs`（report.json、按页面统计、失败/有条件/未执行列表、接口摘要、门禁、规则结论、A6 AI 分析与风险校验）、`server/report/html.mjs`（单文件自包含样式、明暗主题、内联 SVG 图表、全部插值 `esc()`）、`server/report/prompts.mjs`（A6 提示词）、`python/make_zip.py`（标准库打包，媒体 STORED）；扩展 `server/report/media.mjs`（内嵌证据上限 120MB、报告 HTML/ZIP 下载、统一响应头）；`router.mjs` 接入 `report.generate`/`report.list`/`report.get` 与 GET `download=report`/`download=evidence`；新增 `test/report.test.mjs` 11 项测试。
+- T24 代码平台与缺陷推送：扩展 `server/integrations/repo.mjs`（仓库配置存 `settings.repo`、令牌存 `secrets` 的 `repo:token`、`repo.test` 四平台连通）、新增 `server/integrations/platforms.mjs`（GitHub/Gitee/GitLab/企业版解析与请求拼装）、`server/integrations/defect.mjs`（`buildDefectIssueBody` 脱敏、预览/令牌/推送、仅 failed 可推、history）；`router.mjs` 接入 `repo.save`/`repo.test`/`defect.preview`/`defect.push`；新增 `test/repo.test.mjs` 10 项测试。
 
 ### 移除
 
@@ -132,6 +133,10 @@
 - T23：`make_zip.py` 允许输出到 `<报告目录>/report.zip`，其它位于运行目录/报告目录内部的输出路径一律拒绝。
 - T23：AI 风险校验按"与规则结论完全一致"执行（比最低要求更严格）；规则结论按原始统计计算，JSON 同时保留含人工改判的 `adjusted` 统计并在 HTML 注明。
 - T23：证据下载保留 T07 行为（不带 `attachment`，便于界面预览/视频拖动），只有 `download=report` 强制附件；`executed === 0` 且无失败/未执行/有条件时按"中"处理（R10 保守）。
+- T24：企业版 API 根沿用 T07 旧实现的固定值 `https://api.gitee.com/enterprises`（`settings.repo` 无 `apiBase` 字段）；`defect.preview` 的 `repo` 为标准平台 `owner/repo`、企业版 `enterprise/programId`。
+- T24：Gitee 令牌按旧实现放 `access_token` 查询参数，GitHub 用 `Bearer`，GitLab 用 `PRIVATE-TOKEN`；企业版创建缺陷需 2 次请求（企业列表 + 创建），标准平台严格 1 次。
+- T24：`pushDefect` 按说明书顺序先消费确认令牌再读取令牌，未保存令牌时会先消耗令牌、需重新预览；平台创建成功但未返回 Issue 链接时抛 `INTERNAL`，不伪造链接。
+- T24：仅支持 `github.com`/`gitee.com`/`gitlab.com`（不含自建 GitLab / GitHub Enterprise），GitLab 支持多级分组；全部平台请求用 fetch 桩验证，未连真实平台。
 
 ### 偏离说明
 
