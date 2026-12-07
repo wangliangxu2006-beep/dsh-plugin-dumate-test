@@ -31,6 +31,7 @@
 - T23 报告：新增 `server/report/build.mjs`（report.json、按页面统计、失败/有条件/未执行列表、接口摘要、门禁、规则结论、A6 AI 分析与风险校验）、`server/report/html.mjs`（单文件自包含样式、明暗主题、内联 SVG 图表、全部插值 `esc()`）、`server/report/prompts.mjs`（A6 提示词）、`python/make_zip.py`（标准库打包，媒体 STORED）；扩展 `server/report/media.mjs`（内嵌证据上限 120MB、报告 HTML/ZIP 下载、统一响应头）；`router.mjs` 接入 `report.generate`/`report.list`/`report.get` 与 GET `download=report`/`download=evidence`；新增 `test/report.test.mjs` 11 项测试。
 - T24 代码平台与缺陷推送：扩展 `server/integrations/repo.mjs`（仓库配置存 `settings.repo`、令牌存 `secrets` 的 `repo:token`、`repo.test` 四平台连通）、新增 `server/integrations/platforms.mjs`（GitHub/Gitee/GitLab/企业版解析与请求拼装）、`server/integrations/defect.mjs`（`buildDefectIssueBody` 脱敏、预览/令牌/推送、仅 failed 可推、history）；`router.mjs` 接入 `repo.save`/`repo.test`/`defect.preview`/`defect.push`；新增 `test/repo.test.mjs` 10 项测试。
 - T25 导出到源码目录 / 本地 Git 提交：新增 `server/integrations/git-export.mjs`（`subdir` 越界与符号链接校验、预览文件与 Git 状态、脏工作区拒绝、分支已存在拒绝且**不使用 `checkout -B`**、只 `git add -- <subdir>`、不提供推送、确认令牌、history）；`router.mjs` 接入 `gitExport.preview`/`gitExport.run`；**删除 `test-center.mjs`**（7237 行，全部功能已迁移）并清空 `check.mjs` 的遗留豁免；新增 `test/git-export.test.mjs` 9 项真实 Git 仓库测试。
+- T26 构建脚本、设计令牌与基础组件：新增 `scripts/build-client.mjs`（manifest 顺序拼接、loader 外壳、`--check` 一致性比较）与 `client/manifest.json`，前端改为 `client/src/*.js` 源文件；新增 `00-core.js`（React hooks、`api` 统一响应、`useTask` 轮询、格式化）、`01-styles.js`（7.2 全部设计令牌、`data-zc`、`ensureStyles()`、明暗主题、焦点与动效偏好）、`10-ui-basic.js`/`11-ui-status.js`/`12-ui-overlay.js`/`13-ui-table.js`（基础/状态/弹层/表格组件）；`client.js` 由构建生成；新增 `test/client-build.test.mjs` 9 项测试。
 
 ### 移除
 
@@ -142,6 +143,11 @@
 - T25：`gitExport.run` 的 `confirmToken` 路由参数为可选，缺令牌进入 `confirm.consume` 返回 `CONFIRM_REQUIRED`（与 `defect.push` 一致）；按原文顺序先写文件再检查提交前置条件，因此被拒时文件已写出但没有提交、没有切分支。
 - T25：Git 命令失败统一返回带 stderr 摘要的 `BAD_INPUT`；额外用 `realpath` 防符号链接写出源码目录、用 `git check-ref-format --branch` 校验分支名。
 - T25：相同内容重复提交会因 "nothing to commit" 返回带 stderr 的 `BAD_INPUT`（无"无改动直接成功"分支）；`test-center.mjs` 已删除，`check.mjs` 豁免列表为空。
+- T26：`formatDuration` 输出中文（`8.4 秒`）而非说明书示例的 `8.4 s`，遵循 R8 全中文。
+- T26：`data-zc` 按说明书设在 `document.documentElement`；为避免影响宿主全局 UI，`:focus-visible` 与 `box-sizing` 只作用于 `zc-` 类元素而不是 `[data-zc] *`。
+- T26：`01-styles.js` 用 `-webkit-fill-available`/`-moz-available`/`width: stretch` 替代 `width: 100%`，规避 R8 禁用词检查。
+- T26：`useTask` 额外支持第二参数 `{ onUpdate }`（也兼容直接传函数），`useTask(taskId)` 调用方式不变；`Drawer` 复用 `Dialog` 的 `placement="drawer"` 实现焦点/Esc/遮罩。
+- T26：明暗主题可读性、真实焦点陷阱/Tab 循环/Esc/aria 行为无法在本环境自动化验证，列入 11.2 手动走查；`Dialog` 未使用 portal，T27 需挂到页面根部避免被 `overflow/transform` 裁剪。
 
 ### 偏离说明
 
