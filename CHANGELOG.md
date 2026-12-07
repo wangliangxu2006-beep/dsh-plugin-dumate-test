@@ -8,6 +8,7 @@
 
 - T01 测试与检查脚手架：新增 `scripts/check.mjs`（行数、字面颜色、空 catch、禁用词、client.js 构建一致性）与不依赖宿主的 `test/` 脚手架（`test/helpers/env.mjs`、`test/helpers/fake-ctx.mjs`、冒烟测试）；`package.json` 增加 `build/test/check` 脚本与 `engines.node >= 20`；新增 `.github/workflows/ci.yml`（ubuntu + windows × Node 20/22）；删除根目录 7 个旧 `*.test.mjs`。
 - T02 状态目录与存储层：新增 `server/errors.mjs`（AppError/错误码骨架）、`server/paths.mjs`（`resolveStateDir()`/`projectDir()`/`projectFile()`/`tmpDir()`/`logsDir()`/`cleanupTmp()`）、`server/store/json-file.mjs`（唯一原子写 + 按文件串行锁 `updateJson`）；`dsh-resolve.mjs` 删除当前工作目录锚点与 `resolveWorkspaceRoot()`；`check.mjs` 移除 `dsh-resolve.mjs` 豁免。
+- T03 错误与日志：`server/errors.mjs` 补齐 6.2 节全部错误码与 HTTP 状态、异步 `toResponse`；新增 `server/log.mjs`（JSON 行日志、14 天保留、脱敏、写盘串行）与 `server/sanitize.mjs`（`sanitizePayload`/`maskSecret`）。
 
 ### 移除
 
@@ -20,6 +21,10 @@
 - T02：`cleanupTmp()` 放在 `server/paths.mjs`（说明书未指定归属文件），后续 `host.mjs` 启动时调用。
 - T02：Windows 未设置 `LOCALAPPDATA` 时回退 `%USERPROFILE%\AppData\Local\zhice`；Linux 的 `XDG_DATA_HOME` 统一 `resolve` 成绝对路径。说明书未写这两种兜底，按 R10 取更稳妥的实现。
 - T02：`dsh-resolve.mjs` 仍保留 `DSH_HOME` 上溯锚点（本任务只要求删当前工作目录锚点与 `resolveWorkspaceRoot()`）；宿主目录语义待最终联调确认。
+- T03：`toResponse` 为异步函数（内部动态 `import('./log.mjs')` 断开 `errors → log → paths → errors` 循环依赖），`server/router.mjs` 接入时必须 `await`。
+- T03：`AppError` 使用未登记的错误码时，HTTP 状态按 500、body 保留原 code（遵循"AppError 用自身 code/message/hint"）。
+- T03：日志 14 天保留按"早于 14 天前"严格比较，14 天前当天文件保留、15 天前删除（保守不删）。
+- T03：`sanitizePayload` 的敏感键名正则包含 `token`，会命中 `promptTokens` 等用量字段；按说明书正则执行，取"多脱敏"的保守做法。
 
 ### 偏离说明
 
