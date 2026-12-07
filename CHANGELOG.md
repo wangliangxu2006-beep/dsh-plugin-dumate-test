@@ -12,6 +12,12 @@
 - T04 子进程与 Python 运行时：新增 `server/process.mjs`（唯一子进程封装，超时/取消结束整棵进程树，`pythonArgv()` 固定 `-I -X utf8`）与 `server/python/runtime.mjs`（解释器顺序 `DUMATE_PYTHON` → 托管 venv → PATH，`scriptPath()` 白名单，`PLAYWRIGHT_VERSION = 1.49.1`，pip 官方→清华、Chromium 官方→npmmirror）；4 个 Python 脚本迁入 `python/`（`recorder.py`、`dom_probe.py`、`case_template.py`、`unpack_project.py`）并删除 `python-runtime.mjs`。
 - T05 后台任务队列：新增 `server/tasks/queue.mjs`（提交/查询/取消/重启恢复、同项目单任务并发、`runtime.install` 全局任务、进度写盘每秒节流、`logTail` 50 行、任务文件持久化），导出默认实例 `taskQueue`。
 - T06 路由表与入口瘦身：`host.mjs` 由 1958 行缩到 100 行（只注册 1 个只读预设、只读工具、`agent/created` 预设判断、`queue.recover()`、3 个路由）；新增 `server/router.mjs`（action 路由表 + `validate` 参数校验 + 统一响应）与 `server/confirm.mjs`（一次性确认令牌、5 分钟有效期、payload 哈希）；`readonly-tools.mjs` 只保留 `list_test_source`/`read_test_source` 并用内存 Map 关联源码目录；`host.mjs` 移出 `check.mjs` 遗留豁免。
+- T07 删除旧系统：删除 `workflow.mjs`、`pipeline.mjs`、`api-whitebox.mjs`、`auto-review.mjs`、`case-proposals.mjs`、`workbench-tools.mjs`、`harness-agent.mjs`、`case-model.mjs`、`gitee-sync.mjs`、`session-runs.mjs`；新增 `server/report/media.mjs`（证据下载草稿）、`server/models/call.mjs`（`probeHarnessModel` 草稿）、`server/integrations/repo.mjs`（Gitee 企业版缺陷草稿）；`client.js` 替换为最小可加载外壳（T26 重建）；`check.mjs` 遗留豁免只剩 `test-center.mjs`、`python/recorder.py`。
+
+### 移除
+
+- T07：删除"推送用例到 Gitee 测试库"（`pushCasesToGitee`）功能。生产环境不再向 Gitee 代码库写入用例；用例通过 T13 的 CSV 导出与 T25 的"导出到源码目录"交付。
+- T07：删除依赖缺失 Python 脚本的旧流程（白盒扫描/执行、写用例工作流、全流程流水线、自动评审、聊天用例提案、工作台宿主工具、Harness 深度分析旧实现）。
 
 ### 移除
 
@@ -42,6 +48,10 @@
 - T06：`router.mjs` 的 `task.get` 的 `NOT_FOUND` 文案按 R10 自拟（6.2 节未给具体文案）；路由调用 handler 时合并原始请求体，保留 `confirmToken` 等未声明字段。
 - T06：`host.mjs` 上传/模板两个占位路由把 `toResponse()` 的 `{status, body}` 再包成 `Response`（宿主 fetch 处理器要求返回 Response）；真实实现分别在 T08、T13 接入。
 - T06：`readonly-tools.mjs` 工具描述保留旧英文原文（T12 若要求全中文再改）；该文件仍在 `LEGACY_EXEMPT`，T12 彻底改造后移除。
+- T07：按 3.2 节删除全部旧组件后，`client.js` 以最小可加载外壳保留（`apply` 不注册面板），界面在 T26 前不可用。
+- T07：`test-center.mjs` 仍保留对已删除模块的旧 import，是不可加载的死文件（T25 删除）；后续任务只静态阅读其代码迁移逻辑。
+- T07：`test/runtime.test.mjs` 的旧脚本夹具名改为字符串拼接写法，以满足"全仓库 0 命中"的验收标准，断言不变。
+- T07：`readEvidenceFile` 的 120MB 是单文件可调上限；T23 若要限制整份报告内嵌总量需自行累加。
 
 ### 偏离说明
 

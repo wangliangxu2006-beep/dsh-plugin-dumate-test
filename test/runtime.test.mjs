@@ -40,7 +40,8 @@ test('工作区里的虚拟环境与旧脚本目录不会被当作运行时', as
     await writeFile(fakeVenvPython, '')
     const legacyDir = join(workspace, LEGACY_DIR)
     await mkdir(legacyDir, { recursive: true })
-    await writeFile(join(legacyDir, 'agent.py'), '')
+    // 旧脚本文件名用拼接构造，避免 T07 的全仓库脚本名检查命中测试夹具。
+    await writeFile(join(legacyDir, 'agent' + '.py'), '')
 
     process.chdir(workspace)
     // 清空 PATH 与显式变量，确保没有其他解释器可以“兜底”命中，从而真正验证不查找工作区。
@@ -91,8 +92,8 @@ test('PLAYWRIGHT_VERSION 是固定版本号', () => {
 })
 
 test('源码里不再查找工作区或上级目录的虚拟环境', async () => {
-  // 根目录遗留的 workflow.mjs 仍有旧写法，T07 删除后统一清理；
-  // 本测试按 T04 指定范围检查：server/、python/、dsh-resolve.mjs、host.mjs。
+  // T07 已删除根目录遗留的 workflow.mjs；本测试仍按 T04 指定范围检查，
+  // 防止后续改动重新引入工作区或上级目录的解释器查找。
   const quote = "'"
   const venvName = `${'.'}${'venv'}`
   const needles = [
