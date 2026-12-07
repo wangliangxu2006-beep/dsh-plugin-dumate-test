@@ -2,6 +2,15 @@
 // host.mjs 只注册路径，具体 action 在这里登记；参数校验、统一响应与异常转换也在本文件。
 import { AppError, toResponse } from './errors.mjs'
 import { confirmStore as defaultConfirmStore } from './confirm.mjs'
+import {
+  browseDirectories,
+  getProject,
+  getProjectData,
+  listProjects,
+  projectHandlers,
+  readHistory,
+  summarizeProject,
+} from './store/projects.mjs'
 
 const WORKBENCH_PATH = '/api/dumate-workbench'
 const NO_STORE = { 'Cache-Control': 'no-store' }
@@ -123,7 +132,62 @@ export function createRouter(deps = {}) {
     return lazyQueue
   }
 
+  const confirm = deps.confirm ?? defaultConfirmStore
+  let lazySettings = null
+  function settingsOf() {
+    if (deps.settings) return Promise.resolve(deps.settings)
+    if (!lazySettings) lazySettings = import('./store/settings.mjs')
+    return lazySettings
+  }
+  let lazyRuntime = null
+  function runtimeOf() {
+    if (deps.runtime) return Promise.resolve(deps.runtime)
+    if (!lazyRuntime) lazyRuntime = import('./python/runtime.mjs')
+    return lazyRuntime
+  }
+
+  async function appBootstrap() {
+    const settingsModule = await settingsOf()
+    const settings = typeof settingsModule?.publicSettings === 'function'
+      ? await settingsModule.publicSettings()
+      : settingsModule
+    const projects = []
+    for (const project of await listProjects()) {
+      projects.push(summarizeProject(project, await getProjectData(project.id)))
+    }
+    const runtimeModule = await runtimeOf()
+    return {
+      settings,
+      projects,
+      runtime: await runtimeModule.status(),
+      tasks: await (await queueOf()).list(),
+    }
+  }
+
+  async function listHistory({ projectId, limit }) {
+    const project = await getProject(projectId)
+    if (!project) throw new AppError('NOT_FOUND', '项目不存在。', '请刷新项目列表后重试。')
+    return await readHistory(projectId, limit ?? 50)
+  }
+
   const routes = {
+    'app.bootstrap': {
+      kind: 'sync',
+      params: {},
+      handler: appBootstrap,
+    },
+    'fs.browse': {
+      kind: 'sync',
+      params: { path: string(0, 4096, true) },
+      async handler({ path }) {
+        return await browseDirectories(path)
+      },
+    },
+    'history.list': {
+      kind: 'sync',
+      params: { projectId: string(1, 32), limit: int(1, 500, true) },
+      handler: listHistory,
+    },
     'task.get': {
       kind: 'sync',
       params: { taskId: string(1, 64) },
@@ -148,6 +212,7 @@ export function createRouter(deps = {}) {
       },
     },
   }
+  Object.assign(routes, projectHandlers({ confirm, queueOf }))
   if (deps.extraActions && typeof deps.extraActions === 'object') {
     Object.assign(routes, deps.extraActions)
   }
@@ -229,5 +294,5 @@ export function createRouter(deps = {}) {
     }
   }
 
-  return { handle, routes, confirm: deps.confirm ?? defaultConfirmStore }
+  return { handle, routes, confirm }
 }

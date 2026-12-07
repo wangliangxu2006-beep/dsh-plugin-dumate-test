@@ -3,6 +3,7 @@
 import { log } from './server/log.mjs'
 import { AppError, toResponse } from './server/errors.mjs'
 import { cleanupTmp } from './server/paths.mjs'
+import { cleanupUploads, handleUpload } from './server/store/upload.mjs'
 import { taskQueue } from './server/tasks/queue.mjs'
 import { confirmStore } from './server/confirm.mjs'
 import { createRouter } from './server/router.mjs'
@@ -41,7 +42,7 @@ function workbenchRoutes(router) {
       path: '/api/dumate-case-upload',
       methods: ['POST'],
       requestBody: 'streaming',
-      fetch: () => errorResponse(new AppError('BAD_INPUT', '上传项目源码功能还没有接入。', '请稍后再试。')),
+      fetch: request => handleUpload(request),
     },
     {
       path: '/api/dumate-case-template',
@@ -89,6 +90,14 @@ export async function apply(ctx) {
     await cleanupTmp()
   } catch (error) {
     await log.err('host', `清理临时目录失败：${describeError(error)}`, {
+      stack: error instanceof Error ? error.stack : undefined,
+    })
+  }
+
+  try {
+    await cleanupUploads()
+  } catch (error) {
+    await log.err('host', `清理上传临时目录失败：${describeError(error)}`, {
       stack: error instanceof Error ? error.stack : undefined,
     })
   }

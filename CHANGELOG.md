@@ -13,6 +13,7 @@
 - T05 后台任务队列：新增 `server/tasks/queue.mjs`（提交/查询/取消/重启恢复、同项目单任务并发、`runtime.install` 全局任务、进度写盘每秒节流、`logTail` 50 行、任务文件持久化），导出默认实例 `taskQueue`。
 - T06 路由表与入口瘦身：`host.mjs` 由 1958 行缩到 100 行（只注册 1 个只读预设、只读工具、`agent/created` 预设判断、`queue.recover()`、3 个路由）；新增 `server/router.mjs`（action 路由表 + `validate` 参数校验 + 统一响应）与 `server/confirm.mjs`（一次性确认令牌、5 分钟有效期、payload 哈希）；`readonly-tools.mjs` 只保留 `list_test_source`/`read_test_source` 并用内存 Map 关联源码目录；`host.mjs` 移出 `check.mjs` 遗留豁免。
 - T07 删除旧系统：删除 `workflow.mjs`、`pipeline.mjs`、`api-whitebox.mjs`、`auto-review.mjs`、`case-proposals.mjs`、`workbench-tools.mjs`、`harness-agent.mjs`、`case-model.mjs`、`gitee-sync.mjs`、`session-runs.mjs`；新增 `server/report/media.mjs`（证据下载草稿）、`server/models/call.mjs`（`probeHarnessModel` 草稿）、`server/integrations/repo.mjs`（Gitee 企业版缺陷草稿）；`client.js` 替换为最小可加载外壳（T26 重建）；`check.mjs` 遗留豁免只剩 `test-center.mjs`、`python/recorder.py`。
+- T08 项目管理：新增 `server/store/projects.mjs`（项目 CRUD/删除/历史/`project.*` handlers）、`server/store/stages.mjs`（数据读取、计数、`computeStages` 五态）、`server/store/settings.mjs`（5.3.1 默认设置）、`server/store/secrets.mjs`（AES-256-GCM 凭据）、`server/store/upload.mjs`（流式 ZIP 上传与解压）；`router.mjs` 接入 `app.bootstrap`、`project.*`、`fs.browse`、`history.list`；`host.mjs` 上传路由改为真实实现。
 
 ### 移除
 
@@ -52,6 +53,13 @@
 - T07：`test-center.mjs` 仍保留对已删除模块的旧 import，是不可加载的死文件（T25 删除）；后续任务只静态阅读其代码迁移逻辑。
 - T07：`test/runtime.test.mjs` 的旧脚本夹具名改为字符串拼接写法，以满足"全仓库 0 命中"的验收标准，断言不变。
 - T07：`readEvidenceFile` 的 120MB 是单文件可调上限；T23 若要限制整份报告内嵌总量需自行累加。
+- T08：`project.get` 的 `gate` 字段在 T19 之前返回 `null`；T19 接入 `server/gate.mjs` 后改为真实判定。
+- T08：项目重名校验采用精确匹配（区分大小写），说明书未写明，按 R10 保守实现。
+- T08：`app.bootstrap` 的 `tasks` 目前用 `queue.list()`（最近 20 条，含已结束任务）；6.4 写的是"运行中的"，待 T27 接口联调时确认是否过滤。
+- T08：ZIP 项目的 `source.path` 存绝对路径 `projects/<id>/source`（5.3.2 示例为相对形态），便于其他模块直接使用。
+- T08：`project.update` 传空字符串 `password` 会清除已存密码，不传该字段表示不修改；`source.kind = "dir"` 的源码目录在删除项目时永不触碰。
+- T08：`secrets.mjs` 在本任务先行实现（否则 `project.create` 无法在不落明文的前提下保存密码），T09 补其专项测试与加固。
+- T08：`counts.apitestEndpoints` 按 `catalog.endpoints[]` 统计，`catalog` 结构在 T16 落地后如有差异需同步。
 
 ### 偏离说明
 
