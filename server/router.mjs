@@ -2,6 +2,7 @@
 // host.mjs 只注册路径，具体 action 在这里登记；参数校验、统一响应与异常转换也在本文件。
 import { AppError, toResponse } from './errors.mjs'
 import { confirmStore as defaultConfirmStore } from './confirm.mjs'
+import { gateHandlers } from './gate.mjs'
 import { apitestScanHandler } from './apitest/scan.mjs'
 import { apitestRunHandlers } from './apitest/run.mjs'
 import { diagnoseHandlers } from './apitest/diagnose.mjs'
@@ -242,6 +243,7 @@ export function createRouter(deps = {}) {
     callModel: deps.callModel,
     hostSession: deps.hostSession,
   }))
+  Object.assign(routes, gateHandlers({ log: deps.log }))
   Object.assign(routes, designHandlers({ queueOf, log: deps.log }))
   Object.assign(routes, casesHandlers({ log: deps.log }))
   Object.assign(routes, templateHandlers({ log: deps.log }))

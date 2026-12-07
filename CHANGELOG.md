@@ -24,6 +24,7 @@
 - T16 接口扫描（Node 实现）：新增 `server/apitest/scan.mjs`（Spring/Express/Koa/Flask/FastAPI/Django/Gin 正则解析与前缀拼接、20000 文件上限、`detectedLoginPath`、`apitest.scan` 任务）、`server/apitest/cases.mjs`（每接口 1 条用例、路径参数默认 `1`）、`server/apitest/safety.mjs`（`classify` 危险/只读/blocked、`checkRequest` 主机白名单）；`router.mjs` 接入 `apitest.scan`；新增 6 个框架 fixture 与 `test/apitest-scan.test.mjs` 19 项测试。
 - T17 接口执行：新增 `server/apitest/run.mjs`（`apitest.runPreview` 只读/写/拦截分类与确认令牌、`apitest.run` 任务、登录一次复用会话、逐请求安全检查、并发 4/超时 10 秒/响应 4KB 脱敏、判定表、运行记录与 `stages.apitest.lastRunId`、清除门禁放行理由）；`login/probe.mjs` 新增 `loginForSession`；`router.mjs` 接入两个 action；新增 `test/apitest-run.test.mjs` 11 项测试。
 - T18 接口失败诊断：新增 `server/apitest/diagnose.mjs`（只诊断失败结果、来源文件:行号、请求/响应摘要、源码前后 40 行、宿主会话优先/模型池退回、`diagnosis[endpointId] = { text, model, generatedBy: 'model', at }`）、`server/apitest/prompts.mjs`（附录 A4 提示词）；`router.mjs` 接入 `apitest.diagnose` 任务；新增 `test/diagnose.test.mjs` 5 项测试。
+- T19 门禁：新增 `server/gate.mjs`（`evaluate` 五态判定严格按 8.3：strict 全跳过为 `pending` 而非 `open`、已执行数为 0 不能放行、`warn`/`off`/`overridden`、按 `startedAt` 取最新运行、放行理由 5~200 字、`ensureReviewAllowed` 供 T22 后端强制）；`router.mjs` 接入 `gate.get`/`gate.override`；新增 `test/gate.test.mjs` 9 项测试。
 
 ### 移除
 
@@ -108,6 +109,9 @@
 - T18：宿主会话标题改为只传"接口诊断 · <路径>"（`host-session.mjs` 会统一加"智测工坊 · 后台分析 ·"前缀，避免重复品牌前缀）。
 - T18：无宿主会话退回模型池时，提示词仍含 A4 的只读工具说明，并追加"本次没有工具"说明（不拆两版提示词）。
 - T18：`runId` 增加字符集校验（不含路径分隔符），非法值按 `NOT_FOUND` 处理；诊断使用当前 catalog/cases，重新扫描后行号可能与当次运行不一致。
+- T19：任务原文写 `override(project, reason)`，按 6.4/细化要求实现为 `override(projectId, reason)`；`getProject()` 的 `normalizePolicy` 会丢 `policy.gateOverride`，因此 `gate.get`/`ensureReviewAllowed` 会额外读原始 `project.json` 合并，T22 必须调用 `ensureReviewAllowed(projectId)`。
+- T19：`override` 只写 `policy.gateOverride`、不更新 `updatedAt`（避免影响项目列表排序）；非严格模式且无运行记录时的放行文案按 R10 自拟。
+- T19：`apitestSummary.total` 优先用 `results.length`；`blocked` 与 `skipped` 可能重叠（T17 把被拦截接口记为 `skipped`），门禁判定只依赖 `passed`/`failed`。
 
 ### 偏离说明
 
