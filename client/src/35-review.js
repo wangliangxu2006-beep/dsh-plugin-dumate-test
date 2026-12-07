@@ -324,7 +324,7 @@ function ReviewPage(props) {
         ? h(Notice, {
           tone: "warn", zcId: "review.unconfirmed", title: "用例还没有定稿",
           action: h(Button, { zcId: "review.goDesign", onClick: () => onNavigateStep("design") }, "去定稿"),
-        }, confirmedVersion > 0 ? "用例在定稿后有改动，重新定稿后才能开始评审。" : "去「用例」步骤确认定稿后，就可以开始评审。")
+        }, confirmedVersion > 0 ? "用例在定稿后有改动，重新定稿后才能开始评审。" : "用例还没有定稿。去\"用例\"步骤确认定稿后，就可以开始评审。")
         : null,
       gateBlocked
         ? h(Notice, {
@@ -336,7 +336,7 @@ function ReviewPage(props) {
         ? h(Notice, {
           tone: "warn", zcId: "review.runtime", title: "没有找到可用的浏览器运行环境",
           action: h(Button, { zcId: "review.installRuntime", onClick: () => onOpenSettings("runtime") }, "一键安装运行环境"),
-        }, "还没有安装浏览器运行环境（Python、Playwright、Chromium）。点「一键安装」，大约需要 3～10 分钟。")
+        }, "还没有安装浏览器运行环境（Python、Playwright、Chromium）。点\"一键安装\"，大约需要 3～10 分钟。")
         : null,
       missing.length > 0
         ? h(Notice, { tone: "warn", zcId: "review.missingSteps" },
@@ -368,6 +368,11 @@ function ReviewPage(props) {
           h("span", { className: "zc-muted" },
             `（${formatNumber(runSummary.passed)}/${formatNumber(runSummary.executed)} 已执行）`))
         : h("p", { className: "zc-muted" }, "还没有评审运行记录。"),
+      run && runSummary && run.finishedAt && !executing
+        ? h("p", { className: "zc-muted", "data-zc-id": "review.doneSummary" },
+          `评审完成：通过 ${formatNumber(runSummary.passed)}，有条件通过 ${formatNumber(runSummary.conditional)}，`
+          + `失败 ${formatNumber(runSummary.failed)}，未执行 ${formatNumber(runSummary.not_run)}。`)
+        : null,
       h("div", { className: "zc-row" },
         h(Button, {
           zcId: "review.genSteps", onClick: generateSteps,
@@ -417,7 +422,7 @@ function reviewMainAction(state) {
     return { zcId: "review.run", label: "开始评审", disabled: true, disabledReason: "没有纳入评审的用例。请先在「用例」步骤纳入用例并确认定稿。" };
   }
   if (!state.confirmed) {
-    return { zcId: "review.run", label: "开始评审", disabled: true, disabledReason: "用例还没有定稿。去「用例」步骤确认定稿后，就可以开始评审。" };
+    return { zcId: "review.run", label: "开始评审", disabled: true, disabledReason: "用例还没有定稿。去\"用例\"步骤确认定稿后，就可以开始评审。" };
   }
   if (state.noSteps) {
     return {

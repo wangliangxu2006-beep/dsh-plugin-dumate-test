@@ -15,6 +15,8 @@ function Button(props) {
     children,
     zcId,
     ariaLabel,
+    ariaExpanded,
+    ariaHaspopup,
     title,
     type = "button",
     className = "",
@@ -29,6 +31,8 @@ function Button(props) {
       disabled: Boolean(disabled),
       title: disabled ? disabledTitle(disabled, disabledReason) : title,
       "aria-label": ariaLabel || undefined,
+      "aria-expanded": ariaExpanded === undefined ? undefined : Boolean(ariaExpanded),
+      "aria-haspopup": ariaHaspopup,
       "data-zc-id": zcId,
       onClick: disabled ? undefined : onClick,
     },
@@ -40,6 +44,8 @@ function Button(props) {
 function IconButton(props) {
   const {
     ariaLabel,
+    ariaExpanded,
+    ariaHaspopup,
     title,
     disabled = false,
     disabledReason = "",
@@ -48,12 +54,18 @@ function IconButton(props) {
     zcId,
     variant = "text",
   } = props || {};
+  if (!ariaLabel && !title) {
+    // 图标按钮没有文字，缺 aria-label 时读屏读不出用途；开发期直接告警（R3 不静默）。
+    console.warn("[zhice] IconButton 缺少 aria-label，读屏无法读出按钮用途。", zcId || "");
+  }
   return h(
     Button,
     {
       variant,
       className: "zc-icon-btn",
       ariaLabel: ariaLabel || title || "按钮",
+      ariaExpanded,
+      ariaHaspopup,
       title,
       disabled,
       disabledReason,
@@ -64,7 +76,19 @@ function IconButton(props) {
   );
 }
 
-/** 字段容器：标签、必填标记、错误或提示。 */
+/** 字段序号：给没有显式 id 的输入控件生成稳定 id，配合 label 的 htmlFor。 */
+var zcFieldSeq = 0;
+
+function fieldControlId(htmlFor, idRef) {
+  if (htmlFor) return htmlFor;
+  if (!idRef.current) {
+    zcFieldSeq += 1;
+    idRef.current = `zc-field-${zcFieldSeq}`;
+  }
+  return idRef.current;
+}
+
+/** 字段容器：标签、必填标记、错误或提示；label 与输入控件通过 id / htmlFor 关联。 */
 function Field(props) {
   const {
     label,
@@ -73,23 +97,33 @@ function Field(props) {
     required = false,
     children,
     zcId,
+    htmlFor,
     className = "",
   } = props || {};
+  const idRef = useRef("");
+  const controlId = label ? fieldControlId(htmlFor, idRef) : "";
+  const ownsId = Boolean(controlId) && isValidElement(children)
+    && (children.type === TextInput || children.type === Select
+      || children.type === Checkbox || children.type === Switch)
+    && !(children.props && children.props.id);
+  const content = ownsId ? cloneElement(children, { id: controlId }) : children;
+  const labelProps = { className: "zc-field__label" };
+  if (controlId && (ownsId || htmlFor)) labelProps.htmlFor = controlId;
   const classes = ["zc-field"];
   if (className) classes.push(className);
   const control = label
     ? h(
       "label",
-      { className: "zc-field__label" },
+      labelProps,
       h(
         "span",
         { className: "zc-field__label-text" },
         label,
         required ? h("span", { className: "zc-field__required", "aria-hidden": "true" }, " *") : null,
       ),
-      children,
+      content,
     )
-    : children;
+    : content;
   return h(
     "div",
     { className: classes.join(" "), "data-zc-id": zcId },
@@ -196,6 +230,7 @@ function Checkbox(props) {
     disabledReason = "",
     children,
     zcId,
+    id,
     ariaLabel,
     title,
   } = props || {};
@@ -208,6 +243,7 @@ function Checkbox(props) {
     h("input", {
       type: "checkbox",
       className: "zc-check__input",
+      id,
       checked: Boolean(checked),
       disabled: Boolean(disabled),
       "aria-label": ariaLabel || undefined,
@@ -230,6 +266,7 @@ function Switch(props) {
     children,
     label,
     zcId,
+    id,
     ariaLabel,
   } = props || {};
   const text = children === undefined || children === null ? label : children;
@@ -243,6 +280,7 @@ function Switch(props) {
       type: "button",
       role: "switch",
       className: "zc-switch",
+      id,
       "aria-checked": Boolean(checked),
       "aria-label": ariaLabel || (typeof text === "string" ? text : undefined),
       disabled: Boolean(disabled),

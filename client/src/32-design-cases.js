@@ -167,6 +167,7 @@ function GenerateDialog(props) {
       (DESIGN_MODE_OPTIONS.find(item => item.value === mode) || DESIGN_MODE_OPTIONS[0]).hint)),
   h(Field, { label: "每个页面条数", required: true },
     h(TextInput, {
+      ariaLabel: "每个页面条数",
       value: count,
       type: "number",
       inputMode: "numeric",
@@ -175,6 +176,7 @@ function GenerateDialog(props) {
     })),
   h(Field, { label: "关注点（可选）", hint: "最多 200 个字符，例如：重点覆盖权限和异常输入。" },
     h(TextInput, {
+      ariaLabel: "关注点",
       value: focus,
       maxLength: 200,
       zcId: "design.generate.focus",
@@ -288,34 +290,34 @@ function CasesPanel(props) {
 
   const filterRow = h("div", { className: "zc-row" },
     h(TextInput, {
+      ariaLabel: "搜索用例",
       value: (filters && filters.query) || "",
       zcId: "design.searchCases",
       placeholder: "搜索标题或编号…",
-      ariaLabel: "搜索用例",
       onChange: event => setFilters({ ...(filters || {}), query: event.target.value }),
     }),
     h(Select, {
+      ariaLabel: "按页面筛选",
       value: (filters && filters.pageId) || "",
       zcId: "design.filterPage",
-      ariaLabel: "按页面筛选",
       options: [{ value: "", label: "全部页面" }].concat(
         (pages || []).map(page => ({ value: page.id, label: page.name || page.route || page.id })),
       ),
       onChange: event => setFilters({ ...(filters || {}), pageId: event.target.value }),
     }),
     h(Select, {
+      ariaLabel: "按优先级筛选",
       value: (filters && filters.priority) || "",
       zcId: "design.filterPriority",
-      ariaLabel: "按优先级筛选",
       options: [{ value: "", label: "全部优先级" }].concat(
         Object.keys(PRIORITY_LABELS).map(key => ({ value: key, label: PRIORITY_LABELS[key] })),
       ),
       onChange: event => setFilters({ ...(filters || {}), priority: event.target.value }),
     }),
     h(Select, {
+      ariaLabel: "按来源筛选",
       value: (filters && filters.origin) || "",
       zcId: "design.filterOrigin",
-      ariaLabel: "按来源筛选",
       options: [{ value: "", label: "全部来源" }].concat(
         Object.keys(ORIGIN_LABELS).map(key => ({ value: key, label: ORIGIN_LABELS[key] })),
       ),

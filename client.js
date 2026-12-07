@@ -3,7 +3,10 @@ window.__ModuleLoader__.load({
   id: "@dumate/harness-test-workbench",
   factory(require) {
     // ---- 00-core.js ----
-    const { createElement: h, Fragment, useCallback, useEffect, useMemo, useRef, useState } = require("react");
+    const {
+      createElement: h, cloneElement, isValidElement, Fragment,
+      useCallback, useEffect, useMemo, useRef, useState,
+    } = require("react");
     // 核心：React hooks、常量、统一请求、后台任务轮询与格式化。
     // 本文件与其它 client/src 源文件由构建脚本拼进同一个 factory 作用域，各自不单独导出。
 
@@ -61,12 +64,13 @@ window.__ModuleLoader__.load({
      * code 取 6.2 节错误码；hint 写"该怎么做"；status 是 HTTP 状态码（网络错误为 0）。
      */
     class ZcApiError extends Error {
-      constructor(code, message, hint, status) {
+      constructor(code, message, hint, status, details) {
         super(message);
         this.name = "ZcApiError";
         this.code = code || "INTERNAL";
         this.hint = hint || "";
         this.status = typeof status === "number" ? status : 0;
+        this.details = details && typeof details === "object" ? details : {};
       }
     }
 
@@ -110,17 +114,59 @@ window.__ModuleLoader__.load({
           detail.message || "请求失败。",
           detail.hint || "",
           response.status,
+          detail.details,
         );
       }
       return body.data;
+    }
+
+    /**
+     * 6.2 节错误码 → 附录 C 的标准文案，API 错误优先按这里说（R8）。
+     * 带 {占位符} 的模板只有在 details 里能取到对应值时才会使用，
+     * 否则回落到后端返回的 message（后端文案已带上下文，避免界面上出现花括号）。
+     */
+    const ERROR_HINTS = Object.freeze({
+      TASK_BUSY: "「{任务名}」正在运行。等它结束，或在底部任务栏点\"停止\"。",
+      STAGE_LOCKED: "{步骤名}还不能开始：{原因}。",
+      GATE_BLOCKED: "接口测试有 {n} 个失败，门禁为严格模式，评审已锁定。可以修复后重跑接口测试，或填写放行理由。",
+      RUNTIME_MISSING: "没有找到可用的浏览器运行环境。打开\"设置 → 运行环境\"一键安装。",
+      CONFIRM_REQUIRED: "确认已过期，请重新打开确认框。",
+      SAFETY_BLOCKED: "已拦截：{原因}。可以在\"设置 → 安全规则\"中查看规则。",
+      LIMIT_REACHED: "所有可用模型都已达到用量上限。可以在\"设置 → 模型\"里调高上限或添加模型。",
+      MODEL_UNAVAILABLE: "没有可用的模型：{每个模型的失败原因}。请在\"设置 → 模型\"中检查。",
+      TARGET_UNREACHABLE: "打不开被测系统 {地址}。请确认它已启动，地址填写正确。",
+      INTERNAL: "内部错误，详情已写入日志 {文件名}。",
+    });
+
+    /** 取错误码对应的标准文案；占位符补不齐时返回空串，交给后端文案。 */
+    function errorHintText(error) {
+      const template = error && error.code ? ERROR_HINTS[error.code] : "";
+      if (!template) return "";
+      if (template.indexOf("{") < 0) return template;
+      const details = error.details && typeof error.details === "object" ? error.details : {};
+      const filled = template.replace(/\{([^}]+)\}/g, (match, key) => (
+        details[key] === undefined || details[key] === null || details[key] === ""
+          ? match
+          : String(details[key])
+      ));
+      return filled.indexOf("{") >= 0 ? "" : filled;
+    }
+
+    /** 句末已有中文标点时不再插空格，避免"…。 等它结束"这种断句。 */
+    function joinErrorHint(text, hint) {
+      const body = String(text || "");
+      const extra = String(hint || "");
+      if (!extra) return body;
+      if (body.indexOf(extra) >= 0) return body;
+      return /[。！？]$/.test(body) ? `${body}${extra}` : `${body} ${extra}`;
     }
 
     /** 把错误转成"出了什么问题 + 该怎么做"的中文提示。 */
     function apiErrorMessage(error) {
       if (!error) return "操作没有成功，请重试。";
       if (isZcApiError(error)) {
-        const message = error.message || "请求失败。";
-        return error.hint ? `${message} ${error.hint}` : message;
+        const message = errorHintText(error) || error.message || "请求失败。";
+        return joinErrorHint(message, error.hint);
       }
       const message = typeof error === "string" ? error : error.message || "未知错误。";
       return `${message} 请重试；如果反复出现，请查看插件日志。`;
@@ -1147,6 +1193,8 @@ window.__ModuleLoader__.load({
         children,
         zcId,
         ariaLabel,
+        ariaExpanded,
+        ariaHaspopup,
         title,
         type = "button",
         className = "",
@@ -1161,6 +1209,8 @@ window.__ModuleLoader__.load({
           disabled: Boolean(disabled),
           title: disabled ? disabledTitle(disabled, disabledReason) : title,
           "aria-label": ariaLabel || undefined,
+          "aria-expanded": ariaExpanded === undefined ? undefined : Boolean(ariaExpanded),
+          "aria-haspopup": ariaHaspopup,
           "data-zc-id": zcId,
           onClick: disabled ? undefined : onClick,
         },
@@ -1172,6 +1222,8 @@ window.__ModuleLoader__.load({
     function IconButton(props) {
       const {
         ariaLabel,
+        ariaExpanded,
+        ariaHaspopup,
         title,
         disabled = false,
         disabledReason = "",
@@ -1180,12 +1232,18 @@ window.__ModuleLoader__.load({
         zcId,
         variant = "text",
       } = props || {};
+      if (!ariaLabel && !title) {
+        // 图标按钮没有文字，缺 aria-label 时读屏读不出用途；开发期直接告警（R3 不静默）。
+        console.warn("[zhice] IconButton 缺少 aria-label，读屏无法读出按钮用途。", zcId || "");
+      }
       return h(
         Button,
         {
           variant,
           className: "zc-icon-btn",
           ariaLabel: ariaLabel || title || "按钮",
+          ariaExpanded,
+          ariaHaspopup,
           title,
           disabled,
           disabledReason,
@@ -1196,7 +1254,19 @@ window.__ModuleLoader__.load({
       );
     }
 
-    /** 字段容器：标签、必填标记、错误或提示。 */
+    /** 字段序号：给没有显式 id 的输入控件生成稳定 id，配合 label 的 htmlFor。 */
+    var zcFieldSeq = 0;
+
+    function fieldControlId(htmlFor, idRef) {
+      if (htmlFor) return htmlFor;
+      if (!idRef.current) {
+        zcFieldSeq += 1;
+        idRef.current = `zc-field-${zcFieldSeq}`;
+      }
+      return idRef.current;
+    }
+
+    /** 字段容器：标签、必填标记、错误或提示；label 与输入控件通过 id / htmlFor 关联。 */
     function Field(props) {
       const {
         label,
@@ -1205,23 +1275,33 @@ window.__ModuleLoader__.load({
         required = false,
         children,
         zcId,
+        htmlFor,
         className = "",
       } = props || {};
+      const idRef = useRef("");
+      const controlId = label ? fieldControlId(htmlFor, idRef) : "";
+      const ownsId = Boolean(controlId) && isValidElement(children)
+        && (children.type === TextInput || children.type === Select
+          || children.type === Checkbox || children.type === Switch)
+        && !(children.props && children.props.id);
+      const content = ownsId ? cloneElement(children, { id: controlId }) : children;
+      const labelProps = { className: "zc-field__label" };
+      if (controlId && (ownsId || htmlFor)) labelProps.htmlFor = controlId;
       const classes = ["zc-field"];
       if (className) classes.push(className);
       const control = label
         ? h(
           "label",
-          { className: "zc-field__label" },
+          labelProps,
           h(
             "span",
             { className: "zc-field__label-text" },
             label,
             required ? h("span", { className: "zc-field__required", "aria-hidden": "true" }, " *") : null,
           ),
-          children,
+          content,
         )
-        : children;
+        : content;
       return h(
         "div",
         { className: classes.join(" "), "data-zc-id": zcId },
@@ -1328,6 +1408,7 @@ window.__ModuleLoader__.load({
         disabledReason = "",
         children,
         zcId,
+        id,
         ariaLabel,
         title,
       } = props || {};
@@ -1340,6 +1421,7 @@ window.__ModuleLoader__.load({
         h("input", {
           type: "checkbox",
           className: "zc-check__input",
+          id,
           checked: Boolean(checked),
           disabled: Boolean(disabled),
           "aria-label": ariaLabel || undefined,
@@ -1362,6 +1444,7 @@ window.__ModuleLoader__.load({
         children,
         label,
         zcId,
+        id,
         ariaLabel,
       } = props || {};
       const text = children === undefined || children === null ? label : children;
@@ -1375,6 +1458,7 @@ window.__ModuleLoader__.load({
           type: "button",
           role: "switch",
           className: "zc-switch",
+          id,
           "aria-checked": Boolean(checked),
           "aria-label": ariaLabel || (typeof text === "string" ? text : undefined),
           disabled: Boolean(disabled),
@@ -1418,7 +1502,7 @@ window.__ModuleLoader__.load({
       notifyToasts();
     }
 
-    /** 模块级 Toast 入口：T27/T28 在 action 成功或失败后直接调用。 */
+    /** 文件级 Toast 入口：T27/T28 在 action 成功或失败后直接调用。 */
     function showToast(message, options = {}) {
       const text = typeof message === "string" ? message : apiErrorMessage(message);
       const tone = ["info", "ok", "warn", "err"].indexOf(options.tone) >= 0 ? options.tone : "info";
@@ -1442,6 +1526,7 @@ window.__ModuleLoader__.load({
         {
           className: `zc-chip zc-chip--${key}`,
           title: title || STATUS_LABELS[key],
+          "aria-label": `状态：${STATUS_LABELS[key]}`,
           "data-zc-id": zcId,
         },
         key === "running" ? h("span", { className: "zc-chip__dot", "aria-hidden": "true" }) : null,
@@ -1457,6 +1542,7 @@ window.__ModuleLoader__.load({
         {
           className: `zc-stage zc-stage--${key}`,
           title: title || STAGE_LABELS[key],
+          "aria-label": `阶段：${STAGE_LABELS[key]}`,
           "data-zc-id": zcId,
         },
         STAGE_LABELS[key],
@@ -1507,7 +1593,7 @@ window.__ModuleLoader__.load({
       const { title = "暂无数据", description, action, zcId } = props || {};
       return h(
         "div",
-        { className: "zc-empty", "data-zc-id": zcId },
+        { className: "zc-empty", role: "status", "data-zc-id": zcId },
         h("div", { className: "zc-empty__title" }, title),
         description ? h("p", { className: "zc-empty__desc" }, description) : null,
         action ? h("div", { className: "zc-empty__action" }, action) : null,
@@ -2088,7 +2174,15 @@ window.__ModuleLoader__.load({
       let bodyRows;
       if (loading) {
         const count = Math.max(1, Number(loadingRows) || 5);
-        bodyRows = Array.from({ length: count }).map((unused, rowIndex) => h(
+        const statusRow = h(
+          "tr",
+          { key: "loading-status" },
+          h("td", {
+            colSpan: Math.max(1, columnCount), role: "status",
+            className: "zc-table__empty-cell zc-muted",
+          }, "正在载入列表…"),
+        );
+        bodyRows = [statusRow].concat(Array.from({ length: count }).map((unused, rowIndex) => h(
           "tr",
           { key: `skeleton-${rowIndex}`, className: "zc-table__skeleton-row" },
           selectable
@@ -2099,14 +2193,14 @@ window.__ModuleLoader__.load({
             { key: column.key === undefined ? `skeleton-cell-${columnIndex}` : column.key, className: "zc-table__cell" },
             h("span", { className: "zc-skeleton" }),
           )),
-        ));
+        )));
       } else if (rows.length === 0) {
         bodyRows = h(
           "tr",
           null,
           h(
             "td",
-            { colSpan: Math.max(1, columnCount), className: "zc-table__empty-cell" },
+            { colSpan: Math.max(1, columnCount), role: "status", className: "zc-table__empty-cell" },
             empty || h(Empty, { title: "暂无数据", description: "满足条件的数据会显示在这里。" }),
           ),
         );
@@ -2165,7 +2259,11 @@ window.__ModuleLoader__.load({
         { className: classes.join(" "), "data-zc-id": zcId },
         h(
           "table",
-          { className: "zc-table" },
+          {
+            className: "zc-table",
+            "aria-label": "数据列表",
+            "aria-busy": loading ? "true" : undefined,
+          },
           h(
             "colgroup",
             null,
@@ -2184,7 +2282,7 @@ window.__ModuleLoader__.load({
     }
 
     // ---- 20-shell.js ----
-    // T27 外壳：顶栏、项目列表、步骤导航、工作区、欢迎页与对话框挂载。
+    // T27 外壳：顶栏、项目列表、步骤导航、内容区、欢迎页与对话框挂载。
     // 源文件共享同一 factory 作用域，不写 import/export。
     // STEP_PAGES / STEP_ACTIONS 由 T28 的页面文件写入，用 var 保证提升。
     var STEP_PAGES = {};
@@ -2305,7 +2403,7 @@ window.__ModuleLoader__.load({
             project ? `· ${project.name || "未命名项目"}` : "· 还没有项目")),
         narrow ? h("div", { className: "zc-topbar__project-wrap" },
           h(Button, {
-            variant: "text", zcId: "top.projectMenu", title: "切换项目",
+            variant: "text", zcId: "top.projectMenu", title: "切换项目", ariaExpanded: menuOpen, ariaHaspopup: "menu",
             onClick: () => setMenuOpen(value => !value),
           }, project ? `${project.name || "未命名项目"} ▾` : "选择项目 ▾"),
           h(NarrowProjectMenu, {
@@ -2361,7 +2459,7 @@ window.__ModuleLoader__.load({
                 h("span", { className: "zc-project-item__name zc-truncate" }, project.name || "未命名项目"),
                 h("span", { className: "zc-project-item__meta zc-truncate" }, stageSummaryText(project))),
                 h(IconButton, {
-                  ariaLabel: "项目菜单", title: "项目菜单", zcId: `nav.projectMenu.${project.id}`,
+                  ariaLabel: "项目菜单", title: "项目菜单", zcId: `nav.projectMenu.${project.id}`, ariaExpanded: menuFor === project.id, ariaHaspopup: "menu",
                   onClick: () => setMenuFor(value => (value === project.id ? "" : project.id)),
                 }, "⋯")),
               menuFor === project.id ? h(Menu, {
@@ -2476,7 +2574,7 @@ window.__ModuleLoader__.load({
       return h(Dialog, { open: Boolean(open), title: "重命名项目", onClose, width: 420, footer, zcId: "project.rename" },
         h(Field, { label: "项目名称", error, required: true },
           h(TextInput, {
-            value: name, maxLength: 40, autoFocus: true, zcId: "project.rename.name",
+            value: name, maxLength: 40, autoFocus: true, zcId: "project.rename.name", ariaLabel: "项目名称",
             onChange: event => setName(event.target.value),
           })));
     }
@@ -2889,7 +2987,7 @@ window.__ModuleLoader__.load({
     // ---- 30-config.js ----
     // T28 配置页（S1）：项目表单、源码选择、连接检查、策略设置与保存入口。
     // 源文件由构建脚本拼进同一个 factory 作用域，不写 import/export。
-    /** S1 标题行的「保存」按钮通过这个模块级引用提交表单，20-shell 不参与。 */
+    /** S1 标题行的「保存」按钮通过这个文件级引用提交表单，20-shell 不参与。 */
     var CONFIG_FORM_REF = { submit: null };
     /** 表单状态：标题行的「保存」按钮据此显示未保存提示与可用条件。 */
     var zcConfigState = { ready: false, dirty: false, valid: false, saving: false };
@@ -3193,12 +3291,12 @@ window.__ModuleLoader__.load({
       const textField = (label, field, zcId, placeholder, extra = {}) => h(Field, {
         label, error: errors[field], required: extra.required === true, hint: extra.hint,
       }, h(TextInput, {
-        value: values[field], zcId, placeholder, maxLength: extra.maxLength,
+        value: values[field], zcId, placeholder, maxLength: extra.maxLength, ariaLabel: label,
         onChange: event => update({ [field]: event.target.value }), onBlur: () => showFieldError(field),
       }));
       const numberField = (label, field, zcId) => h(Field, { label, error: errors[field] },
         h(TextInput, {
-          type: "number", inputMode: "numeric", value: values[field], zcId,
+          type: "number", inputMode: "numeric", value: values[field], zcId, ariaLabel: label,
           onChange: event => update({ [field]: event.target.value }),
         }));
       const radioGroup = (title, id, name, field, options) => h("div", { className: "zc-field" },
@@ -3223,7 +3321,7 @@ window.__ModuleLoader__.load({
             ? h("div", { className: "zc-field", key: "dir" },
               h("span", { className: "zc-field__label-text" }, "目录路径"),
               h("div", { className: "zc-row" },
-                h(TextInput, { value: values.sourcePath, zcId: "cfg.sourcePath", placeholder: "例如 D:\\code\\shop-admin",
+                h(TextInput, { value: values.sourcePath, zcId: "cfg.sourcePath", ariaLabel: "源码目录", placeholder: "例如 D:\\code\\shop-admin",
                   onChange: event => update({ sourcePath: event.target.value }), onBlur: () => showFieldError("sourcePath") }),
                 h(Button, { zcId: "cfg.pickDir", onClick: () => setPickerOpen(true) }, "选择…")),
               errors.sourcePath ? h("p", { className: "zc-field__error" }, errors.sourcePath) : null)
@@ -3246,7 +3344,7 @@ window.__ModuleLoader__.load({
         ] : [
           h("div", { className: "zc-field", key: "path" },
             h("span", { className: "zc-field__label-text" }, "源码目录"),
-            h(TextInput, { value: values.sourcePath, readOnly: true, zcId: "cfg.sourcePath" })),
+            h(TextInput, { value: values.sourcePath, readOnly: true, zcId: "cfg.sourcePath", ariaLabel: "源码目录" })),
           h("p", { className: "zc-field__hint", key: "note" }, "源码在创建后不可修改。"),
         ]),
         textField("前端地址", "frontendUrl", "cfg.frontendUrl", "http://127.0.0.1:5173", { required: true }),
@@ -3255,10 +3353,10 @@ window.__ModuleLoader__.load({
         h(ConfigSection, { title: "测试账号" },
           h("div", { className: "zc-row" },
             h(Field, { label: "用户名", className: "zc-spacer" },
-              h(TextInput, { value: values.username, zcId: "cfg.username",
+              h(TextInput, { value: values.username, zcId: "cfg.username", ariaLabel: "用户名",
                 onChange: event => update({ username: event.target.value }) })),
             h(Field, { label: "密码", hint: passwordHint },
-              h(TextInput, { type: "password", value: values.password, zcId: "cfg.password",
+              h(TextInput, { type: "password", value: values.password, zcId: "cfg.password", ariaLabel: "密码",
                 placeholder: isCreate ? "可以留空" : "已保存，留空不变",
                 onChange: event => update({ password: event.target.value }) }))),
           isCreate
@@ -3267,10 +3365,10 @@ window.__ModuleLoader__.load({
             : h(Fragment, null,
               h("div", { className: "zc-row" },
                 h(Field, { label: "登录接口", className: "zc-spacer" },
-                  h(TextInput, { value: values.loginPath, zcId: "cfg.loginPath", placeholder: "/api/auth/login",
+                  h(TextInput, { value: values.loginPath, zcId: "cfg.loginPath", ariaLabel: "登录接口", placeholder: "/api/auth/login",
                     onChange: event => update({ loginPath: event.target.value }) })),
                 h(Field, { label: "方式" },
-                  h(Select, { value: values.loginMode, zcId: "cfg.loginMode",
+                  h(Select, { value: values.loginMode, zcId: "cfg.loginMode", ariaLabel: "登录方式",
                     options: [{ value: "json", label: "JSON" }, { value: "form", label: "表单" }],
                     onChange: event => update({ loginMode: event.target.value }) }))),
               h("p", { className: "zc-muted" },
@@ -3293,7 +3391,7 @@ window.__ModuleLoader__.load({
               numberField("单条用例超时（秒）", "reviewTimeoutSec", "cfg.reviewTimeout"),
               numberField("失败重试（次）", "retries", "cfg.retries"),
               h(Field, { label: "自动登录" },
-                h(Switch, { checked: values.autoLogin, zcId: "cfg.autoLogin",
+                h(Switch, { checked: values.autoLogin, zcId: "cfg.autoLogin", ariaLabel: "自动登录",
                   onChange: next => update({ autoLogin: next }) }, values.autoLogin ? "开" : "关")))),
         pickerOpen
           ? h(DirectoryPickerDialog, {
@@ -3441,9 +3539,9 @@ window.__ModuleLoader__.load({
       const { name, route, errors, nameId, routeId, saveId, cancelId, saveText = "保存", saving, onName, onRoute, onSave, onCancel } = props || {};
       return h("div", { className: "zc-col" },
         h(Field, { label: "页面名称", error: errors.name, required: true },
-          h(TextInput, { value: name, maxLength: 200, zcId: nameId, onChange: event => onName(event.target.value) })),
+          h(TextInput, { value: name, maxLength: 200, zcId: nameId, ariaLabel: "页面名称", onChange: event => onName(event.target.value) })),
         h(Field, { label: "页面路由", error: errors.route, required: true },
-          h(TextInput, { value: route, maxLength: 300, placeholder: "/orders", zcId: routeId, onChange: event => onRoute(event.target.value) })),
+          h(TextInput, { value: route, maxLength: 300, placeholder: "/orders", zcId: routeId, ariaLabel: "页面路由", onChange: event => onRoute(event.target.value) })),
         h("div", { className: "zc-row" },
           h(Button, { zcId: saveId, variant: "primary", disabled: saving, disabledReason: "正在保存页面。", onClick: onSave }, saveText),
           h(Button, { zcId: cancelId, onClick: onCancel }, "取消")));
@@ -3787,7 +3885,7 @@ window.__ModuleLoader__.load({
       }, [version, confirmedVersion, cases.length, includedCount, pages.length, selectedPageIds.length, busy, scanning, generating]);
 
       useEffect(() => () => {
-        // 卸载时直接清空模块级状态，不再通知监听者，避免给正在卸载的按钮设状态。
+        // 卸载时直接清空文件级状态，不再通知监听者，避免给正在卸载的按钮设状态。
         zcDesignState = { version: 0, confirmedVersion: 0, caseCount: 0, includedCount: 0, pageCount: 0, selectedCount: 0, busy: false };
         DESIGN_ACTIONS.state = zcDesignState;
       }, []);
@@ -4035,6 +4133,7 @@ window.__ModuleLoader__.load({
           (DESIGN_MODE_OPTIONS.find(item => item.value === mode) || DESIGN_MODE_OPTIONS[0]).hint)),
       h(Field, { label: "每个页面条数", required: true },
         h(TextInput, {
+          ariaLabel: "每个页面条数",
           value: count,
           type: "number",
           inputMode: "numeric",
@@ -4043,6 +4142,7 @@ window.__ModuleLoader__.load({
         })),
       h(Field, { label: "关注点（可选）", hint: "最多 200 个字符，例如：重点覆盖权限和异常输入。" },
         h(TextInput, {
+          ariaLabel: "关注点",
           value: focus,
           maxLength: 200,
           zcId: "design.generate.focus",
@@ -4156,34 +4256,34 @@ window.__ModuleLoader__.load({
 
       const filterRow = h("div", { className: "zc-row" },
         h(TextInput, {
+          ariaLabel: "搜索用例",
           value: (filters && filters.query) || "",
           zcId: "design.searchCases",
           placeholder: "搜索标题或编号…",
-          ariaLabel: "搜索用例",
           onChange: event => setFilters({ ...(filters || {}), query: event.target.value }),
         }),
         h(Select, {
+          ariaLabel: "按页面筛选",
           value: (filters && filters.pageId) || "",
           zcId: "design.filterPage",
-          ariaLabel: "按页面筛选",
           options: [{ value: "", label: "全部页面" }].concat(
             (pages || []).map(page => ({ value: page.id, label: page.name || page.route || page.id })),
           ),
           onChange: event => setFilters({ ...(filters || {}), pageId: event.target.value }),
         }),
         h(Select, {
+          ariaLabel: "按优先级筛选",
           value: (filters && filters.priority) || "",
           zcId: "design.filterPriority",
-          ariaLabel: "按优先级筛选",
           options: [{ value: "", label: "全部优先级" }].concat(
             Object.keys(PRIORITY_LABELS).map(key => ({ value: key, label: PRIORITY_LABELS[key] })),
           ),
           onChange: event => setFilters({ ...(filters || {}), priority: event.target.value }),
         }),
         h(Select, {
+          ariaLabel: "按来源筛选",
           value: (filters && filters.origin) || "",
           zcId: "design.filterOrigin",
-          ariaLabel: "按来源筛选",
           options: [{ value: "", label: "全部来源" }].concat(
             Object.keys(ORIGIN_LABELS).map(key => ({ value: key, label: ORIGIN_LABELS[key] })),
           ),
@@ -4366,10 +4466,10 @@ window.__ModuleLoader__.load({
         h("div", { className: "zc-col" },
           list.map((line, index) => h("div", { key: `${kind}-${index}`, className: "zc-row" },
             h(TextInput, {
+              ariaLabel: `${label}第 ${index + 1} 条`,
               value: line,
               zcId: `${zcPrefix}.${index}`,
               placeholder: `第 ${index + 1} 条`,
-              ariaLabel: `${label}第 ${index + 1} 条`,
               onChange: event => onLine(index, event.target.value),
             }),
             h(IconButton, {
@@ -4559,6 +4659,7 @@ window.__ModuleLoader__.load({
         requestError ? h(ErrorBox, { error: requestError, zcId: "design.caseEditor.error" }) : null,
         h(Field, { label: "标题", required: true, error: errors.title },
           h(TextInput, {
+            ariaLabel: "标题",
             value: form.title,
             maxLength: CASE_EDITOR_TITLE_MAX,
             zcId: "design.caseEditor.title",
@@ -4566,6 +4667,7 @@ window.__ModuleLoader__.load({
           })),
         h(Field, { label: "页面", required: true, error: errors.pageId },
           h(Select, {
+            ariaLabel: "页面",
             value: form.pageId,
             zcId: "design.caseEditor.page",
             options: (pages || []).map(page => ({
@@ -4577,6 +4679,7 @@ window.__ModuleLoader__.load({
         h("div", { className: "zc-row" },
           h(Field, { label: "优先级", required: true },
             h(Select, {
+              ariaLabel: "优先级",
               value: form.priority,
               zcId: "design.caseEditor.priority",
               options: CASE_PRIORITIES.map(value => ({ value, label: value })),
@@ -4584,6 +4687,7 @@ window.__ModuleLoader__.load({
             })),
           h(Field, { label: "类别", required: true },
             h(Select, {
+              ariaLabel: "类别",
               value: form.category,
               zcId: "design.caseEditor.category",
               options: CASE_CATEGORIES.map(value => ({ value, label: value })),
@@ -4591,6 +4695,7 @@ window.__ModuleLoader__.load({
             }))),
         h(Field, { label: "前置条件", hint: "最多 500 个字符。" },
           h(TextInput, {
+            ariaLabel: "前置条件",
             value: form.precondition,
             maxLength: 500,
             zcId: "design.caseEditor.precondition",
@@ -4620,11 +4725,13 @@ window.__ModuleLoader__.load({
         }),
         h("div", { className: "zc-row" },
           h(Switch, {
+            ariaLabel: "负向用例",
             checked: Boolean(form.negative),
             zcId: "design.caseEditor.negative",
             onChange: checked => patchForm({ negative: checked }),
           }, "负向用例"),
           h(Switch, {
+            ariaLabel: "纳入评审",
             checked: Boolean(form.included),
             zcId: "design.caseEditor.included",
             onChange: checked => patchForm({ included: checked }),
@@ -4835,7 +4942,7 @@ window.__ModuleLoader__.load({
       return h(Dialog, { open: Boolean(open), title: "填写放行理由", onClose, width: 520, zcId: "gate.override.dialog", footer },
         h("p", { className: "zc-muted" }, "放行理由会保存在项目配置里，并显示在评审门禁状态中；下一次接口测试运行后自动失效。"),
         h(Field, { label: "放行理由", required: true, hint: "5～200 字。" },
-          h(TextInput, { value: reason, maxLength: 200, zcId: "gate.override.reason", onChange: event => setReason(event.target.value) })),
+          h(TextInput, { value: reason, maxLength: 200, zcId: "gate.override.reason", ariaLabel: "放行理由", onChange: event => setReason(event.target.value) })),
         error ? h(ErrorBox, { error }) : null);
     }
 
@@ -5480,7 +5587,7 @@ window.__ModuleLoader__.load({
             ? h(Notice, {
               tone: "warn", zcId: "review.unconfirmed", title: "用例还没有定稿",
               action: h(Button, { zcId: "review.goDesign", onClick: () => onNavigateStep("design") }, "去定稿"),
-            }, confirmedVersion > 0 ? "用例在定稿后有改动，重新定稿后才能开始评审。" : "去「用例」步骤确认定稿后，就可以开始评审。")
+            }, confirmedVersion > 0 ? "用例在定稿后有改动，重新定稿后才能开始评审。" : "用例还没有定稿。去\"用例\"步骤确认定稿后，就可以开始评审。")
             : null,
           gateBlocked
             ? h(Notice, {
@@ -5492,7 +5599,7 @@ window.__ModuleLoader__.load({
             ? h(Notice, {
               tone: "warn", zcId: "review.runtime", title: "没有找到可用的浏览器运行环境",
               action: h(Button, { zcId: "review.installRuntime", onClick: () => onOpenSettings("runtime") }, "一键安装运行环境"),
-            }, "还没有安装浏览器运行环境（Python、Playwright、Chromium）。点「一键安装」，大约需要 3～10 分钟。")
+            }, "还没有安装浏览器运行环境（Python、Playwright、Chromium）。点\"一键安装\"，大约需要 3～10 分钟。")
             : null,
           missing.length > 0
             ? h(Notice, { tone: "warn", zcId: "review.missingSteps" },
@@ -5524,6 +5631,11 @@ window.__ModuleLoader__.load({
               h("span", { className: "zc-muted" },
                 `（${formatNumber(runSummary.passed)}/${formatNumber(runSummary.executed)} 已执行）`))
             : h("p", { className: "zc-muted" }, "还没有评审运行记录。"),
+          run && runSummary && run.finishedAt && !executing
+            ? h("p", { className: "zc-muted", "data-zc-id": "review.doneSummary" },
+              `评审完成：通过 ${formatNumber(runSummary.passed)}，有条件通过 ${formatNumber(runSummary.conditional)}，`
+              + `失败 ${formatNumber(runSummary.failed)}，未执行 ${formatNumber(runSummary.not_run)}。`)
+            : null,
           h("div", { className: "zc-row" },
             h(Button, {
               zcId: "review.genSteps", onClick: generateSteps,
@@ -5573,7 +5685,7 @@ window.__ModuleLoader__.load({
         return { zcId: "review.run", label: "开始评审", disabled: true, disabledReason: "没有纳入评审的用例。请先在「用例」步骤纳入用例并确认定稿。" };
       }
       if (!state.confirmed) {
-        return { zcId: "review.run", label: "开始评审", disabled: true, disabledReason: "用例还没有定稿。去「用例」步骤确认定稿后，就可以开始评审。" };
+        return { zcId: "review.run", label: "开始评审", disabled: true, disabledReason: "用例还没有定稿。去\"用例\"步骤确认定稿后，就可以开始评审。" };
       }
       if (state.noSteps) {
         return {
@@ -5721,7 +5833,7 @@ window.__ModuleLoader__.load({
         h("p", { className: "zc-muted" }, reviewDetailTextOf(current.label) || "本步截图"),
         h("img", {
           src: downloadUrl({ download: "evidence", projectId, runId, path: current.path }),
-          alt: "步骤截图", style: { maxWidth: "-webkit-fill-available", maxHeight: "70vh", objectFit: "contain" },
+          alt: "用例步骤截图", style: { maxWidth: "-webkit-fill-available", maxHeight: "70vh", objectFit: "contain" },
         })));
     }
 
@@ -5784,6 +5896,14 @@ window.__ModuleLoader__.load({
             style: { width: "-webkit-fill-available", maxHeight: "320px" },
           })
           : h("p", { className: "zc-muted" }, "无录像"),
+        baseStatus === "conditional"
+          ? h(Notice, { tone: "info", zcId: "review.detail.conditional" },
+            "步骤都执行成功，但有断言是按条件规则判断的，不计入通过率。点开查看原因。")
+          : null,
+        baseStatus === "not_run"
+          ? h(Notice, { tone: "info", zcId: "review.detail.notRun" },
+            "这条用例没有执行完成，结果不能作为通过或失败的依据。")
+          : null,
         baseStatus === "failed" || reviewDetailTextOf(result.error)
           ? h(Notice, { tone: "err", title: "失败原因" },
             reviewDetailTextOf(result.error) || "执行器没有记录具体错误信息，可以查看日志或重跑这一条。")
@@ -6150,7 +6270,7 @@ window.__ModuleLoader__.load({
                 options: [{ value: latestRun.id, label: `最近一次 · ${formatTime(latestRun.startedAt)}` }],
                 onChange: () => {},
               })),
-            h(Switch, { checked: Boolean(withAi), zcId: "report.generate.withAi", onChange: onWithAi }, "附加 AI 分析"),
+            h(Switch, { checked: Boolean(withAi), zcId: "report.generate.withAi", ariaLabel: "附加 AI 分析", onChange: onWithAi }, "附加 AI 分析"),
             withAi
               ? h("p", { className: "zc-muted" },
                 `将使用：${models && reportTextOf(models.name) ? models.name : "宿主模型"}；`
@@ -7099,17 +7219,17 @@ window.__ModuleLoader__.load({
         !loading
           ? h(Fragment, null,
             h(Field, { label: "平台", required: true },
-              h(Select, { value: form.platform, zcId: "set.repo.platform", placeholder: "请选择平台",
+              h(Select, { value: form.platform, zcId: "set.repo.platform", placeholder: "请选择平台", ariaLabel: "平台",
                 options: SETTINGS_REPO_PLATFORMS,
                 onChange: event => setForm(previous => ({ ...previous, platform: event.target.value })) })),
             h(Field, { label: "仓库地址", required: true, hint: "填写仓库的网页地址，例如 https://github.com/owner/repo。" },
-              h(TextInput, { value: form.url, zcId: "set.repo.url", placeholder: "https://github.com/owner/repo",
+              h(TextInput, { value: form.url, zcId: "set.repo.url", placeholder: "https://github.com/owner/repo", ariaLabel: "仓库地址",
                 onChange: event => setForm(previous => ({ ...previous, url: event.target.value })) })),
             h(Field, { label: "默认分支" },
-              h(TextInput, { value: form.defaultBranch, zcId: "set.repo.defaultBranch",
+              h(TextInput, { value: form.defaultBranch, zcId: "set.repo.defaultBranch", ariaLabel: "默认分支",
                 onChange: event => setForm(previous => ({ ...previous, defaultBranch: event.target.value })) })),
             h(Field, { label: "访问令牌", hint: hasToken ? "已保存令牌。留空表示保持不变。" : "还没有保存访问令牌。" },
-              h(TextInput, { type: "password", value: form.token, zcId: "set.repo.token",
+              h(TextInput, { type: "password", value: form.token, zcId: "set.repo.token", ariaLabel: "访问令牌",
                 placeholder: hasToken ? "已保存，留空不变" : "填写访问令牌",
                 onChange: event => setForm(previous => ({ ...previous, token: event.target.value })) })),
             h("div", { className: "zc-row" },
@@ -7347,34 +7467,34 @@ window.__ModuleLoader__.load({
       error ? h(ErrorBox, { error }) : null,
       h(Field, { label: "名称", required: true },
         h(TextInput, {
-          value: form.name, maxLength: 40, zcId: "set.models.edit.name",
+          ariaLabel: "名称", value: form.name, maxLength: 40, zcId: "set.models.edit.name",
           onChange: event => setForm(previous => ({ ...previous, name: event.target.value })),
         })),
       h(Field, { label: "Base URL", required: true, hint: "以 http:// 或 https:// 开头的服务地址。" },
         h(TextInput, {
-          value: form.baseUrl, zcId: "set.models.edit.baseUrl", placeholder: "https://api.example.com/v1",
+          ariaLabel: "Base URL", value: form.baseUrl, zcId: "set.models.edit.baseUrl", placeholder: "https://api.example.com/v1",
           onChange: event => setForm(previous => ({ ...previous, baseUrl: event.target.value })),
         })),
       h(Field, { label: "模型 ID", required: true, hint: "由服务商提供，例如 deepseek-chat。" },
         h(TextInput, {
-          value: form.model, zcId: "set.models.edit.model",
+          ariaLabel: "模型 ID", value: form.model, zcId: "set.models.edit.model",
           onChange: event => setForm(previous => ({ ...previous, model: event.target.value })),
         })),
       h(Field, { label: "API Key", hint: masked ? `当前：${masked}` : "只保存在本机加密凭据里，不会返回明文。" },
         h(TextInput, {
-          type: "password", value: form.apiKey, zcId: "set.models.edit.apiKey",
+          ariaLabel: "API Key", type: "password", value: form.apiKey, zcId: "set.models.edit.apiKey",
           placeholder: masked ? "已保存，留空不变" : "填写服务商提供的 API Key",
           onChange: event => setForm(previous => ({ ...previous, apiKey: event.target.value })),
         })),
       h("div", { className: "zc-row" },
         h(Field, { label: "用量上限（tokens）", hint: "0 表示不设上限。" },
           h(TextInput, {
-            value: form.tokens, type: "number", inputMode: "numeric", zcId: "set.models.edit.limit",
+            ariaLabel: "用量上限（tokens）", value: form.tokens, type: "number", inputMode: "numeric", zcId: "set.models.edit.limit",
             onChange: event => setForm(previous => ({ ...previous, tokens: event.target.value })),
           })),
         h(Field, { label: "上限周期" },
           h(Select, {
-            value: form.reset, zcId: "set.models.edit.limit.reset", options: SETTINGS_LIMIT_RESETS,
+            ariaLabel: "上限周期", value: form.reset, zcId: "set.models.edit.limit.reset", options: SETTINGS_LIMIT_RESETS,
             onChange: event => setForm(previous => ({ ...previous, reset: event.target.value })),
           }))));
     }
@@ -7492,7 +7612,7 @@ window.__ModuleLoader__.load({
               + `截图和录屏共 ${formatBytes(data.sizeBytes)}。源码目录不会被删除。此操作不能撤销。`),
             h(Field, { label: `请输入项目名称确认（${expected}）` },
               h(TextInput, {
-                value: input, zcId: "project.delete.confirmName",
+                ariaLabel: "项目名称确认", value: input, zcId: "project.delete.confirmName",
                 onChange: event => setInput(event.target.value),
               })))
           : (load.error ? null : h("p", { className: "zc-muted" }, "正在读取删除预览…")),
@@ -7633,12 +7753,13 @@ window.__ModuleLoader__.load({
         load.data
           ? h(Fragment, null,
             h(Field, { label: "目标仓库" },
-              h(TextInput, { value: load.data.repo || "未配置", readOnly: true, zcId: "defect.repo" })),
+              h(TextInput, { value: load.data.repo || "未配置", readOnly: true, zcId: "defect.repo", ariaLabel: "目标仓库" })),
             h(Field, { label: "标题" },
-              h(TextInput, { value: title, zcId: "defect.title", onChange: event => setTitle(event.target.value) })),
+              h(TextInput, { value: title, zcId: "defect.title", ariaLabel: "标题", onChange: event => setTitle(event.target.value) })),
             h(Field, { label: "正文（Markdown，已脱敏）" },
               h("textarea", {
                 className: "zc-input zc-mono", rows: 12, value: body, "data-zc-id": "defect.body",
+                "aria-label": "正文（Markdown，已脱敏）",
                 onChange: event => setBody(event.target.value),
               })),
             h("p", { className: "zc-field__hint" },
@@ -7706,26 +7827,26 @@ window.__ModuleLoader__.load({
       return h(Dialog, { open: Boolean(open), title: "导出 / 提交 Git", onClose, width: 660, footer, zcId: "gitExport" },
         h("div", { className: "zc-row" },
           h(Checkbox, {
-            checked: kinds.cases, zcId: "gitExport.kind.cases",
+            ariaLabel: "用例 CSV", checked: kinds.cases, zcId: "gitExport.kind.cases",
             onChange: event => { setKinds(previous => ({ ...previous, cases: event.target.checked })); resetPreview(); },
           }, "用例 CSV"),
           h(Checkbox, {
-            checked: kinds.report, zcId: "gitExport.kind.report",
+            ariaLabel: "报告 HTML", checked: kinds.report, zcId: "gitExport.kind.report",
             onChange: event => { setKinds(previous => ({ ...previous, report: event.target.checked })); resetPreview(); },
           }, "报告 HTML")),
         h(Field, { label: "源码目录下的子目录" },
           h(TextInput, {
-            value: subdir, zcId: "gitExport.subdir",
+            ariaLabel: "源码目录下的子目录", value: subdir, zcId: "gitExport.subdir",
             onChange: event => { setSubdir(event.target.value); resetPreview(); },
           })),
         h(Switch, {
-          checked: commit, zcId: "gitExport.commit",
+          ariaLabel: "同时提交到本地 Git", checked: commit, zcId: "gitExport.commit",
           onChange: next => { setCommit(next); resetPreview(); },
         }, "同时提交到本地 Git"),
         commit
           ? h(Field, { label: "新分支名", hint: "分支已存在时提交会失败。" },
             h(TextInput, {
-              value: branch, zcId: "gitExport.branch",
+              ariaLabel: "新分支名", value: branch, zcId: "gitExport.branch",
               onChange: event => { setBranch(event.target.value); resetPreview(); },
             }))
           : null,
@@ -7835,7 +7956,7 @@ window.__ModuleLoader__.load({
           }, "失败")),
         h(Field, { label: "理由", required: true },
           h(TextInput, {
-            value: reason, maxLength: 500, zcId: "verdict.reason",
+            ariaLabel: "理由", value: reason, maxLength: 500, zcId: "verdict.reason",
             placeholder: "写清改判依据，最多 500 字",
             onChange: event => setReason(event.target.value),
           })),

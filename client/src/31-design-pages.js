@@ -52,9 +52,9 @@ function PageForm(props) {
   const { name, route, errors, nameId, routeId, saveId, cancelId, saveText = "保存", saving, onName, onRoute, onSave, onCancel } = props || {};
   return h("div", { className: "zc-col" },
     h(Field, { label: "页面名称", error: errors.name, required: true },
-      h(TextInput, { value: name, maxLength: 200, zcId: nameId, onChange: event => onName(event.target.value) })),
+      h(TextInput, { value: name, maxLength: 200, zcId: nameId, ariaLabel: "页面名称", onChange: event => onName(event.target.value) })),
     h(Field, { label: "页面路由", error: errors.route, required: true },
-      h(TextInput, { value: route, maxLength: 300, placeholder: "/orders", zcId: routeId, onChange: event => onRoute(event.target.value) })),
+      h(TextInput, { value: route, maxLength: 300, placeholder: "/orders", zcId: routeId, ariaLabel: "页面路由", onChange: event => onRoute(event.target.value) })),
     h("div", { className: "zc-row" },
       h(Button, { zcId: saveId, variant: "primary", disabled: saving, disabledReason: "正在保存页面。", onClick: onSave }, saveText),
       h(Button, { zcId: cancelId, onClick: onCancel }, "取消")));
@@ -398,7 +398,7 @@ function DesignPage(props) {
   }, [version, confirmedVersion, cases.length, includedCount, pages.length, selectedPageIds.length, busy, scanning, generating]);
 
   useEffect(() => () => {
-    // 卸载时直接清空模块级状态，不再通知监听者，避免给正在卸载的按钮设状态。
+    // 卸载时直接清空文件级状态，不再通知监听者，避免给正在卸载的按钮设状态。
     zcDesignState = { version: 0, confirmedVersion: 0, caseCount: 0, includedCount: 0, pageCount: 0, selectedCount: 0, busy: false };
     DESIGN_ACTIONS.state = zcDesignState;
   }, []);

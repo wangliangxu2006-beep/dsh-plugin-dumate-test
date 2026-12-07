@@ -1,6 +1,6 @@
 // T28 配置页（S1）：项目表单、源码选择、连接检查、策略设置与保存入口。
 // 源文件由构建脚本拼进同一个 factory 作用域，不写 import/export。
-/** S1 标题行的「保存」按钮通过这个模块级引用提交表单，20-shell 不参与。 */
+/** S1 标题行的「保存」按钮通过这个文件级引用提交表单，20-shell 不参与。 */
 var CONFIG_FORM_REF = { submit: null };
 /** 表单状态：标题行的「保存」按钮据此显示未保存提示与可用条件。 */
 var zcConfigState = { ready: false, dirty: false, valid: false, saving: false };
@@ -304,12 +304,12 @@ function ProjectForm({ initial, mode, onSubmit, onCancel, formRef, ctx, onTestCo
   const textField = (label, field, zcId, placeholder, extra = {}) => h(Field, {
     label, error: errors[field], required: extra.required === true, hint: extra.hint,
   }, h(TextInput, {
-    value: values[field], zcId, placeholder, maxLength: extra.maxLength,
+    value: values[field], zcId, placeholder, maxLength: extra.maxLength, ariaLabel: label,
     onChange: event => update({ [field]: event.target.value }), onBlur: () => showFieldError(field),
   }));
   const numberField = (label, field, zcId) => h(Field, { label, error: errors[field] },
     h(TextInput, {
-      type: "number", inputMode: "numeric", value: values[field], zcId,
+      type: "number", inputMode: "numeric", value: values[field], zcId, ariaLabel: label,
       onChange: event => update({ [field]: event.target.value }),
     }));
   const radioGroup = (title, id, name, field, options) => h("div", { className: "zc-field" },
@@ -334,7 +334,7 @@ function ProjectForm({ initial, mode, onSubmit, onCancel, formRef, ctx, onTestCo
         ? h("div", { className: "zc-field", key: "dir" },
           h("span", { className: "zc-field__label-text" }, "目录路径"),
           h("div", { className: "zc-row" },
-            h(TextInput, { value: values.sourcePath, zcId: "cfg.sourcePath", placeholder: "例如 D:\\code\\shop-admin",
+            h(TextInput, { value: values.sourcePath, zcId: "cfg.sourcePath", ariaLabel: "源码目录", placeholder: "例如 D:\\code\\shop-admin",
               onChange: event => update({ sourcePath: event.target.value }), onBlur: () => showFieldError("sourcePath") }),
             h(Button, { zcId: "cfg.pickDir", onClick: () => setPickerOpen(true) }, "选择…")),
           errors.sourcePath ? h("p", { className: "zc-field__error" }, errors.sourcePath) : null)
@@ -357,7 +357,7 @@ function ProjectForm({ initial, mode, onSubmit, onCancel, formRef, ctx, onTestCo
     ] : [
       h("div", { className: "zc-field", key: "path" },
         h("span", { className: "zc-field__label-text" }, "源码目录"),
-        h(TextInput, { value: values.sourcePath, readOnly: true, zcId: "cfg.sourcePath" })),
+        h(TextInput, { value: values.sourcePath, readOnly: true, zcId: "cfg.sourcePath", ariaLabel: "源码目录" })),
       h("p", { className: "zc-field__hint", key: "note" }, "源码在创建后不可修改。"),
     ]),
     textField("前端地址", "frontendUrl", "cfg.frontendUrl", "http://127.0.0.1:5173", { required: true }),
@@ -366,10 +366,10 @@ function ProjectForm({ initial, mode, onSubmit, onCancel, formRef, ctx, onTestCo
     h(ConfigSection, { title: "测试账号" },
       h("div", { className: "zc-row" },
         h(Field, { label: "用户名", className: "zc-spacer" },
-          h(TextInput, { value: values.username, zcId: "cfg.username",
+          h(TextInput, { value: values.username, zcId: "cfg.username", ariaLabel: "用户名",
             onChange: event => update({ username: event.target.value }) })),
         h(Field, { label: "密码", hint: passwordHint },
-          h(TextInput, { type: "password", value: values.password, zcId: "cfg.password",
+          h(TextInput, { type: "password", value: values.password, zcId: "cfg.password", ariaLabel: "密码",
             placeholder: isCreate ? "可以留空" : "已保存，留空不变",
             onChange: event => update({ password: event.target.value }) }))),
       isCreate
@@ -378,10 +378,10 @@ function ProjectForm({ initial, mode, onSubmit, onCancel, formRef, ctx, onTestCo
         : h(Fragment, null,
           h("div", { className: "zc-row" },
             h(Field, { label: "登录接口", className: "zc-spacer" },
-              h(TextInput, { value: values.loginPath, zcId: "cfg.loginPath", placeholder: "/api/auth/login",
+              h(TextInput, { value: values.loginPath, zcId: "cfg.loginPath", ariaLabel: "登录接口", placeholder: "/api/auth/login",
                 onChange: event => update({ loginPath: event.target.value }) })),
             h(Field, { label: "方式" },
-              h(Select, { value: values.loginMode, zcId: "cfg.loginMode",
+              h(Select, { value: values.loginMode, zcId: "cfg.loginMode", ariaLabel: "登录方式",
                 options: [{ value: "json", label: "JSON" }, { value: "form", label: "表单" }],
                 onChange: event => update({ loginMode: event.target.value }) }))),
           h("p", { className: "zc-muted" },
@@ -404,7 +404,7 @@ function ProjectForm({ initial, mode, onSubmit, onCancel, formRef, ctx, onTestCo
           numberField("单条用例超时（秒）", "reviewTimeoutSec", "cfg.reviewTimeout"),
           numberField("失败重试（次）", "retries", "cfg.retries"),
           h(Field, { label: "自动登录" },
-            h(Switch, { checked: values.autoLogin, zcId: "cfg.autoLogin",
+            h(Switch, { checked: values.autoLogin, zcId: "cfg.autoLogin", ariaLabel: "自动登录",
               onChange: next => update({ autoLogin: next }) }, values.autoLogin ? "开" : "关")))),
     pickerOpen
       ? h(DirectoryPickerDialog, {

@@ -116,7 +116,7 @@ function ReviewScreenshotDialog(props) {
     h("p", { className: "zc-muted" }, reviewDetailTextOf(current.label) || "本步截图"),
     h("img", {
       src: downloadUrl({ download: "evidence", projectId, runId, path: current.path }),
-      alt: "步骤截图", style: { maxWidth: "-webkit-fill-available", maxHeight: "70vh", objectFit: "contain" },
+      alt: "用例步骤截图", style: { maxWidth: "-webkit-fill-available", maxHeight: "70vh", objectFit: "contain" },
     })));
 }
 
@@ -179,6 +179,14 @@ function ReviewResultPane(props) {
         style: { width: "-webkit-fill-available", maxHeight: "320px" },
       })
       : h("p", { className: "zc-muted" }, "无录像"),
+    baseStatus === "conditional"
+      ? h(Notice, { tone: "info", zcId: "review.detail.conditional" },
+        "步骤都执行成功，但有断言是按条件规则判断的，不计入通过率。点开查看原因。")
+      : null,
+    baseStatus === "not_run"
+      ? h(Notice, { tone: "info", zcId: "review.detail.notRun" },
+        "这条用例没有执行完成，结果不能作为通过或失败的依据。")
+      : null,
     baseStatus === "failed" || reviewDetailTextOf(result.error)
       ? h(Notice, { tone: "err", title: "失败原因" },
         reviewDetailTextOf(result.error) || "执行器没有记录具体错误信息，可以查看日志或重跑这一条。")

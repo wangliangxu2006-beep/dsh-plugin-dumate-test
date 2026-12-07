@@ -1,4 +1,7 @@
-const { createElement: h, Fragment, useCallback, useEffect, useMemo, useRef, useState } = require("react");
+const {
+  createElement: h, cloneElement, isValidElement, Fragment,
+  useCallback, useEffect, useMemo, useRef, useState,
+} = require("react");
 // 核心：React hooks、常量、统一请求、后台任务轮询与格式化。
 // 本文件与其它 client/src 源文件由构建脚本拼进同一个 factory 作用域，各自不单独导出。
 
@@ -56,12 +59,13 @@ function isTaskTerminal(status) {
  * code 取 6.2 节错误码；hint 写"该怎么做"；status 是 HTTP 状态码（网络错误为 0）。
  */
 class ZcApiError extends Error {
-  constructor(code, message, hint, status) {
+  constructor(code, message, hint, status, details) {
     super(message);
     this.name = "ZcApiError";
     this.code = code || "INTERNAL";
     this.hint = hint || "";
     this.status = typeof status === "number" ? status : 0;
+    this.details = details && typeof details === "object" ? details : {};
   }
 }
 
@@ -105,17 +109,59 @@ async function api(action, params = {}) {
       detail.message || "请求失败。",
       detail.hint || "",
       response.status,
+      detail.details,
     );
   }
   return body.data;
+}
+
+/**
+ * 6.2 节错误码 → 附录 C 的标准文案，API 错误优先按这里说（R8）。
+ * 带 {占位符} 的模板只有在 details 里能取到对应值时才会使用，
+ * 否则回落到后端返回的 message（后端文案已带上下文，避免界面上出现花括号）。
+ */
+const ERROR_HINTS = Object.freeze({
+  TASK_BUSY: "「{任务名}」正在运行。等它结束，或在底部任务栏点\"停止\"。",
+  STAGE_LOCKED: "{步骤名}还不能开始：{原因}。",
+  GATE_BLOCKED: "接口测试有 {n} 个失败，门禁为严格模式，评审已锁定。可以修复后重跑接口测试，或填写放行理由。",
+  RUNTIME_MISSING: "没有找到可用的浏览器运行环境。打开\"设置 → 运行环境\"一键安装。",
+  CONFIRM_REQUIRED: "确认已过期，请重新打开确认框。",
+  SAFETY_BLOCKED: "已拦截：{原因}。可以在\"设置 → 安全规则\"中查看规则。",
+  LIMIT_REACHED: "所有可用模型都已达到用量上限。可以在\"设置 → 模型\"里调高上限或添加模型。",
+  MODEL_UNAVAILABLE: "没有可用的模型：{每个模型的失败原因}。请在\"设置 → 模型\"中检查。",
+  TARGET_UNREACHABLE: "打不开被测系统 {地址}。请确认它已启动，地址填写正确。",
+  INTERNAL: "内部错误，详情已写入日志 {文件名}。",
+});
+
+/** 取错误码对应的标准文案；占位符补不齐时返回空串，交给后端文案。 */
+function errorHintText(error) {
+  const template = error && error.code ? ERROR_HINTS[error.code] : "";
+  if (!template) return "";
+  if (template.indexOf("{") < 0) return template;
+  const details = error.details && typeof error.details === "object" ? error.details : {};
+  const filled = template.replace(/\{([^}]+)\}/g, (match, key) => (
+    details[key] === undefined || details[key] === null || details[key] === ""
+      ? match
+      : String(details[key])
+  ));
+  return filled.indexOf("{") >= 0 ? "" : filled;
+}
+
+/** 句末已有中文标点时不再插空格，避免"…。 等它结束"这种断句。 */
+function joinErrorHint(text, hint) {
+  const body = String(text || "");
+  const extra = String(hint || "");
+  if (!extra) return body;
+  if (body.indexOf(extra) >= 0) return body;
+  return /[。！？]$/.test(body) ? `${body}${extra}` : `${body} ${extra}`;
 }
 
 /** 把错误转成"出了什么问题 + 该怎么做"的中文提示。 */
 function apiErrorMessage(error) {
   if (!error) return "操作没有成功，请重试。";
   if (isZcApiError(error)) {
-    const message = error.message || "请求失败。";
-    return error.hint ? `${message} ${error.hint}` : message;
+    const message = errorHintText(error) || error.message || "请求失败。";
+    return joinErrorHint(message, error.hint);
   }
   const message = typeof error === "string" ? error : error.message || "未知错误。";
   return `${message} 请重试；如果反复出现，请查看插件日志。`;

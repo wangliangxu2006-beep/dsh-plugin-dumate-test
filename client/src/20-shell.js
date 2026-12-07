@@ -1,4 +1,4 @@
-// T27 外壳：顶栏、项目列表、步骤导航、工作区、欢迎页与对话框挂载。
+// T27 外壳：顶栏、项目列表、步骤导航、内容区、欢迎页与对话框挂载。
 // 源文件共享同一 factory 作用域，不写 import/export。
 // STEP_PAGES / STEP_ACTIONS 由 T28 的页面文件写入，用 var 保证提升。
 var STEP_PAGES = {};
@@ -119,7 +119,7 @@ function TopBar(props) {
         project ? `· ${project.name || "未命名项目"}` : "· 还没有项目")),
     narrow ? h("div", { className: "zc-topbar__project-wrap" },
       h(Button, {
-        variant: "text", zcId: "top.projectMenu", title: "切换项目",
+        variant: "text", zcId: "top.projectMenu", title: "切换项目", ariaExpanded: menuOpen, ariaHaspopup: "menu",
         onClick: () => setMenuOpen(value => !value),
       }, project ? `${project.name || "未命名项目"} ▾` : "选择项目 ▾"),
       h(NarrowProjectMenu, {
@@ -175,7 +175,7 @@ function ProjectList(props) {
             h("span", { className: "zc-project-item__name zc-truncate" }, project.name || "未命名项目"),
             h("span", { className: "zc-project-item__meta zc-truncate" }, stageSummaryText(project))),
             h(IconButton, {
-              ariaLabel: "项目菜单", title: "项目菜单", zcId: `nav.projectMenu.${project.id}`,
+              ariaLabel: "项目菜单", title: "项目菜单", zcId: `nav.projectMenu.${project.id}`, ariaExpanded: menuFor === project.id, ariaHaspopup: "menu",
               onClick: () => setMenuFor(value => (value === project.id ? "" : project.id)),
             }, "⋯")),
           menuFor === project.id ? h(Menu, {
@@ -290,7 +290,7 @@ function RenameProjectDialog(props) {
   return h(Dialog, { open: Boolean(open), title: "重命名项目", onClose, width: 420, footer, zcId: "project.rename" },
     h(Field, { label: "项目名称", error, required: true },
       h(TextInput, {
-        value: name, maxLength: 40, autoFocus: true, zcId: "project.rename.name",
+        value: name, maxLength: 40, autoFocus: true, zcId: "project.rename.name", ariaLabel: "项目名称",
         onChange: event => setName(event.target.value),
       })));
 }

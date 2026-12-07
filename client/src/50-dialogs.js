@@ -110,7 +110,7 @@ function DeleteProjectDialog({ open, projectId, name, preview, onClose, onDelete
           + `截图和录屏共 ${formatBytes(data.sizeBytes)}。源码目录不会被删除。此操作不能撤销。`),
         h(Field, { label: `请输入项目名称确认（${expected}）` },
           h(TextInput, {
-            value: input, zcId: "project.delete.confirmName",
+            ariaLabel: "项目名称确认", value: input, zcId: "project.delete.confirmName",
             onChange: event => setInput(event.target.value),
           })))
       : (load.error ? null : h("p", { className: "zc-muted" }, "正在读取删除预览…")),
@@ -251,12 +251,13 @@ function DefectDialog({ open, projectId, runId, caseId, onClose, onPushed }) {
     load.data
       ? h(Fragment, null,
         h(Field, { label: "目标仓库" },
-          h(TextInput, { value: load.data.repo || "未配置", readOnly: true, zcId: "defect.repo" })),
+          h(TextInput, { value: load.data.repo || "未配置", readOnly: true, zcId: "defect.repo", ariaLabel: "目标仓库" })),
         h(Field, { label: "标题" },
-          h(TextInput, { value: title, zcId: "defect.title", onChange: event => setTitle(event.target.value) })),
+          h(TextInput, { value: title, zcId: "defect.title", ariaLabel: "标题", onChange: event => setTitle(event.target.value) })),
         h(Field, { label: "正文（Markdown，已脱敏）" },
           h("textarea", {
             className: "zc-input zc-mono", rows: 12, value: body, "data-zc-id": "defect.body",
+            "aria-label": "正文（Markdown，已脱敏）",
             onChange: event => setBody(event.target.value),
           })),
         h("p", { className: "zc-field__hint" },
@@ -324,26 +325,26 @@ function GitExportDialog({ open, projectId, onClose, onDone }) {
   return h(Dialog, { open: Boolean(open), title: "导出 / 提交 Git", onClose, width: 660, footer, zcId: "gitExport" },
     h("div", { className: "zc-row" },
       h(Checkbox, {
-        checked: kinds.cases, zcId: "gitExport.kind.cases",
+        ariaLabel: "用例 CSV", checked: kinds.cases, zcId: "gitExport.kind.cases",
         onChange: event => { setKinds(previous => ({ ...previous, cases: event.target.checked })); resetPreview(); },
       }, "用例 CSV"),
       h(Checkbox, {
-        checked: kinds.report, zcId: "gitExport.kind.report",
+        ariaLabel: "报告 HTML", checked: kinds.report, zcId: "gitExport.kind.report",
         onChange: event => { setKinds(previous => ({ ...previous, report: event.target.checked })); resetPreview(); },
       }, "报告 HTML")),
     h(Field, { label: "源码目录下的子目录" },
       h(TextInput, {
-        value: subdir, zcId: "gitExport.subdir",
+        ariaLabel: "源码目录下的子目录", value: subdir, zcId: "gitExport.subdir",
         onChange: event => { setSubdir(event.target.value); resetPreview(); },
       })),
     h(Switch, {
-      checked: commit, zcId: "gitExport.commit",
+      ariaLabel: "同时提交到本地 Git", checked: commit, zcId: "gitExport.commit",
       onChange: next => { setCommit(next); resetPreview(); },
     }, "同时提交到本地 Git"),
     commit
       ? h(Field, { label: "新分支名", hint: "分支已存在时提交会失败。" },
         h(TextInput, {
-          value: branch, zcId: "gitExport.branch",
+          ariaLabel: "新分支名", value: branch, zcId: "gitExport.branch",
           onChange: event => { setBranch(event.target.value); resetPreview(); },
         }))
       : null,
@@ -453,7 +454,7 @@ function ManualVerdictDialog({ open, projectId, runId, caseId, onClose, onSaved 
       }, "失败")),
     h(Field, { label: "理由", required: true },
       h(TextInput, {
-        value: reason, maxLength: 500, zcId: "verdict.reason",
+        ariaLabel: "理由", value: reason, maxLength: 500, zcId: "verdict.reason",
         placeholder: "写清改判依据，最多 500 字",
         onChange: event => setReason(event.target.value),
       })),

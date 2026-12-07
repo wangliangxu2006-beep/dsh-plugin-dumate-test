@@ -67,10 +67,10 @@ function CaseLineEditor(props) {
     h("div", { className: "zc-col" },
       list.map((line, index) => h("div", { key: `${kind}-${index}`, className: "zc-row" },
         h(TextInput, {
+          ariaLabel: `${label}第 ${index + 1} 条`,
           value: line,
           zcId: `${zcPrefix}.${index}`,
           placeholder: `第 ${index + 1} 条`,
-          ariaLabel: `${label}第 ${index + 1} 条`,
           onChange: event => onLine(index, event.target.value),
         }),
         h(IconButton, {
@@ -260,6 +260,7 @@ function CaseEditorDrawer(props) {
     requestError ? h(ErrorBox, { error: requestError, zcId: "design.caseEditor.error" }) : null,
     h(Field, { label: "标题", required: true, error: errors.title },
       h(TextInput, {
+        ariaLabel: "标题",
         value: form.title,
         maxLength: CASE_EDITOR_TITLE_MAX,
         zcId: "design.caseEditor.title",
@@ -267,6 +268,7 @@ function CaseEditorDrawer(props) {
       })),
     h(Field, { label: "页面", required: true, error: errors.pageId },
       h(Select, {
+        ariaLabel: "页面",
         value: form.pageId,
         zcId: "design.caseEditor.page",
         options: (pages || []).map(page => ({
@@ -278,6 +280,7 @@ function CaseEditorDrawer(props) {
     h("div", { className: "zc-row" },
       h(Field, { label: "优先级", required: true },
         h(Select, {
+          ariaLabel: "优先级",
           value: form.priority,
           zcId: "design.caseEditor.priority",
           options: CASE_PRIORITIES.map(value => ({ value, label: value })),
@@ -285,6 +288,7 @@ function CaseEditorDrawer(props) {
         })),
       h(Field, { label: "类别", required: true },
         h(Select, {
+          ariaLabel: "类别",
           value: form.category,
           zcId: "design.caseEditor.category",
           options: CASE_CATEGORIES.map(value => ({ value, label: value })),
@@ -292,6 +296,7 @@ function CaseEditorDrawer(props) {
         }))),
     h(Field, { label: "前置条件", hint: "最多 500 个字符。" },
       h(TextInput, {
+        ariaLabel: "前置条件",
         value: form.precondition,
         maxLength: 500,
         zcId: "design.caseEditor.precondition",
@@ -321,11 +326,13 @@ function CaseEditorDrawer(props) {
     }),
     h("div", { className: "zc-row" },
       h(Switch, {
+        ariaLabel: "负向用例",
         checked: Boolean(form.negative),
         zcId: "design.caseEditor.negative",
         onChange: checked => patchForm({ negative: checked }),
       }, "负向用例"),
       h(Switch, {
+        ariaLabel: "纳入评审",
         checked: Boolean(form.included),
         zcId: "design.caseEditor.included",
         onChange: checked => patchForm({ included: checked }),

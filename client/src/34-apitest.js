@@ -177,7 +177,7 @@ function GateOverrideDialog(props) {
   return h(Dialog, { open: Boolean(open), title: "填写放行理由", onClose, width: 520, zcId: "gate.override.dialog", footer },
     h("p", { className: "zc-muted" }, "放行理由会保存在项目配置里，并显示在评审门禁状态中；下一次接口测试运行后自动失效。"),
     h(Field, { label: "放行理由", required: true, hint: "5～200 字。" },
-      h(TextInput, { value: reason, maxLength: 200, zcId: "gate.override.reason", onChange: event => setReason(event.target.value) })),
+      h(TextInput, { value: reason, maxLength: 200, zcId: "gate.override.reason", ariaLabel: "放行理由", onChange: event => setReason(event.target.value) })),
     error ? h(ErrorBox, { error }) : null);
 }
 

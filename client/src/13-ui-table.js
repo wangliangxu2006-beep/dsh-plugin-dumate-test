@@ -148,7 +148,15 @@ function DataTable(props) {
   let bodyRows;
   if (loading) {
     const count = Math.max(1, Number(loadingRows) || 5);
-    bodyRows = Array.from({ length: count }).map((unused, rowIndex) => h(
+    const statusRow = h(
+      "tr",
+      { key: "loading-status" },
+      h("td", {
+        colSpan: Math.max(1, columnCount), role: "status",
+        className: "zc-table__empty-cell zc-muted",
+      }, "正在载入列表…"),
+    );
+    bodyRows = [statusRow].concat(Array.from({ length: count }).map((unused, rowIndex) => h(
       "tr",
       { key: `skeleton-${rowIndex}`, className: "zc-table__skeleton-row" },
       selectable
@@ -159,14 +167,14 @@ function DataTable(props) {
         { key: column.key === undefined ? `skeleton-cell-${columnIndex}` : column.key, className: "zc-table__cell" },
         h("span", { className: "zc-skeleton" }),
       )),
-    ));
+    )));
   } else if (rows.length === 0) {
     bodyRows = h(
       "tr",
       null,
       h(
         "td",
-        { colSpan: Math.max(1, columnCount), className: "zc-table__empty-cell" },
+        { colSpan: Math.max(1, columnCount), role: "status", className: "zc-table__empty-cell" },
         empty || h(Empty, { title: "暂无数据", description: "满足条件的数据会显示在这里。" }),
       ),
     );
@@ -225,7 +233,11 @@ function DataTable(props) {
     { className: classes.join(" "), "data-zc-id": zcId },
     h(
       "table",
-      { className: "zc-table" },
+      {
+        className: "zc-table",
+        "aria-label": "数据列表",
+        "aria-busy": loading ? "true" : undefined,
+      },
       h(
         "colgroup",
         null,

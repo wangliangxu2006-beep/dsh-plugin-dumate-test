@@ -64,7 +64,7 @@ function ReportGenerateDialog(props) {
             options: [{ value: latestRun.id, label: `最近一次 · ${formatTime(latestRun.startedAt)}` }],
             onChange: () => {},
           })),
-        h(Switch, { checked: Boolean(withAi), zcId: "report.generate.withAi", onChange: onWithAi }, "附加 AI 分析"),
+        h(Switch, { checked: Boolean(withAi), zcId: "report.generate.withAi", ariaLabel: "附加 AI 分析", onChange: onWithAi }, "附加 AI 分析"),
         withAi
           ? h("p", { className: "zc-muted" },
             `将使用：${models && reportTextOf(models.name) ? models.name : "宿主模型"}；`

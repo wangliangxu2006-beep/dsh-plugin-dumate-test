@@ -24,7 +24,7 @@ function dismissToast(id) {
   notifyToasts();
 }
 
-/** 模块级 Toast 入口：T27/T28 在 action 成功或失败后直接调用。 */
+/** 文件级 Toast 入口：T27/T28 在 action 成功或失败后直接调用。 */
 function showToast(message, options = {}) {
   const text = typeof message === "string" ? message : apiErrorMessage(message);
   const tone = ["info", "ok", "warn", "err"].indexOf(options.tone) >= 0 ? options.tone : "info";
@@ -48,6 +48,7 @@ function StatusChip(props) {
     {
       className: `zc-chip zc-chip--${key}`,
       title: title || STATUS_LABELS[key],
+      "aria-label": `状态：${STATUS_LABELS[key]}`,
       "data-zc-id": zcId,
     },
     key === "running" ? h("span", { className: "zc-chip__dot", "aria-hidden": "true" }) : null,
@@ -63,6 +64,7 @@ function StageBadge(props) {
     {
       className: `zc-stage zc-stage--${key}`,
       title: title || STAGE_LABELS[key],
+      "aria-label": `阶段：${STAGE_LABELS[key]}`,
       "data-zc-id": zcId,
     },
     STAGE_LABELS[key],
@@ -113,7 +115,7 @@ function Empty(props) {
   const { title = "暂无数据", description, action, zcId } = props || {};
   return h(
     "div",
-    { className: "zc-empty", "data-zc-id": zcId },
+    { className: "zc-empty", role: "status", "data-zc-id": zcId },
     h("div", { className: "zc-empty__title" }, title),
     description ? h("p", { className: "zc-empty__desc" }, description) : null,
     action ? h("div", { className: "zc-empty__action" }, action) : null,
