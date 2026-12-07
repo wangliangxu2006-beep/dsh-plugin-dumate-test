@@ -16,6 +16,7 @@
 - T08 项目管理：新增 `server/store/projects.mjs`（项目 CRUD/删除/历史/`project.*` handlers）、`server/store/stages.mjs`（数据读取、计数、`computeStages` 五态）、`server/store/settings.mjs`（5.3.1 默认设置）、`server/store/secrets.mjs`（AES-256-GCM 凭据）、`server/store/upload.mjs`（流式 ZIP 上传与解压）；`router.mjs` 接入 `app.bootstrap`、`project.*`、`fs.browse`、`history.list`；`host.mjs` 上传路由改为真实实现。
 - T09 凭据加密：加固 `server/store/secrets.mjs`（解密失败降级为"未保存"并记错误日志、`deleteSecret` 原子删除并按前缀精确匹配、`mask` 边界、`secret.key` 32 字节且并发首建唯一、Unix `0600`）；新增 `test/secrets.test.mjs` 7 项专项测试。
 - T10 登录探测：新增 `server/login/probe.mjs`（源码识别登录接口、候选去重最多 4 个、JSON/表单/CSRF 三种判定、2xx HTML 一律判失败、成功写回 `source: "probe"`）与 `server/login/source-scan.mjs`；`router.mjs` 接入 `project.testConnection`（前端/后端/登录三项检查）；新增 `test/login.test.mjs` 9 项测试（本地 http server 模拟 SPA/JSON/CSRF/401）。
+- T11 页面扫描：新增 `server/design/page-scan.mjs`（`scanPages`/`mergeScannedPages`/`designHandlers`）、`router-scan.mjs`（Vue/React/Angular 路由与页面文件推测）、`source-scan.mjs`（Spring/Django/Flask/Express 控制器与技术栈）；`routeSource` 区分 `router`/`controller`/`guess`；删除"核心业务模块"假页面兜底与业务相关 `friendlyNameMap` 条目；`design.scanPages` 任务化（20000 文件/512KB 上限、`truncated`），`design.updatePages` 支持增删改选并保留人工页面/手工路由。
 
 ### 移除
 
@@ -67,9 +68,14 @@
 - T10：登录探测只在 `project.testConnection` 中执行；`project.create`/`project.update`/切换项目/`app.bootstrap` 均不触发（测试用本地服务器计数验证）。
 - T10：手动填写登录接口时只请求该地址 1 次并沿用填写的 mode；非手动时最多 4 个候选。CSRF 场景取登录页的 `GET` 不计入 `attempts`（`attempts` 只统计登录 POST 次数）。
 - T10：源码识别登录路径只在引号内文本匹配且限定文件类型/数量；识别不到时不造假候选，仍会尝试 3 个常见路径。
+- T11：扫描不预读旧 `pages.json`，在任务写盘时用 `updateJson` 读-改-写合并，避免覆盖扫描期间用户的手工修改（比说明书"扫描前读旧数据"更保守）。
+- T11：单文件超过 512KB 被跳过时也置 `truncated = true`；界面提示"项目较大，只扫描了前 2 万个文件"只用于文件数上限场景。
+- T11：合并时最大 `pg_` 编号取旧文件全部页面（含本次未再扫描到的页面），避免复用可能已被用例引用的 id；嵌套 `views/*/index.vue` 的推测路由使用父目录名。
+- T11：`design.updatePages` 的 `add` 要求 route 以 `/` 开头；`design.scanPages` 取消时已完成部分不写盘（任务由队列标记 `cancelled`）。
 
 ### 偏离说明
 
 - T01：`test` 脚本在说明书里写作 `node --test test/`，但 Node 22/24 在 Windows 上不再接受目录参数（会尝试把 `test` 当模块加载并报 `MODULE_NOT_FOUND`）。改为 `node scripts/run-tests.mjs`：只用 Node 内置模块收集 `test/**/*.test.mjs` 后调用 `node --test`，Node 20/22/24 行为一致。
 - T01：禁用词 `100%` 的豁免注释同时接受 `// check-ignore` 与 `/* check-ignore */`。CSS 样式写在模板字符串里无法插入 `//` 注释，严格按字面会导致无法实现的检查项。
 - T02：`writeJson` 也使用按文件串行锁（规格只要求 `updateJson` 加锁），避免同一文件并发写入在 Windows 上互相抢 rename 产生 `EPERM`；仍是唯一一套原子写实现。`server/errors.mjs` 先只放 `AppError` 与 `BAD_INPUT`，T03 再补全错误码表与 `toResponse`。
+- T11：页面扫描实现按 R7 拆成 `page-scan.mjs` / `router-scan.mjs` / `source-scan.mjs` 三个文件；说明书只点名可以拆 `router-scan.mjs`，多拆的 `source-scan.mjs` 是为满足单文件 600 行上限（对外只从 `page-scan.mjs` 导出）。

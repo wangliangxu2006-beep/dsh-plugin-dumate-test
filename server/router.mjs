@@ -2,6 +2,7 @@
 // host.mjs 只注册路径，具体 action 在这里登记；参数校验、统一响应与异常转换也在本文件。
 import { AppError, toResponse } from './errors.mjs'
 import { confirmStore as defaultConfirmStore } from './confirm.mjs'
+import { designHandlers } from './design/page-scan.mjs'
 import { loginHandlers } from './login/probe.mjs'
 import {
   browseDirectories,
@@ -216,6 +217,7 @@ export function createRouter(deps = {}) {
   }
   Object.assign(routes, projectHandlers({ confirm, queueOf }))
   Object.assign(routes, loginHandlers({ fetchImpl: deps.fetchImpl }))
+  Object.assign(routes, designHandlers({ queueOf, log: deps.log }))
   if (deps.extraActions && typeof deps.extraActions === 'object') {
     Object.assign(routes, deps.extraActions)
   }
