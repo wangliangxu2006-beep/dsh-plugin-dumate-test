@@ -15,13 +15,12 @@
 - T07 删除旧系统：删除 `workflow.mjs`、`pipeline.mjs`、`api-whitebox.mjs`、`auto-review.mjs`、`case-proposals.mjs`、`workbench-tools.mjs`、`harness-agent.mjs`、`case-model.mjs`、`gitee-sync.mjs`、`session-runs.mjs`；新增 `server/report/media.mjs`（证据下载草稿）、`server/models/call.mjs`（`probeHarnessModel` 草稿）、`server/integrations/repo.mjs`（Gitee 企业版缺陷草稿）；`client.js` 替换为最小可加载外壳（T26 重建）；`check.mjs` 遗留豁免只剩 `test-center.mjs`、`python/recorder.py`。
 - T08 项目管理：新增 `server/store/projects.mjs`（项目 CRUD/删除/历史/`project.*` handlers）、`server/store/stages.mjs`（数据读取、计数、`computeStages` 五态）、`server/store/settings.mjs`（5.3.1 默认设置）、`server/store/secrets.mjs`（AES-256-GCM 凭据）、`server/store/upload.mjs`（流式 ZIP 上传与解压）；`router.mjs` 接入 `app.bootstrap`、`project.*`、`fs.browse`、`history.list`；`host.mjs` 上传路由改为真实实现。
 - T09 凭据加密：加固 `server/store/secrets.mjs`（解密失败降级为"未保存"并记错误日志、`deleteSecret` 原子删除并按前缀精确匹配、`mask` 边界、`secret.key` 32 字节且并发首建唯一、Unix `0600`）；新增 `test/secrets.test.mjs` 7 项专项测试。
+- T10 登录探测：新增 `server/login/probe.mjs`（源码识别登录接口、候选去重最多 4 个、JSON/表单/CSRF 三种判定、2xx HTML 一律判失败、成功写回 `source: "probe"`）与 `server/login/source-scan.mjs`；`router.mjs` 接入 `project.testConnection`（前端/后端/登录三项检查）；新增 `test/login.test.mjs` 9 项测试（本地 http server 模拟 SPA/JSON/CSRF/401）。
 
 ### 移除
 
 - T07：删除"推送用例到 Gitee 测试库"（`pushCasesToGitee`）功能。生产环境不再向 Gitee 代码库写入用例；用例通过 T13 的 CSV 导出与 T25 的"导出到源码目录"交付。
 - T07：删除依赖缺失 Python 脚本的旧流程（白盒扫描/执行、写用例工作流、全流程流水线、自动评审、聊天用例提案、工作台宿主工具、Harness 深度分析旧实现）。
-
-### 移除
 
 ### 修复
 
@@ -65,6 +64,9 @@
 - T09：`store/secrets.mjs` 的 `mask('')` 返回 `''`，与 `server/sanitize.mjs` 的 `maskSecret('')` 返回 `'****'` 不一致；界面打码统一使用 `store/secrets.mask`，后续任务如需统一语义再收敛。
 - T09：说明书原文为"新建 `secrets.mjs`"，实际 T08 先行实现基础版，本任务做加固与专项验收测试，未创建重复文件。
 - T09：`models.list` 尚未实现，其响应不含明文 Key 的检查在 T14 补测。
+- T10：登录探测只在 `project.testConnection` 中执行；`project.create`/`project.update`/切换项目/`app.bootstrap` 均不触发（测试用本地服务器计数验证）。
+- T10：手动填写登录接口时只请求该地址 1 次并沿用填写的 mode；非手动时最多 4 个候选。CSRF 场景取登录页的 `GET` 不计入 `attempts`（`attempts` 只统计登录 POST 次数）。
+- T10：源码识别登录路径只在引号内文本匹配且限定文件类型/数量；识别不到时不造假候选，仍会尝试 3 个常见路径。
 
 ### 偏离说明
 
