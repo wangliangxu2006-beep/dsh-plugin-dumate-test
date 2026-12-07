@@ -4,6 +4,7 @@ import { AppError, toResponse } from './errors.mjs'
 import { confirmStore as defaultConfirmStore } from './confirm.mjs'
 import { apitestScanHandler } from './apitest/scan.mjs'
 import { apitestRunHandlers } from './apitest/run.mjs'
+import { diagnoseHandlers } from './apitest/diagnose.mjs'
 import { designGenerateHandler } from './design/case-gen.mjs'
 import { casesHandlers } from './design/cases.mjs'
 import { casesDownload } from './design/export.mjs'
@@ -231,6 +232,15 @@ export function createRouter(deps = {}) {
     queueOf,
     log: deps.log,
     fetchImpl: deps.fetchImpl,
+  }))
+  Object.assign(routes, diagnoseHandlers({
+    queueOf,
+    log: deps.log,
+    ctx: deps.ctx,
+    stateDir: deps.stateDir,
+    now: deps.now,
+    callModel: deps.callModel,
+    hostSession: deps.hostSession,
   }))
   Object.assign(routes, designHandlers({ queueOf, log: deps.log }))
   Object.assign(routes, casesHandlers({ log: deps.log }))

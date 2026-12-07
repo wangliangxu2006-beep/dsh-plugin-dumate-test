@@ -23,6 +23,7 @@
 - T15 余额查询：新增 `server/models/balance.mjs`（服务商域名后缀精确匹配、五类余额接口、10 分钟缓存、未知服务商通用探测、宿主授权与 baseURL 失效、`need_consent` 状态）；`pool.cards()` 余额只读缓存；`handlers.mjs` 接入 `models.balance`/`models.hostBalanceConsentPreview`/`models.hostBalanceConsent`（授权需确认令牌、取消立即生效）；新增 `test/balance.test.mjs` 9 项测试。
 - T16 接口扫描（Node 实现）：新增 `server/apitest/scan.mjs`（Spring/Express/Koa/Flask/FastAPI/Django/Gin 正则解析与前缀拼接、20000 文件上限、`detectedLoginPath`、`apitest.scan` 任务）、`server/apitest/cases.mjs`（每接口 1 条用例、路径参数默认 `1`）、`server/apitest/safety.mjs`（`classify` 危险/只读/blocked、`checkRequest` 主机白名单）；`router.mjs` 接入 `apitest.scan`；新增 6 个框架 fixture 与 `test/apitest-scan.test.mjs` 19 项测试。
 - T17 接口执行：新增 `server/apitest/run.mjs`（`apitest.runPreview` 只读/写/拦截分类与确认令牌、`apitest.run` 任务、登录一次复用会话、逐请求安全检查、并发 4/超时 10 秒/响应 4KB 脱敏、判定表、运行记录与 `stages.apitest.lastRunId`、清除门禁放行理由）；`login/probe.mjs` 新增 `loginForSession`；`router.mjs` 接入两个 action；新增 `test/apitest-run.test.mjs` 11 项测试。
+- T18 接口失败诊断：新增 `server/apitest/diagnose.mjs`（只诊断失败结果、来源文件:行号、请求/响应摘要、源码前后 40 行、宿主会话优先/模型池退回、`diagnosis[endpointId] = { text, model, generatedBy: 'model', at }`）、`server/apitest/prompts.mjs`（附录 A4 提示词）；`router.mjs` 接入 `apitest.diagnose` 任务；新增 `test/diagnose.test.mjs` 5 项测试。
 
 ### 移除
 
@@ -103,6 +104,10 @@
 - T17：无法开始（项目/扫描结果缺失）直接返回 `BAD_INPUT`（任务不创建），不写空的 `failed` 运行记录（R2）；`requireWrite=false` 且策略为 `never` 时理由取"写入请求需要确认"。
 - T17：确认令牌在 `queue.submit` 前消费，若随后遇到 `TASK_BUSY` 令牌已作废，用户需重新打开确认框。
 - T17：取消时在途请求不主动 abort（跑完并保留结果），最坏等单请求 10 秒才写运行记录；`run.mjs` 已 596/600 行，后续修改需先拆分。
+- T18：`diagnosis` 记录在说明书 `{ text, model, at }` 基础上按验收标准追加 `generatedBy: "model"` 标记。
+- T18：宿主会话标题改为只传"接口诊断 · <路径>"（`host-session.mjs` 会统一加"智测工坊 · 后台分析 ·"前缀，避免重复品牌前缀）。
+- T18：无宿主会话退回模型池时，提示词仍含 A4 的只读工具说明，并追加"本次没有工具"说明（不拆两版提示词）。
+- T18：`runId` 增加字符集校验（不含路径分隔符），非法值按 `NOT_FOUND` 处理；诊断使用当前 catalog/cases，重新扫描后行号可能与当次运行不一致。
 
 ### 偏离说明
 
