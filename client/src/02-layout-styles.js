@@ -20,6 +20,13 @@ var ZC_LAYOUT_CSS = `
   grid-template-columns: minmax(0, 1fr);
   grid-template-areas: "top" "banner" "task" "main";
 }
+.zc-app--immersive {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  width: 100vw;
+  height: 100vh;
+}
 .zc-legacy-banner {
   grid-area: banner;
   padding: var(--zc-sp-2) var(--zc-sp-4);

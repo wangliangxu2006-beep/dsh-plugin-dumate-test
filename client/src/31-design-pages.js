@@ -60,7 +60,10 @@ function PageForm(props) {
 }
 
 function PageList(props) {
-  const { pages, selectedCount, scanning, hasScanned, busy, onScan, onAdd, onToggle, onEdit, onDelete } = props || {};
+  const {
+    pages, selectedCount, scanning, hasScanned, busy, existingPageIds,
+    onScan, onAdd, onToggle, onBatchSelect, onEdit, onDelete,
+  } = props || {};
   const [query, setQuery] = useState("");
   const [addOpen, setAddOpen] = useState(false);
   const [addName, setAddName] = useState("");
@@ -128,6 +131,11 @@ function PageList(props) {
     body = h(Empty, { title: "没有匹配的页面", description: "换一个关键词再试。" });
   } else {
     body = h(Fragment, null,
+      h("div", { className: "zc-row", style: { gap: "var(--zc-sp-1)" } },
+        h(Button, { zcId: "design.pages.all", disabled: Boolean(busy), disabledReason: "正在处理其它操作，请稍候。", onClick: () => onBatchSelect(visible, "all") }, "全选"),
+        h(Button, { zcId: "design.pages.invert", disabled: Boolean(busy), disabledReason: "正在处理其它操作，请稍候。", onClick: () => onBatchSelect(visible, "invert") }, "反选"),
+        h(Button, { zcId: "design.pages.missing", disabled: Boolean(busy), disabledReason: "正在处理其它操作，请稍候。", onClick: () => onBatchSelect(visible, "missing") }, "未生成"),
+        h(Button, { zcId: "design.pages.none", disabled: Boolean(busy), disabledReason: "正在处理其它操作，请稍候。", onClick: () => onBatchSelect(visible, "none") }, "清空")),
       h("div", { className: "zc-col zc-design-pages-scroll", style: { gap: 0 } },
         visible.map(page => {
           const editing = editId === page.id;
@@ -333,9 +341,19 @@ function DesignPage(props) {
 
   const addPage = useCallback(async input => Boolean(await applyPageOps([{ type: "add", page: input }], "已添加页面")), [applyPageOps]);
   const editPage = useCallback(async (pageId, patch) => Boolean(await applyPageOps([{ type: "edit", pageId, page: patch }], "已保存页面")), [applyPageOps]);
+  const existingPageIds = useMemo(() => new Set(cases.map(item => item && item.pageId).filter(Boolean)), [cases]);
   const togglePage = useCallback(page => {
     if (page) applyPageOps([{ type: page.selected !== false ? "unselect" : "select", pageId: page.id }]);
   }, [applyPageOps]);
+  const batchSelectPages = useCallback(async (targetPages, kind) => {
+    const ops = [];
+    for (const page of (targetPages || [])) {
+      const was = page.selected !== false;
+      const next = kind === "all" ? true : (kind === "none" ? false : (kind === "invert" ? !was : !existingPageIds.has(page.id)));
+      if (next !== was) ops.push({ type: next ? "select" : "unselect", pageId: page.id });
+    }
+    if (ops.length > 0) await applyPageOps(ops);
+  }, [applyPageOps, existingPageIds]);
 
   const deletePendingPageNow = useCallback(async () => {
     if (!pendingDeletePage) return;
@@ -404,9 +422,9 @@ function DesignPage(props) {
 
   const panelError = error || scanHook.error || generateHook.error;
   const pageListProps = {
-    pages, selectedCount: selectedPageIds.length, scanning, hasScanned,
+    pages, selectedCount: selectedPageIds.length, scanning, hasScanned, existingPageIds,
     busy: busy || scanning || generating,
-    onScan: scan, onAdd: addPage, onToggle: togglePage, onEdit: editPage,
+    onScan: scan, onAdd: addPage, onToggle: togglePage, onBatchSelect: batchSelectPages, onEdit: editPage,
     onDelete: page => setPendingDeletePage(page),
   };
   const casesPanelProps = {

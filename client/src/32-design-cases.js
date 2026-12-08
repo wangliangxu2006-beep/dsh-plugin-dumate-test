@@ -58,10 +58,11 @@ function casesEmptyState(pageCount, caseCount) {
 }
 
 function GenerateDialog(props) {
-  const { open, onClose, projectId, selectedPages, onStarted } = props || {};
+  const { open, onClose, projectId, selectedPages, existingPageIds, onStarted } = props || {};
   const [mode, setMode] = useState("fast");
   const [count, setCount] = useState(String(DESIGN_GENERATE_DEFAULT));
   const [focus, setFocus] = useState("");
+  const [overwrite, setOverwrite] = useState(false);
   const [modelText, setModelText] = useState("宿主模型");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -71,6 +72,7 @@ function GenerateDialog(props) {
     setMode("fast");
     setCount(String(DESIGN_GENERATE_DEFAULT));
     setFocus("");
+    setOverwrite(false);
     setError("");
     let cancelled = false;
     api("models.list").then(data => {
@@ -91,6 +93,7 @@ function GenerateDialog(props) {
   }, [open]);
 
   const pageNames = (selectedPages || []).map(page => page.name || page.route || page.id);
+  const existingSelectedCount = (selectedPages || []).filter(page => existingPageIds && existingPageIds.has(page.id)).length;
   const submit = async () => {
     const number = Number(count);
     const focusText = focus.trim();
@@ -110,11 +113,8 @@ function GenerateDialog(props) {
     setError("");
     try {
       const result = await api("design.generate", {
-        projectId,
-        pageIds: (selectedPages || []).map(page => page.id),
-        mode,
-        countPerPage: number,
-        focus: focusText,
+        projectId, pageIds: (selectedPages || []).map(page => page.id),
+        mode, countPerPage: number, focus: focusText, overwrite: existingSelectedCount > 0 && overwrite,
       });
       if (!result || !result.taskId) {
         setError("生成任务没有返回任务编号，请重试。");
@@ -183,8 +183,16 @@ function GenerateDialog(props) {
       onChange: event => setFocus(event.target.value),
     })),
   h("p", { className: "zc-muted" }, `使用模型：${modelText}`),
+  existingSelectedCount > 0
+    ? h(Checkbox, {
+      checked: overwrite, zcId: "design.generate.overwrite",
+      onChange: event => setOverwrite(Boolean(event.target.checked)),
+    }, `覆盖所选页面的旧用例（其中 ${formatNumber(existingSelectedCount)} 个页面已有用例）`)
+    : null,
   h(Notice, { tone: "info", zcId: "design.generate.notice" },
-    "已有用例会保留，新用例追加在后面。"),
+    existingSelectedCount > 0 && overwrite
+      ? "将替换所选已有页面的旧用例，未选中的页面不受影响。"
+      : "已有用例会保留，新用例追加在后面。"),
   error ? h("p", { className: "zc-field__error", role: "alert" }, error) : null);
 }
 
@@ -216,10 +224,16 @@ function CasesPanel(props) {
       if (!resp.ok || !json || json.ok !== true) {
         throw new Error((json && json.error && json.error.message) || `模板解析失败（HTTP ${resp.status}）`);
       }
-      const headers = Array.isArray(json.data && json.data.headers) ? json.data.headers : [];
-      const mappings = (json.data && json.data.mappings) || {};
-      await api("design.updateTemplate", { projectId, template: { headers, mappings, fileName: file.name } });
-      showToast(`已导入模板「${file.name}」（${headers.length} 列），生成与导出将优先使用该模板`, { tone: "ok" });
+      const data = json.data || {};
+      const headers = Array.isArray(data.headers) ? data.headers : [];
+      const columns = Array.isArray(data.columns) ? data.columns : [];
+      const unmapped = Array.isArray(data.unmapped) ? data.unmapped : [];
+      await api("design.updateTemplate", {
+        projectId,
+        template: { headers, columns, unmapped, fileName: data.fileName || file.name },
+      });
+      const unmappedTip = unmapped.length > 0 ? `（${unmapped.length} 列未映射将留空）` : "";
+      showToast(`已导入模板「${file.name}」（${headers.length} 列）${unmappedTip}`, { tone: "ok" });
       if (typeof onReload === "function") await onReload();
     } catch (err) {
       setActionError(err);
@@ -301,6 +315,11 @@ function CasesPanel(props) {
   };
 
   const visibleIds = filtered.map(item => item.id);
+  const existingPageIds = useMemo(() => new Set(cases.map(item => item && item.pageId).filter(Boolean)), [cases]);
+  const invertVisibleSelection = () => {
+    const selectedSet = caseSelection instanceof Set ? caseSelection : new Set();
+    selectRows(visibleIds.filter(id => !selectedSet.has(id)));
+  };
   const selectRows = ids => {
     const chosen = new Set(ids);
     setCaseSelection(previous => {
@@ -359,7 +378,9 @@ function CasesPanel(props) {
         Object.keys(ORIGIN_LABELS).map(key => ({ value: key, label: ORIGIN_LABELS[key] })),
       ),
       onChange: event => setFilters({ ...(filters || {}), origin: event.target.value }),
-    }));
+    }),
+    filtered.length > 0 ? h(Button, { zcId: "design.cases.all", onClick: () => selectRows(visibleIds) }, "全选当前") : null,
+    filtered.length > 0 ? h(Button, { zcId: "design.cases.invert", onClick: invertVisibleSelection }, "反选") : null);
 
   const versionText = version === 0
     ? "还没有用例"
@@ -376,6 +397,9 @@ function CasesPanel(props) {
       h("strong", null, `用例（${formatNumber(cases.length)} 条，已纳入 ${formatNumber(includedCount)}）`),
       h("span", { className: "zc-muted" }, versionText),
       h("span", { className: "zc-spacer" }),
+      h(Button, {
+        zcId: "design.generate", disabled: generateDisabled, disabledReason: generateReason, onClick: onOpenGenerate,
+      }, generating ? "生成中…" : "生成用例…"),
       h(Button, { zcId: "design.addCase", onClick: () => onOpenEditor(null) }, "+ 新增"),
       h(Button, {
         zcId: "design.importTemplate",
@@ -465,10 +489,6 @@ function CasesPanel(props) {
             }, "删除")))
       : null,
     h(GenerateDialog, {
-      open: Boolean(generateOpen),
-      onClose: onCloseGenerate,
-      projectId,
-      selectedPages,
-      onStarted: onGenerateStarted,
+      open: Boolean(generateOpen), onClose: onCloseGenerate, projectId, selectedPages, existingPageIds, onStarted: onGenerateStarted,
     }));
 }

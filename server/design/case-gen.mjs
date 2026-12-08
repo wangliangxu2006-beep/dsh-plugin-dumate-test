@@ -309,6 +309,7 @@ export async function generateCases(options = {}) {
   const mode = options.mode
   const focus = typeof options.focus === 'string' ? options.focus.trim() : ''
   const countPerPage = options.countPerPage === undefined ? DEFAULT_COUNT : options.countPerPage
+  const overwrite = options.overwrite === true
   const pageIds = Array.isArray(options.pageIds) ? options.pageIds : []
   const deps = options.deps && typeof options.deps === 'object' ? options.deps : {}
   const log = deps.log ?? defaultLog
@@ -412,6 +413,7 @@ export async function generateCases(options = {}) {
 
     await updateJson(casesFile, null, state => {
       const base = normalizeCasesFile(state)
+      const kept = overwrite ? base.cases.filter(item => item.pageId !== page.id) : base.cases
       let number = base.nextNumber
       const appended = normalized.map(item => {
         const id = `C-${String(number).padStart(4, '0')}`
@@ -423,7 +425,7 @@ export async function generateCases(options = {}) {
         version: base.version + 1,
         confirmedVersion: base.confirmedVersion,
         nextNumber: number,
-        cases: [...base.cases, ...appended],
+        cases: [...kept, ...appended],
       }
     }, { log })
     wroteAny = true
@@ -465,8 +467,9 @@ export function designGenerateHandler(deps = {}) {
         mode: { type: 'enum', values: ['fast', 'deep', 'rule'] },
         focus: { type: 'string', min: 0, max: 200, optional: true },
         countPerPage: { type: 'int', min: 0, max: 20, optional: true },
+        overwrite: { type: 'bool', optional: true },
       },
-      async handler({ projectId, pageIds, mode, focus, countPerPage }) {
+      async handler({ projectId, pageIds, mode, focus, countPerPage, overwrite }) {
         const project = await getProject(projectId)
         if (!project) throw notFound()
         const pages = await readPages(projectId, log)
@@ -497,6 +500,7 @@ export function designGenerateHandler(deps = {}) {
             mode,
             focus: focus ?? '',
             countPerPage: countPerPage ?? DEFAULT_COUNT,
+            overwrite: overwrite === true,
             deps: { callModel, hostSession, log, ctl, now: deps.now, ctx: deps.ctx },
           }),
         })

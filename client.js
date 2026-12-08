@@ -919,6 +919,13 @@ window.__ModuleLoader__.load({
       grid-template-columns: minmax(0, 1fr);
       grid-template-areas: "top" "banner" "task" "main";
     }
+    .zc-app--immersive {
+      position: fixed;
+      inset: 0;
+      z-index: 900;
+      width: 100vw;
+      height: 100vh;
+    }
     .zc-legacy-banner {
       grid-area: banner;
       padding: var(--zc-sp-2) var(--zc-sp-4);
@@ -2505,6 +2512,7 @@ window.__ModuleLoader__.load({
     const UNLOCK_TARGET = Object.freeze({ design: "config", apitest: "config", review: "design", report: "review" });
     const LAST_PROJECT_KEY = "zc.lastProjectId";
     const LAST_STEP_KEY = "zc.lastStep";
+    const IMMERSIVE_KEY = "zc.immersive";
 
     function stepOf(key) { return STEPS.find(step => step.key === key) || null; }
 
@@ -2594,7 +2602,7 @@ window.__ModuleLoader__.load({
       return matches;
     }
     function TopBar(props) {
-      const { project, runtime, onOpenSettings, onSelectProject, onNewProject, projects, narrow } = props || {};
+      const { project, runtime, onOpenSettings, onSelectProject, onNewProject, projects, narrow, immersive, onToggleImmersive } = props || {};
       const [menuOpen, setMenuOpen] = useState(false);
       const known = runtime !== null && runtime !== undefined;
       const ready = known && runtime.ready === true;
@@ -2614,13 +2622,16 @@ window.__ModuleLoader__.load({
             onClose: () => setMenuOpen(false),
           })) : null,
         h("div", { className: "zc-spacer" }),
+        onToggleImmersive ? h(Button, {
+          variant: "default", zcId: "top.immersive", title: immersive ? "退出全屏（Esc）" : "全屏展开，遮挡左侧导航栏",
+          onClick: onToggleImmersive,
+        }, immersive ? "退出全屏" : "全屏展开") : null,
         h(Button, {
           variant: "default", className: known && !ready ? "zc-runtime--warn" : "", zcId: "top.runtime",
           title: known && !ready ? "点击打开设置里的运行环境页" : undefined,
           onClick: () => onOpenSettings("runtime"),
         }, runtimeText),
-        h(Button, { variant: "default", zcId: "top.settings", onClick: () => onOpenSettings("models") }, "设置"),
-      );
+        h(Button, { variant: "default", zcId: "top.settings", onClick: () => onOpenSettings("models") }, "设置"));
     }
 
     function NarrowProjectMenu(props) {
@@ -2769,16 +2780,10 @@ window.__ModuleLoader__.load({
       };
       const footer = h(Fragment, null,
         h(Button, { onClick: onClose, disabled: busy, disabledReason: "正在保存。" }, "取消"),
-        h(Button, {
-          variant: "primary", zcId: "project.rename.save", onClick: save,
-          disabled: busy || !name.trim(), disabledReason: "请填写项目名称。",
-        }, busy ? "保存中…" : "保存"));
+        h(Button, { variant: "primary", zcId: "project.rename.save", onClick: save, disabled: busy || !name.trim(), disabledReason: "请填写项目名称。" }, busy ? "保存中…" : "保存"));
       return h(Dialog, { open: Boolean(open), title: "重命名项目", onClose, width: 420, footer, zcId: "project.rename" },
         h(Field, { label: "项目名称", error, required: true },
-          h(TextInput, {
-            value: name, maxLength: 40, autoFocus: true, zcId: "project.rename.name", ariaLabel: "项目名称",
-            onChange: event => setName(event.target.value),
-          })));
+          h(TextInput, { value: name, maxLength: 40, autoFocus: true, zcId: "project.rename.name", ariaLabel: "项目名称", onChange: event => setName(event.target.value) })));
     }
 
     function App(props) {
@@ -2791,6 +2796,10 @@ window.__ModuleLoader__.load({
       const [dialog, setDialog] = useState(null);
       const [refreshToken, setRefreshToken] = useState(0);
       const [deleteBusy, setDeleteBusy] = useState(false);
+      const [immersive, setImmersive] = useState(() => readLocalStorage(IMMERSIVE_KEY) === "1");
+      const toggleImmersive = useCallback(() => {
+        setImmersive(prev => { const next = !prev; writeLocalStorage(IMMERSIVE_KEY, next ? "1" : ""); return next; });
+      }, []);
       const narrow = useMediaQuery("(max-width: 899px)");
       const mountedRef = useRef(true);
       const loadProject = useCallback(async projectId => {
@@ -2950,37 +2959,22 @@ window.__ModuleLoader__.load({
         });
       }
       if (boot.loading) {
-        return h("div", { className: "zc-app zc-app--single" },
-          h("main", { className: "zc-main zc-main--center" }, h(Empty, { title: "正在载入智测工坊", description: "正在读取项目和运行环境状态。" })),
-          h(ToastViewport));
+        return h("div", { className: "zc-app zc-app--single" }, h("main", { className: "zc-main zc-main--center" }, h(Empty, { title: "正在载入智测工坊", description: "正在读取项目和运行环境状态。" })), h(ToastViewport));
       }
       if (boot.error) {
-        return h("div", { className: "zc-app zc-app--single" },
-          h("main", { className: "zc-main zc-main--center" }, h(ErrorBox, { error: boot.error, onRetry: () => loadBootstrap() })),
-          h(ToastViewport));
+        return h("div", { className: "zc-app zc-app--single" }, h("main", { className: "zc-main zc-main--center" }, h(ErrorBox, { error: boot.error, onRetry: () => loadBootstrap() })), h(ToastViewport));
       }
-      const topbar = h(TopBar, {
-        project, runtime: boot.runtime, projects: boot.projects, narrow,
-        onSelectProject: selectProject, onNewProject: openNewProject, onOpenSettings: openSettings,
-      });
+      const topbar = h(TopBar, { project, runtime: boot.runtime, projects: boot.projects, narrow, immersive, onToggleImmersive: toggleImmersive, onSelectProject: selectProject, onNewProject: openNewProject, onOpenSettings: openSettings });
       const taskbar = activeTaskId ? h(TaskBarHost, { ctx, activeTaskId, onTaskSettled, onDismiss: handleTaskDismiss }) : null;
+      const appCls = `zc-app${immersive ? " zc-app--immersive" : ""}`;
       if (boot.projects.length === 0) {
-        return h("div", { className: "zc-app zc-app--single" }, topbar, h(LegacyBanner, { legacy: boot.legacy, onImported: () => loadBootstrap({ showLoading: false }), onDismiss: () => loadBootstrap({ showLoading: false }) }),
-          h("main", { className: "zc-main" },
-            h(WelcomePage, { onNew: openNewProject, onCheckRuntime: () => openSettings("runtime") })),
-          dialogView, h(ToastViewport));
+        return h("div", { className: `${appCls} zc-app--single` }, topbar, h(LegacyBanner, { legacy: boot.legacy, onImported: () => loadBootstrap({ showLoading: false }), onDismiss: () => loadBootstrap({ showLoading: false }) }),
+          h("main", { className: "zc-main" }, h(WelcomePage, { onNew: openNewProject, onCheckRuntime: () => openSettings("runtime") })), dialogView, h(ToastViewport));
       }
       const step = stepOf(currentStep) || STEPS[0];
-      return h("div", { className: "zc-app" }, topbar, h(LegacyBanner, { legacy: boot.legacy, onImported: () => loadBootstrap({ showLoading: false }), onDismiss: () => loadBootstrap({ showLoading: false }) }),
-        narrow ? null : h(ProjectList, {
-          projects: boot.projects, currentId: currentProjectId, tasks: boot.tasks, narrow,
-          onSelect: selectProject, onNew: openNewProject, onDelete: requestDelete, onRename: requestRename,
-        }),
-        h("main", { className: "zc-main" },
-          h(StepNav, { project, currentStep: step.key, onSelect: selectStep }),
-          h(Workspace, {
-            project, step, refreshToken, onNavigateStep: selectStep, onOpenSettings: openSettings, openTask, ctx,
-          })),
+      return h("div", { className: appCls }, topbar, h(LegacyBanner, { legacy: boot.legacy, onImported: () => loadBootstrap({ showLoading: false }), onDismiss: () => loadBootstrap({ showLoading: false }) }),
+        narrow ? null : h(ProjectList, { projects: boot.projects, currentId: currentProjectId, tasks: boot.tasks, narrow, onSelect: selectProject, onNew: openNewProject, onDelete: requestDelete, onRename: requestRename }),
+        h("main", { className: "zc-main" }, h(StepNav, { project, currentStep: step.key, onSelect: selectStep }), h(Workspace, { project, step, refreshToken, onNavigateStep: selectStep, onOpenSettings: openSettings, openTask, ctx })),
         taskbar, dialogView, h(ToastViewport));
     }
 
@@ -3749,7 +3743,10 @@ window.__ModuleLoader__.load({
     }
 
     function PageList(props) {
-      const { pages, selectedCount, scanning, hasScanned, busy, onScan, onAdd, onToggle, onEdit, onDelete } = props || {};
+      const {
+        pages, selectedCount, scanning, hasScanned, busy, existingPageIds,
+        onScan, onAdd, onToggle, onBatchSelect, onEdit, onDelete,
+      } = props || {};
       const [query, setQuery] = useState("");
       const [addOpen, setAddOpen] = useState(false);
       const [addName, setAddName] = useState("");
@@ -3817,6 +3814,11 @@ window.__ModuleLoader__.load({
         body = h(Empty, { title: "没有匹配的页面", description: "换一个关键词再试。" });
       } else {
         body = h(Fragment, null,
+          h("div", { className: "zc-row", style: { gap: "var(--zc-sp-1)" } },
+            h(Button, { zcId: "design.pages.all", disabled: Boolean(busy), disabledReason: "正在处理其它操作，请稍候。", onClick: () => onBatchSelect(visible, "all") }, "全选"),
+            h(Button, { zcId: "design.pages.invert", disabled: Boolean(busy), disabledReason: "正在处理其它操作，请稍候。", onClick: () => onBatchSelect(visible, "invert") }, "反选"),
+            h(Button, { zcId: "design.pages.missing", disabled: Boolean(busy), disabledReason: "正在处理其它操作，请稍候。", onClick: () => onBatchSelect(visible, "missing") }, "未生成"),
+            h(Button, { zcId: "design.pages.none", disabled: Boolean(busy), disabledReason: "正在处理其它操作，请稍候。", onClick: () => onBatchSelect(visible, "none") }, "清空")),
           h("div", { className: "zc-col zc-design-pages-scroll", style: { gap: 0 } },
             visible.map(page => {
               const editing = editId === page.id;
@@ -4022,9 +4024,19 @@ window.__ModuleLoader__.load({
 
       const addPage = useCallback(async input => Boolean(await applyPageOps([{ type: "add", page: input }], "已添加页面")), [applyPageOps]);
       const editPage = useCallback(async (pageId, patch) => Boolean(await applyPageOps([{ type: "edit", pageId, page: patch }], "已保存页面")), [applyPageOps]);
+      const existingPageIds = useMemo(() => new Set(cases.map(item => item && item.pageId).filter(Boolean)), [cases]);
       const togglePage = useCallback(page => {
         if (page) applyPageOps([{ type: page.selected !== false ? "unselect" : "select", pageId: page.id }]);
       }, [applyPageOps]);
+      const batchSelectPages = useCallback(async (targetPages, kind) => {
+        const ops = [];
+        for (const page of (targetPages || [])) {
+          const was = page.selected !== false;
+          const next = kind === "all" ? true : (kind === "none" ? false : (kind === "invert" ? !was : !existingPageIds.has(page.id)));
+          if (next !== was) ops.push({ type: next ? "select" : "unselect", pageId: page.id });
+        }
+        if (ops.length > 0) await applyPageOps(ops);
+      }, [applyPageOps, existingPageIds]);
 
       const deletePendingPageNow = useCallback(async () => {
         if (!pendingDeletePage) return;
@@ -4093,9 +4105,9 @@ window.__ModuleLoader__.load({
 
       const panelError = error || scanHook.error || generateHook.error;
       const pageListProps = {
-        pages, selectedCount: selectedPageIds.length, scanning, hasScanned,
+        pages, selectedCount: selectedPageIds.length, scanning, hasScanned, existingPageIds,
         busy: busy || scanning || generating,
-        onScan: scan, onAdd: addPage, onToggle: togglePage, onEdit: editPage,
+        onScan: scan, onAdd: addPage, onToggle: togglePage, onBatchSelect: batchSelectPages, onEdit: editPage,
         onDelete: page => setPendingDeletePage(page),
       };
       const casesPanelProps = {
@@ -4225,10 +4237,11 @@ window.__ModuleLoader__.load({
     }
 
     function GenerateDialog(props) {
-      const { open, onClose, projectId, selectedPages, onStarted } = props || {};
+      const { open, onClose, projectId, selectedPages, existingPageIds, onStarted } = props || {};
       const [mode, setMode] = useState("fast");
       const [count, setCount] = useState(String(DESIGN_GENERATE_DEFAULT));
       const [focus, setFocus] = useState("");
+      const [overwrite, setOverwrite] = useState(false);
       const [modelText, setModelText] = useState("宿主模型");
       const [busy, setBusy] = useState(false);
       const [error, setError] = useState("");
@@ -4238,6 +4251,7 @@ window.__ModuleLoader__.load({
         setMode("fast");
         setCount(String(DESIGN_GENERATE_DEFAULT));
         setFocus("");
+        setOverwrite(false);
         setError("");
         let cancelled = false;
         api("models.list").then(data => {
@@ -4258,6 +4272,7 @@ window.__ModuleLoader__.load({
       }, [open]);
 
       const pageNames = (selectedPages || []).map(page => page.name || page.route || page.id);
+      const existingSelectedCount = (selectedPages || []).filter(page => existingPageIds && existingPageIds.has(page.id)).length;
       const submit = async () => {
         const number = Number(count);
         const focusText = focus.trim();
@@ -4277,11 +4292,8 @@ window.__ModuleLoader__.load({
         setError("");
         try {
           const result = await api("design.generate", {
-            projectId,
-            pageIds: (selectedPages || []).map(page => page.id),
-            mode,
-            countPerPage: number,
-            focus: focusText,
+            projectId, pageIds: (selectedPages || []).map(page => page.id),
+            mode, countPerPage: number, focus: focusText, overwrite: existingSelectedCount > 0 && overwrite,
           });
           if (!result || !result.taskId) {
             setError("生成任务没有返回任务编号，请重试。");
@@ -4350,8 +4362,16 @@ window.__ModuleLoader__.load({
           onChange: event => setFocus(event.target.value),
         })),
       h("p", { className: "zc-muted" }, `使用模型：${modelText}`),
+      existingSelectedCount > 0
+        ? h(Checkbox, {
+          checked: overwrite, zcId: "design.generate.overwrite",
+          onChange: event => setOverwrite(Boolean(event.target.checked)),
+        }, `覆盖所选页面的旧用例（其中 ${formatNumber(existingSelectedCount)} 个页面已有用例）`)
+        : null,
       h(Notice, { tone: "info", zcId: "design.generate.notice" },
-        "已有用例会保留，新用例追加在后面。"),
+        existingSelectedCount > 0 && overwrite
+          ? "将替换所选已有页面的旧用例，未选中的页面不受影响。"
+          : "已有用例会保留，新用例追加在后面。"),
       error ? h("p", { className: "zc-field__error", role: "alert" }, error) : null);
     }
 
@@ -4383,10 +4403,16 @@ window.__ModuleLoader__.load({
           if (!resp.ok || !json || json.ok !== true) {
             throw new Error((json && json.error && json.error.message) || `模板解析失败（HTTP ${resp.status}）`);
           }
-          const headers = Array.isArray(json.data && json.data.headers) ? json.data.headers : [];
-          const mappings = (json.data && json.data.mappings) || {};
-          await api("design.updateTemplate", { projectId, template: { headers, mappings, fileName: file.name } });
-          showToast(`已导入模板「${file.name}」（${headers.length} 列），生成与导出将优先使用该模板`, { tone: "ok" });
+          const data = json.data || {};
+          const headers = Array.isArray(data.headers) ? data.headers : [];
+          const columns = Array.isArray(data.columns) ? data.columns : [];
+          const unmapped = Array.isArray(data.unmapped) ? data.unmapped : [];
+          await api("design.updateTemplate", {
+            projectId,
+            template: { headers, columns, unmapped, fileName: data.fileName || file.name },
+          });
+          const unmappedTip = unmapped.length > 0 ? `（${unmapped.length} 列未映射将留空）` : "";
+          showToast(`已导入模板「${file.name}」（${headers.length} 列）${unmappedTip}`, { tone: "ok" });
           if (typeof onReload === "function") await onReload();
         } catch (err) {
           setActionError(err);
@@ -4468,6 +4494,11 @@ window.__ModuleLoader__.load({
       };
 
       const visibleIds = filtered.map(item => item.id);
+      const existingPageIds = useMemo(() => new Set(cases.map(item => item && item.pageId).filter(Boolean)), [cases]);
+      const invertVisibleSelection = () => {
+        const selectedSet = caseSelection instanceof Set ? caseSelection : new Set();
+        selectRows(visibleIds.filter(id => !selectedSet.has(id)));
+      };
       const selectRows = ids => {
         const chosen = new Set(ids);
         setCaseSelection(previous => {
@@ -4526,7 +4557,9 @@ window.__ModuleLoader__.load({
             Object.keys(ORIGIN_LABELS).map(key => ({ value: key, label: ORIGIN_LABELS[key] })),
           ),
           onChange: event => setFilters({ ...(filters || {}), origin: event.target.value }),
-        }));
+        }),
+        filtered.length > 0 ? h(Button, { zcId: "design.cases.all", onClick: () => selectRows(visibleIds) }, "全选当前") : null,
+        filtered.length > 0 ? h(Button, { zcId: "design.cases.invert", onClick: invertVisibleSelection }, "反选") : null);
 
       const versionText = version === 0
         ? "还没有用例"
@@ -4543,6 +4576,9 @@ window.__ModuleLoader__.load({
           h("strong", null, `用例（${formatNumber(cases.length)} 条，已纳入 ${formatNumber(includedCount)}）`),
           h("span", { className: "zc-muted" }, versionText),
           h("span", { className: "zc-spacer" }),
+          h(Button, {
+            zcId: "design.generate", disabled: generateDisabled, disabledReason: generateReason, onClick: onOpenGenerate,
+          }, generating ? "生成中…" : "生成用例…"),
           h(Button, { zcId: "design.addCase", onClick: () => onOpenEditor(null) }, "+ 新增"),
           h(Button, {
             zcId: "design.importTemplate",
@@ -4632,11 +4668,7 @@ window.__ModuleLoader__.load({
                 }, "删除")))
           : null,
         h(GenerateDialog, {
-          open: Boolean(generateOpen),
-          onClose: onCloseGenerate,
-          projectId,
-          selectedPages,
-          onStarted: onGenerateStarted,
+          open: Boolean(generateOpen), onClose: onCloseGenerate, projectId, selectedPages, existingPageIds, onStarted: onGenerateStarted,
         }));
     }
 
@@ -5464,7 +5496,10 @@ window.__ModuleLoader__.load({
             h(Select, {
               value: filters.result, zcId: "api.filterResult", ariaLabel: "按结果筛选", options: API_RESULT_OPTIONS,
               onChange: event => setFilters(previous => ({ ...previous, result: event.target.value })),
-            })),
+            }),
+            visible.length > 0 ? h(Button, { zcId: "api.selectAll", onClick: () => setSelectedIds(visible.map(item => item.id)) }, "全选当前") : null,
+            visible.length > 0 ? h(Button, { zcId: "api.selectInvert", onClick: () => setSelectedIds(prev => { const s = new Set(prev); return visible.map(i => i.id).filter(id => !s.has(id)); }) }, "反选") : null,
+            visible.length > 0 ? h(Button, { zcId: "api.selectPending", onClick: () => setSelectedIds(visible.filter(i => { const k = apiBucketOf(i, resultById.get(i.id), blockedMap).key; return k === "failed" || k === "not_run"; }).map(i => i.id)) }, "失败/未跑") : null),
           h(DataTable, {
             columns, rows: visible, rowKey: "id", selectable: true, selectedIds,
             onSelectChange: setSelectedIds, onRowClick: item => setDrawerId(item.id), loading: tableLoading,
@@ -5623,6 +5658,7 @@ window.__ModuleLoader__.load({
       const [error, setError] = useState(null);
       const [actionError, setActionError] = useState(null);
       const [filters, setFilters] = useState({ result: "", pageId: "" });
+      const [selectedIds, setSelectedIds] = useState([]);
       const [overrideOpen, setOverrideOpen] = useState(false);
       const [detailCaseId, setDetailCaseId] = useState("");
       const [runTaskId, setRunTaskId] = useState("");
@@ -5687,7 +5723,7 @@ window.__ModuleLoader__.load({
 
       useEffect(() => {
         setCasesFile({ version: 0, confirmedVersion: 0, cases: [] }); setPages([]); setStepsFile({ items: {} });
-        setGate(null); setRun(null); setRuntimeReady(true); setFilters({ result: "", pageId: "" });
+        setGate(null); setRun(null); setRuntimeReady(true); setFilters({ result: "", pageId: "" }); setSelectedIds([]);
         setOverrideOpen(false); setDetailCaseId(""); setRunTaskId(""); setGenTaskId("");
         setBusy(false); setError(null); setActionError(null);
       }, [projectId]);
@@ -5755,7 +5791,12 @@ window.__ModuleLoader__.load({
         try {
           const params = { projectId };
           if (Array.isArray(caseIds) && caseIds.length > 0) params.caseIds = caseIds;
-          else if (missing.length > 0 && readyCaseIds.length > 0) params.caseIds = readyCaseIds;
+          else if (selectedIds.length > 0) {
+            const ready = selectedIds.filter(id => reviewHasValidSteps(stepsMap, id));
+            if (ready.length === 0) { showToast("所选用例都没有执行步骤，请先生成执行步骤。", { tone: "warn" }); return; }
+            if (ready.length < selectedIds.length) showToast(`已跳过 ${selectedIds.length - ready.length} 条无步骤用例`, { tone: "info" });
+            params.caseIds = ready;
+          } else if (missing.length > 0 && readyCaseIds.length > 0) params.caseIds = readyCaseIds;
           const result = await api("review.run", params);
           if (!result || !result.taskId) {
             throw new ZcApiError("INTERNAL", "评审没有返回任务编号。", "请重试；如果反复出现，请查看插件日志。");
@@ -5764,19 +5805,22 @@ window.__ModuleLoader__.load({
           if (typeof openTask === "function") openTask(result.taskId);
           await loadRun();
         } catch (requestError) { setActionError(requestError); } finally { setBusy(false); }
-      }, [projectId, openTask, loadRun, missing.length, readyCaseIds]);
+      }, [projectId, openTask, loadRun, missing.length, readyCaseIds, selectedIds, stepsMap]);
 
       const generateSteps = useCallback(async () => {
         setBusy(true); setActionError(null);
         try {
-          const result = await api("review.generateSteps", { projectId });
+          const params = { projectId };
+          if (selectedIds.length > 0) params.caseIds = selectedIds;
+          else if (missing.length > 0) params.caseIds = missing.map(item => item.id);
+          const result = await api("review.generateSteps", params);
           if (!result || !result.taskId) {
             throw new ZcApiError("INTERNAL", "生成执行步骤没有返回任务编号。", "请重试；如果反复出现，请查看插件日志。");
           }
           setGenTaskId(String(result.taskId));
           if (typeof openTask === "function") openTask(result.taskId);
         } catch (requestError) { setActionError(requestError); } finally { setBusy(false); }
-      }, [projectId, openTask]);
+      }, [projectId, openTask, selectedIds, missing]);
 
       const rerunFailed = useCallback(async () => {
         if (failedIds.length === 0) return;
@@ -5795,9 +5839,9 @@ window.__ModuleLoader__.load({
           version, confirmedVersion, stepValid: validSteps, stepTotal: included.length, confirmed,
           noIncluded: included.length === 0, noSteps: included.length > 0 && validSteps === 0,
           gateBlocked, gateReason: gate ? reviewTextOf(gate.reason) : "", runtimeReady,
-          running: executing || generating, busy, hasRun: Boolean(run),
+          running: executing || generating, busy, hasRun: Boolean(run), selectedCount: selectedIds.length,
         });
-      }, [version, confirmedVersion, validSteps, included.length, confirmed, gateBlocked, gate, runtimeReady, executing, generating, busy, run]);
+      }, [version, confirmedVersion, validSteps, included.length, confirmed, gateBlocked, gate, runtimeReady, executing, generating, busy, run, selectedIds.length]);
       useEffect(() => () => {
         zcReviewState = { ...zcReviewState, running: false, busy: false };
         REVIEW_ACTIONS.state = zcReviewState;
@@ -5892,12 +5936,15 @@ window.__ModuleLoader__.load({
               disabledReason: included.length === 0
                 ? "没有纳入评审的用例，先到「用例」步骤纳入用例。"
                 : (!confirmed ? "用例还没有定稿，先到「用例」步骤确认定稿。" : "正在处理其它操作，请稍候。"),
-            }, generating ? "生成中…" : "生成执行步骤"),
+            }, generating ? "生成中…" : (selectedIds.length > 0 ? `生成步骤 (${formatNumber(selectedIds.length)})` : "生成执行步骤")),
             h(Button, {
               zcId: "review.rerunFailed", onClick: rerunFailed,
               disabled: failedIds.length === 0 || busy || executing,
               disabledReason: failedIds.length === 0 ? "最近一次运行没有失败的用例。" : "正在处理其它操作，请稍候。",
             }, "只重跑失败的"),
+            visible.length > 0 ? h(Button, { zcId: "review.selectAll", onClick: () => setSelectedIds(visible.map(i => i.id)) }, "全选当前") : null,
+            visible.length > 0 ? h(Button, { zcId: "review.selectInvert", onClick: () => setSelectedIds(prev => { const s = new Set(prev); return visible.map(i => i.id).filter(id => !s.has(id)); }) }, "反选") : null,
+            visible.length > 0 ? h(Button, { zcId: "review.selectIssue", onClick: () => setSelectedIds(visible.filter(i => !reviewHasValidSteps(stepsMap, i.id) || reviewStatusOf(reviewResultOf(run, i.id)) === "failed").map(i => i.id)) }, "缺步骤/失败") : null,
             h("span", { className: "zc-spacer" }),
             h(Select, {
               value: filters.result, zcId: "review.filterResult", ariaLabel: "按结果筛选", options: REVIEW_RESULT_OPTIONS,
@@ -5913,8 +5960,8 @@ window.__ModuleLoader__.load({
               onChange: event => setFilters(previous => ({ ...previous, pageId: event.target.value })),
             })),
           h(DataTable, {
-            columns, rows: visible, rowKey: "id", onRowClick: item => setDetailCaseId(item.id),
-            loading: loading && cases.length === 0,
+            columns, rows: visible, rowKey: "id", selectable: true, selectedIds, onSelectChange: setSelectedIds,
+            onRowClick: item => setDetailCaseId(item.id), loading: loading && cases.length === 0,
             empty: included.length === 0
               ? h(Empty, { title: "还没有纳入评审的用例", description: "先到「用例」步骤纳入用例并确认定稿。" })
               : h(Empty, { title: "没有符合条件的用例", description: "调整结果或页面筛选后再看。" }),
@@ -5951,8 +5998,9 @@ window.__ModuleLoader__.load({
         return { zcId: "review.run", label: "开始评审", disabled: true, disabledReason: "接口测试有失败，门禁为严格模式。先填写放行理由，或修复后重跑接口测试。" };
       }
       const disabled = Boolean(state.busy) || Boolean(state.running);
+      const label = state.selectedCount > 0 ? `开始评审 (${formatNumber(state.selectedCount)})` : "开始评审";
       return {
-        zcId: "review.run", label: "开始评审", disabled,
+        zcId: "review.run", label, disabled,
         disabledReason: state.running ? "评审正在执行，请稍候。" : "正在处理其它操作，请稍候。",
         onClick: disabled ? undefined : () => { if (typeof REVIEW_ACTIONS.run === "function") REVIEW_ACTIONS.run(); },
       };

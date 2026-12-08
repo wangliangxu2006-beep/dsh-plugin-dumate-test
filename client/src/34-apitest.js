@@ -455,7 +455,10 @@ function ApiTestPage(props) {
         h(Select, {
           value: filters.result, zcId: "api.filterResult", ariaLabel: "按结果筛选", options: API_RESULT_OPTIONS,
           onChange: event => setFilters(previous => ({ ...previous, result: event.target.value })),
-        })),
+        }),
+        visible.length > 0 ? h(Button, { zcId: "api.selectAll", onClick: () => setSelectedIds(visible.map(item => item.id)) }, "全选当前") : null,
+        visible.length > 0 ? h(Button, { zcId: "api.selectInvert", onClick: () => setSelectedIds(prev => { const s = new Set(prev); return visible.map(i => i.id).filter(id => !s.has(id)); }) }, "反选") : null,
+        visible.length > 0 ? h(Button, { zcId: "api.selectPending", onClick: () => setSelectedIds(visible.filter(i => { const k = apiBucketOf(i, resultById.get(i.id), blockedMap).key; return k === "failed" || k === "not_run"; }).map(i => i.id)) }, "失败/未跑") : null),
       h(DataTable, {
         columns, rows: visible, rowKey: "id", selectable: true, selectedIds,
         onSelectChange: setSelectedIds, onRowClick: item => setDrawerId(item.id), loading: tableLoading,

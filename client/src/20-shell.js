@@ -18,6 +18,7 @@ const STEP_DESCRIPTIONS = Object.freeze({
 const UNLOCK_TARGET = Object.freeze({ design: "config", apitest: "config", review: "design", report: "review" });
 const LAST_PROJECT_KEY = "zc.lastProjectId";
 const LAST_STEP_KEY = "zc.lastStep";
+const IMMERSIVE_KEY = "zc.immersive";
 
 function stepOf(key) { return STEPS.find(step => step.key === key) || null; }
 
@@ -107,7 +108,7 @@ function useMediaQuery(query) {
   return matches;
 }
 function TopBar(props) {
-  const { project, runtime, onOpenSettings, onSelectProject, onNewProject, projects, narrow } = props || {};
+  const { project, runtime, onOpenSettings, onSelectProject, onNewProject, projects, narrow, immersive, onToggleImmersive } = props || {};
   const [menuOpen, setMenuOpen] = useState(false);
   const known = runtime !== null && runtime !== undefined;
   const ready = known && runtime.ready === true;
@@ -127,13 +128,16 @@ function TopBar(props) {
         onClose: () => setMenuOpen(false),
       })) : null,
     h("div", { className: "zc-spacer" }),
+    onToggleImmersive ? h(Button, {
+      variant: "default", zcId: "top.immersive", title: immersive ? "退出全屏（Esc）" : "全屏展开，遮挡左侧导航栏",
+      onClick: onToggleImmersive,
+    }, immersive ? "退出全屏" : "全屏展开") : null,
     h(Button, {
       variant: "default", className: known && !ready ? "zc-runtime--warn" : "", zcId: "top.runtime",
       title: known && !ready ? "点击打开设置里的运行环境页" : undefined,
       onClick: () => onOpenSettings("runtime"),
     }, runtimeText),
-    h(Button, { variant: "default", zcId: "top.settings", onClick: () => onOpenSettings("models") }, "设置"),
-  );
+    h(Button, { variant: "default", zcId: "top.settings", onClick: () => onOpenSettings("models") }, "设置"));
 }
 
 function NarrowProjectMenu(props) {
@@ -282,16 +286,10 @@ function RenameProjectDialog(props) {
   };
   const footer = h(Fragment, null,
     h(Button, { onClick: onClose, disabled: busy, disabledReason: "正在保存。" }, "取消"),
-    h(Button, {
-      variant: "primary", zcId: "project.rename.save", onClick: save,
-      disabled: busy || !name.trim(), disabledReason: "请填写项目名称。",
-    }, busy ? "保存中…" : "保存"));
+    h(Button, { variant: "primary", zcId: "project.rename.save", onClick: save, disabled: busy || !name.trim(), disabledReason: "请填写项目名称。" }, busy ? "保存中…" : "保存"));
   return h(Dialog, { open: Boolean(open), title: "重命名项目", onClose, width: 420, footer, zcId: "project.rename" },
     h(Field, { label: "项目名称", error, required: true },
-      h(TextInput, {
-        value: name, maxLength: 40, autoFocus: true, zcId: "project.rename.name", ariaLabel: "项目名称",
-        onChange: event => setName(event.target.value),
-      })));
+      h(TextInput, { value: name, maxLength: 40, autoFocus: true, zcId: "project.rename.name", ariaLabel: "项目名称", onChange: event => setName(event.target.value) })));
 }
 
 function App(props) {
@@ -304,6 +302,10 @@ function App(props) {
   const [dialog, setDialog] = useState(null);
   const [refreshToken, setRefreshToken] = useState(0);
   const [deleteBusy, setDeleteBusy] = useState(false);
+  const [immersive, setImmersive] = useState(() => readLocalStorage(IMMERSIVE_KEY) === "1");
+  const toggleImmersive = useCallback(() => {
+    setImmersive(prev => { const next = !prev; writeLocalStorage(IMMERSIVE_KEY, next ? "1" : ""); return next; });
+  }, []);
   const narrow = useMediaQuery("(max-width: 899px)");
   const mountedRef = useRef(true);
   const loadProject = useCallback(async projectId => {
@@ -463,36 +465,21 @@ function App(props) {
     });
   }
   if (boot.loading) {
-    return h("div", { className: "zc-app zc-app--single" },
-      h("main", { className: "zc-main zc-main--center" }, h(Empty, { title: "正在载入智测工坊", description: "正在读取项目和运行环境状态。" })),
-      h(ToastViewport));
+    return h("div", { className: "zc-app zc-app--single" }, h("main", { className: "zc-main zc-main--center" }, h(Empty, { title: "正在载入智测工坊", description: "正在读取项目和运行环境状态。" })), h(ToastViewport));
   }
   if (boot.error) {
-    return h("div", { className: "zc-app zc-app--single" },
-      h("main", { className: "zc-main zc-main--center" }, h(ErrorBox, { error: boot.error, onRetry: () => loadBootstrap() })),
-      h(ToastViewport));
+    return h("div", { className: "zc-app zc-app--single" }, h("main", { className: "zc-main zc-main--center" }, h(ErrorBox, { error: boot.error, onRetry: () => loadBootstrap() })), h(ToastViewport));
   }
-  const topbar = h(TopBar, {
-    project, runtime: boot.runtime, projects: boot.projects, narrow,
-    onSelectProject: selectProject, onNewProject: openNewProject, onOpenSettings: openSettings,
-  });
+  const topbar = h(TopBar, { project, runtime: boot.runtime, projects: boot.projects, narrow, immersive, onToggleImmersive: toggleImmersive, onSelectProject: selectProject, onNewProject: openNewProject, onOpenSettings: openSettings });
   const taskbar = activeTaskId ? h(TaskBarHost, { ctx, activeTaskId, onTaskSettled, onDismiss: handleTaskDismiss }) : null;
+  const appCls = `zc-app${immersive ? " zc-app--immersive" : ""}`;
   if (boot.projects.length === 0) {
-    return h("div", { className: "zc-app zc-app--single" }, topbar, h(LegacyBanner, { legacy: boot.legacy, onImported: () => loadBootstrap({ showLoading: false }), onDismiss: () => loadBootstrap({ showLoading: false }) }),
-      h("main", { className: "zc-main" },
-        h(WelcomePage, { onNew: openNewProject, onCheckRuntime: () => openSettings("runtime") })),
-      dialogView, h(ToastViewport));
+    return h("div", { className: `${appCls} zc-app--single` }, topbar, h(LegacyBanner, { legacy: boot.legacy, onImported: () => loadBootstrap({ showLoading: false }), onDismiss: () => loadBootstrap({ showLoading: false }) }),
+      h("main", { className: "zc-main" }, h(WelcomePage, { onNew: openNewProject, onCheckRuntime: () => openSettings("runtime") })), dialogView, h(ToastViewport));
   }
   const step = stepOf(currentStep) || STEPS[0];
-  return h("div", { className: "zc-app" }, topbar, h(LegacyBanner, { legacy: boot.legacy, onImported: () => loadBootstrap({ showLoading: false }), onDismiss: () => loadBootstrap({ showLoading: false }) }),
-    narrow ? null : h(ProjectList, {
-      projects: boot.projects, currentId: currentProjectId, tasks: boot.tasks, narrow,
-      onSelect: selectProject, onNew: openNewProject, onDelete: requestDelete, onRename: requestRename,
-    }),
-    h("main", { className: "zc-main" },
-      h(StepNav, { project, currentStep: step.key, onSelect: selectStep }),
-      h(Workspace, {
-        project, step, refreshToken, onNavigateStep: selectStep, onOpenSettings: openSettings, openTask, ctx,
-      })),
+  return h("div", { className: appCls }, topbar, h(LegacyBanner, { legacy: boot.legacy, onImported: () => loadBootstrap({ showLoading: false }), onDismiss: () => loadBootstrap({ showLoading: false }) }),
+    narrow ? null : h(ProjectList, { projects: boot.projects, currentId: currentProjectId, tasks: boot.tasks, narrow, onSelect: selectProject, onNew: openNewProject, onDelete: requestDelete, onRename: requestRename }),
+    h("main", { className: "zc-main" }, h(StepNav, { project, currentStep: step.key, onSelect: selectStep }), h(Workspace, { project, step, refreshToken, onNavigateStep: selectStep, onOpenSettings: openSettings, openTask, ctx })),
     taskbar, dialogView, h(ToastViewport));
 }

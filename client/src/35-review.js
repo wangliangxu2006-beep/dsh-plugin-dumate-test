@@ -116,6 +116,7 @@ function ReviewPage(props) {
   const [error, setError] = useState(null);
   const [actionError, setActionError] = useState(null);
   const [filters, setFilters] = useState({ result: "", pageId: "" });
+  const [selectedIds, setSelectedIds] = useState([]);
   const [overrideOpen, setOverrideOpen] = useState(false);
   const [detailCaseId, setDetailCaseId] = useState("");
   const [runTaskId, setRunTaskId] = useState("");
@@ -180,7 +181,7 @@ function ReviewPage(props) {
 
   useEffect(() => {
     setCasesFile({ version: 0, confirmedVersion: 0, cases: [] }); setPages([]); setStepsFile({ items: {} });
-    setGate(null); setRun(null); setRuntimeReady(true); setFilters({ result: "", pageId: "" });
+    setGate(null); setRun(null); setRuntimeReady(true); setFilters({ result: "", pageId: "" }); setSelectedIds([]);
     setOverrideOpen(false); setDetailCaseId(""); setRunTaskId(""); setGenTaskId("");
     setBusy(false); setError(null); setActionError(null);
   }, [projectId]);
@@ -248,7 +249,12 @@ function ReviewPage(props) {
     try {
       const params = { projectId };
       if (Array.isArray(caseIds) && caseIds.length > 0) params.caseIds = caseIds;
-      else if (missing.length > 0 && readyCaseIds.length > 0) params.caseIds = readyCaseIds;
+      else if (selectedIds.length > 0) {
+        const ready = selectedIds.filter(id => reviewHasValidSteps(stepsMap, id));
+        if (ready.length === 0) { showToast("所选用例都没有执行步骤，请先生成执行步骤。", { tone: "warn" }); return; }
+        if (ready.length < selectedIds.length) showToast(`已跳过 ${selectedIds.length - ready.length} 条无步骤用例`, { tone: "info" });
+        params.caseIds = ready;
+      } else if (missing.length > 0 && readyCaseIds.length > 0) params.caseIds = readyCaseIds;
       const result = await api("review.run", params);
       if (!result || !result.taskId) {
         throw new ZcApiError("INTERNAL", "评审没有返回任务编号。", "请重试；如果反复出现，请查看插件日志。");
@@ -257,19 +263,22 @@ function ReviewPage(props) {
       if (typeof openTask === "function") openTask(result.taskId);
       await loadRun();
     } catch (requestError) { setActionError(requestError); } finally { setBusy(false); }
-  }, [projectId, openTask, loadRun, missing.length, readyCaseIds]);
+  }, [projectId, openTask, loadRun, missing.length, readyCaseIds, selectedIds, stepsMap]);
 
   const generateSteps = useCallback(async () => {
     setBusy(true); setActionError(null);
     try {
-      const result = await api("review.generateSteps", { projectId });
+      const params = { projectId };
+      if (selectedIds.length > 0) params.caseIds = selectedIds;
+      else if (missing.length > 0) params.caseIds = missing.map(item => item.id);
+      const result = await api("review.generateSteps", params);
       if (!result || !result.taskId) {
         throw new ZcApiError("INTERNAL", "生成执行步骤没有返回任务编号。", "请重试；如果反复出现，请查看插件日志。");
       }
       setGenTaskId(String(result.taskId));
       if (typeof openTask === "function") openTask(result.taskId);
     } catch (requestError) { setActionError(requestError); } finally { setBusy(false); }
-  }, [projectId, openTask]);
+  }, [projectId, openTask, selectedIds, missing]);
 
   const rerunFailed = useCallback(async () => {
     if (failedIds.length === 0) return;
@@ -288,9 +297,9 @@ function ReviewPage(props) {
       version, confirmedVersion, stepValid: validSteps, stepTotal: included.length, confirmed,
       noIncluded: included.length === 0, noSteps: included.length > 0 && validSteps === 0,
       gateBlocked, gateReason: gate ? reviewTextOf(gate.reason) : "", runtimeReady,
-      running: executing || generating, busy, hasRun: Boolean(run),
+      running: executing || generating, busy, hasRun: Boolean(run), selectedCount: selectedIds.length,
     });
-  }, [version, confirmedVersion, validSteps, included.length, confirmed, gateBlocked, gate, runtimeReady, executing, generating, busy, run]);
+  }, [version, confirmedVersion, validSteps, included.length, confirmed, gateBlocked, gate, runtimeReady, executing, generating, busy, run, selectedIds.length]);
   useEffect(() => () => {
     zcReviewState = { ...zcReviewState, running: false, busy: false };
     REVIEW_ACTIONS.state = zcReviewState;
@@ -385,12 +394,15 @@ function ReviewPage(props) {
           disabledReason: included.length === 0
             ? "没有纳入评审的用例，先到「用例」步骤纳入用例。"
             : (!confirmed ? "用例还没有定稿，先到「用例」步骤确认定稿。" : "正在处理其它操作，请稍候。"),
-        }, generating ? "生成中…" : "生成执行步骤"),
+        }, generating ? "生成中…" : (selectedIds.length > 0 ? `生成步骤 (${formatNumber(selectedIds.length)})` : "生成执行步骤")),
         h(Button, {
           zcId: "review.rerunFailed", onClick: rerunFailed,
           disabled: failedIds.length === 0 || busy || executing,
           disabledReason: failedIds.length === 0 ? "最近一次运行没有失败的用例。" : "正在处理其它操作，请稍候。",
         }, "只重跑失败的"),
+        visible.length > 0 ? h(Button, { zcId: "review.selectAll", onClick: () => setSelectedIds(visible.map(i => i.id)) }, "全选当前") : null,
+        visible.length > 0 ? h(Button, { zcId: "review.selectInvert", onClick: () => setSelectedIds(prev => { const s = new Set(prev); return visible.map(i => i.id).filter(id => !s.has(id)); }) }, "反选") : null,
+        visible.length > 0 ? h(Button, { zcId: "review.selectIssue", onClick: () => setSelectedIds(visible.filter(i => !reviewHasValidSteps(stepsMap, i.id) || reviewStatusOf(reviewResultOf(run, i.id)) === "failed").map(i => i.id)) }, "缺步骤/失败") : null,
         h("span", { className: "zc-spacer" }),
         h(Select, {
           value: filters.result, zcId: "review.filterResult", ariaLabel: "按结果筛选", options: REVIEW_RESULT_OPTIONS,
@@ -406,8 +418,8 @@ function ReviewPage(props) {
           onChange: event => setFilters(previous => ({ ...previous, pageId: event.target.value })),
         })),
       h(DataTable, {
-        columns, rows: visible, rowKey: "id", onRowClick: item => setDetailCaseId(item.id),
-        loading: loading && cases.length === 0,
+        columns, rows: visible, rowKey: "id", selectable: true, selectedIds, onSelectChange: setSelectedIds,
+        onRowClick: item => setDetailCaseId(item.id), loading: loading && cases.length === 0,
         empty: included.length === 0
           ? h(Empty, { title: "还没有纳入评审的用例", description: "先到「用例」步骤纳入用例并确认定稿。" })
           : h(Empty, { title: "没有符合条件的用例", description: "调整结果或页面筛选后再看。" }),
@@ -444,8 +456,9 @@ function reviewMainAction(state) {
     return { zcId: "review.run", label: "开始评审", disabled: true, disabledReason: "接口测试有失败，门禁为严格模式。先填写放行理由，或修复后重跑接口测试。" };
   }
   const disabled = Boolean(state.busy) || Boolean(state.running);
+  const label = state.selectedCount > 0 ? `开始评审 (${formatNumber(state.selectedCount)})` : "开始评审";
   return {
-    zcId: "review.run", label: "开始评审", disabled,
+    zcId: "review.run", label, disabled,
     disabledReason: state.running ? "评审正在执行，请稍候。" : "正在处理其它操作，请稍候。",
     onClick: disabled ? undefined : () => { if (typeof REVIEW_ACTIONS.run === "function") REVIEW_ACTIONS.run(); },
   };
