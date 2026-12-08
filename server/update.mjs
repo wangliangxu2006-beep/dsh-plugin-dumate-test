@@ -1,0 +1,205 @@
+// 插件自检与自动更新（从 GitHub 检查并拉取最新代码）。
+import { existsSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+import { AppError } from './errors.mjs'
+import { log as defaultLog } from './log.mjs'
+import { resolveStateDir } from './paths.mjs'
+import { run } from './process.mjs'
+import { readJson, writeJson } from './store/json-file.mjs'
+
+const PLUGIN_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const GITHUB_REPO = 'wangliangxu2006-beep/dsh-plugin-dumate-test'
+const GITHUB_BRANCH = 'v2'
+const GITHUB_SPEC = `github:${GITHUB_REPO}#${GITHUB_BRANCH}`
+const CHECK_CACHE_MS = 5 * 60 * 1000
+const CHECK_TIMEOUT_MS = 4500
+const UPDATE_TIMEOUT_MS = 60_000
+
+let cachedCheck = null
+let cachedAt = 0
+
+function describeError(error) {
+  return error instanceof Error ? error.message : String(error)
+}
+
+function updateStatePath() {
+  return join(resolveStateDir(), 'plugin-update.json')
+}
+
+async function readLocalPkg() {
+  try {
+    const raw = await readFile(join(PLUGIN_ROOT, 'package.json'), 'utf8')
+    return JSON.parse(raw)
+  } catch (error) {
+    await defaultLog.warn('update', `读取本地 package.json 失败：${describeError(error)}`)
+    return {}
+  }
+}
+
+async function readLocalGitSha() {
+  if (!existsSync(join(PLUGIN_ROOT, '.git'))) return ''
+  try {
+    const res = await run('git', ['rev-parse', 'HEAD'], { cwd: PLUGIN_ROOT, timeoutMs: 3000 })
+    return res.code === 0 ? String(res.stdout || '').trim() : ''
+  } catch (error) {
+    await defaultLog.warn('update', `读取本地 git HEAD 失败：${describeError(error)}`)
+    return ''
+  }
+}
+
+async function findProfileDir() {
+  let dir = dirname(PLUGIN_ROOT)
+  for (let i = 0; i < 4; i += 1) {
+    const pkgPath = join(dir, 'package.json')
+    if (existsSync(pkgPath)) {
+      try {
+        const pkg = JSON.parse(await readFile(pkgPath, 'utf8'))
+        if (pkg?.dsh?.profile || pkg?.dependencies?.['@dumate/harness-test-workbench']) return dir
+      } catch (error) {
+        await defaultLog.warn('update', `检查 profile 目录失败：${describeError(error)}`)
+      }
+    }
+    const parent = dirname(dir)
+    if (!parent || parent === dir) break
+    dir = parent
+  }
+  return ''
+}
+
+export async function checkPluginUpdate(options = {}) {
+  const force = options.force === true
+  const now = Date.now()
+  if (!force && cachedCheck && now - cachedAt < CHECK_CACHE_MS) return cachedCheck
+
+  const pkg = await readLocalPkg()
+  const localVersion = typeof pkg.version === 'string' ? pkg.version : '0.0.0'
+  const gitSha = await readLocalGitSha()
+  const state = await readJson(updateStatePath(), null, { log: defaultLog })
+  const localSha = gitSha || (typeof pkg.gitHead === 'string' ? pkg.gitHead : '') || (typeof state?.installedSha === 'string' ? state.installedSha : '')
+  const isGitRepo = existsSync(join(PLUGIN_ROOT, '.git'))
+  const profileDir = isGitRepo ? '' : await findProfileDir()
+
+  const fetchImpl = typeof options.fetchImpl === 'function' ? options.fetchImpl : globalThis.fetch
+  if (typeof fetchImpl !== 'function') {
+    return {
+      localVersion, localSha, localShort: localSha ? localSha.slice(0, 7) : '',
+      remoteSha: '', remoteShort: '', remoteMessage: '', remoteDate: '',
+      hasUpdate: false, canAutoUpdate: isGitRepo || Boolean(profileDir), error: '当前环境不支持网络检查。',
+    }
+  }
+
+  let remoteSha = ''
+  let remoteMessage = ''
+  let remoteDate = ''
+  let errorText = ''
+  try {
+    const resp = await fetchImpl(`https://api.github.com/repos/${GITHUB_REPO}/commits/${GITHUB_BRANCH}`, {
+      headers: { Accept: 'application/vnd.github.v3+json', 'User-Agent': 'dumate-harness-test-workbench' },
+      signal: AbortSignal.timeout(CHECK_TIMEOUT_MS),
+    })
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`)
+    const data = await resp.json()
+    remoteSha = typeof data?.sha === 'string' ? data.sha.trim() : ''
+    remoteMessage = typeof data?.commit?.message === 'string' ? data.commit.message.split('\n')[0].trim() : ''
+    remoteDate = typeof data?.commit?.committer?.date === 'string' ? data.commit.committer.date : ''
+  } catch (error) {
+    errorText = describeError(error)
+    await defaultLog.warn('update', `检查 GitHub 更新失败：${errorText}`)
+  }
+
+  const hasUpdate = Boolean(remoteSha && localSha && !remoteSha.startsWith(localSha) && !localSha.startsWith(remoteSha))
+  const result = {
+    localVersion,
+    localSha,
+    localShort: localSha ? localSha.slice(0, 7) : '',
+    remoteSha,
+    remoteShort: remoteSha ? remoteSha.slice(0, 7) : '',
+    remoteMessage,
+    remoteDate,
+    hasUpdate,
+    canAutoUpdate: isGitRepo || Boolean(profileDir),
+    mode: isGitRepo ? 'git' : (profileDir ? 'pnpm' : 'none'),
+    error: errorText,
+  }
+  if (!errorText) {
+    cachedCheck = result
+    cachedAt = now
+  }
+  return result
+}
+
+export async function applyPluginUpdate(options = {}) {
+  const isGitRepo = existsSync(join(PLUGIN_ROOT, '.git'))
+  if (isGitRepo) {
+    const res = await run('git', ['pull', '--ff-only', 'origin', GITHUB_BRANCH], {
+      cwd: PLUGIN_ROOT,
+      timeoutMs: UPDATE_TIMEOUT_MS,
+    })
+    if (res.code !== 0) {
+      const detail = String(res.stderr || res.stdout || '').trim()
+      throw new AppError(
+        'BAD_INPUT',
+        `拉取最新代码失败：${detail || `退出码 ${res.code}`}`,
+        '请检查网络连接，或确认本地插件目录没有未提交的冲突改动。',
+      )
+    }
+    const nextSha = await readLocalGitSha()
+    cachedCheck = null
+    cachedAt = 0
+    return {
+      ok: true,
+      method: 'git',
+      sha: nextSha ? nextSha.slice(0, 7) : '',
+      message: '已从 GitHub 拉取最新代码，刷新页面或重启 DeepSeek Harness 后生效。',
+    }
+  }
+
+  const profileDir = await findProfileDir()
+  if (!profileDir) {
+    throw new AppError(
+      'BAD_INPUT',
+      '当前安装方式不支持自动更新。',
+      `请在 DeepSeek Harness 插件管理里卸载后重新安装 ${GITHUB_SPEC}。`,
+    )
+  }
+  const cmd = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm'
+  const res = await run(cmd, ['add', GITHUB_SPEC], { cwd: profileDir, timeoutMs: UPDATE_TIMEOUT_MS })
+  if (res.code !== 0) {
+    const detail = String(res.stderr || res.stdout || '').trim()
+    throw new AppError(
+      'BAD_INPUT',
+      `安装新版插件失败：${detail || `退出码 ${res.code}`}`,
+      '请确认本机已安装 pnpm 且能正常访问 GitHub。',
+    )
+  }
+  const latest = await checkPluginUpdate({ force: true, fetchImpl: options.fetchImpl })
+  if (latest.remoteSha) {
+    await writeJson(updateStatePath(), { installedSha: latest.remoteSha, updatedAt: new Date().toISOString() }, { log: defaultLog })
+  }
+  cachedCheck = null
+  cachedAt = 0
+  return {
+    ok: true,
+    method: 'pnpm',
+    sha: latest.remoteShort || '',
+    message: '已拉取并安装最新版本，请重启 DeepSeek Harness 以加载新版。',
+  }
+}
+
+export function updateHandlers() {
+  return {
+    'plugin.checkUpdate': {
+      kind: 'sync',
+      params: { force: { type: 'bool', optional: true } },
+      async handler({ force }) { return await checkPluginUpdate({ force: force === true }) },
+    },
+    'plugin.applyUpdate': {
+      kind: 'sync',
+      params: {},
+      async handler() { return await applyPluginUpdate() },
+    },
+  }
+}

@@ -108,7 +108,7 @@ function useMediaQuery(query) {
   return matches;
 }
 function TopBar(props) {
-  const { project, runtime, onOpenSettings, onSelectProject, onNewProject, projects, narrow, immersive, onToggleImmersive } = props || {};
+  const { project, runtime, onOpenSettings, onSelectProject, onNewProject, projects, narrow, immersive, onToggleImmersive, updateInfo, onOpenUpdate } = props || {};
   const [menuOpen, setMenuOpen] = useState(false);
   const known = runtime !== null && runtime !== undefined;
   const ready = known && runtime.ready === true;
@@ -128,6 +128,9 @@ function TopBar(props) {
         onClose: () => setMenuOpen(false),
       })) : null,
     h("div", { className: "zc-spacer" }),
+    updateInfo && updateInfo.hasUpdate ? h(Button, {
+      variant: "primary", zcId: "top.update", title: `发现新版本 ${updateInfo.remoteShort || ""}`, onClick: onOpenUpdate,
+    }, `发现新版 ${updateInfo.remoteShort || ""}`) : null,
     onToggleImmersive ? h(Button, {
       variant: "default", zcId: "top.immersive", title: immersive ? "退出全屏（Esc）" : "全屏展开，遮挡左侧导航栏",
       onClick: onToggleImmersive,
@@ -303,6 +306,10 @@ function App(props) {
   const [refreshToken, setRefreshToken] = useState(0);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [immersive, setImmersive] = useState(() => readLocalStorage(IMMERSIVE_KEY) === "1");
+  const [updateInfo, setUpdateInfo] = useState(null);
+  const checkUpdate = useCallback(() => {
+    api("plugin.checkUpdate", {}).then(info => { if (mountedRef.current && info) setUpdateInfo(info); }).catch(err => console.warn("[zhice] 检查更新失败：", err));
+  }, []);
   const toggleImmersive = useCallback(() => {
     setImmersive(prev => { const next = !prev; writeLocalStorage(IMMERSIVE_KEY, next ? "1" : ""); return next; });
   }, []);
@@ -354,8 +361,9 @@ function App(props) {
   useEffect(() => {
     mountedRef.current = true;
     loadBootstrap();
+    checkUpdate();
     return () => { mountedRef.current = false; };
-  }, [loadBootstrap]);
+  }, [loadBootstrap, checkUpdate]);
   const selectProject = useCallback(async projectId => {
     if (!projectId) return;
     setCurrentProjectId(projectId);
@@ -367,7 +375,8 @@ function App(props) {
     if (!stepOf(stepKey)) return;
     setCurrentStep(stepKey);
     writeLocalStorage(LAST_STEP_KEY, stepKey);
-  }, []);
+    checkUpdate();
+  }, [checkUpdate]);
   const openTask = useCallback(taskId => { if (taskId) setActiveTaskId(String(taskId)); }, []);
   const refreshTasks = useCallback(async () => {
     try {
@@ -460,9 +469,11 @@ function App(props) {
           + `${formatBytes(payload.sizeBytes)}。源码目录不会被删除。此操作不能撤销。`,
       });
   } else if (dialog && dialog.type === "renameProject") {
-    dialogView = h(RenameProjectDialog, {
-      open: true, project: dialog.payload.project, onClose: closeDialog, onSaved: handleRenamed,
-    });
+    dialogView = h(RenameProjectDialog, { open: true, project: dialog.payload.project, onClose: closeDialog, onSaved: handleRenamed });
+  } else if (dialog && dialog.type === "pluginUpdate") {
+    dialogView = typeof PluginUpdateDialog === "function"
+      ? h(PluginUpdateDialog, { open: true, info: updateInfo, onClose: closeDialog, onUpdated: next => setUpdateInfo(next) })
+      : null;
   }
   if (boot.loading) {
     return h("div", { className: "zc-app zc-app--single" }, h("main", { className: "zc-main zc-main--center" }, h(Empty, { title: "正在载入智测工坊", description: "正在读取项目和运行环境状态。" })), h(ToastViewport));
@@ -470,7 +481,7 @@ function App(props) {
   if (boot.error) {
     return h("div", { className: "zc-app zc-app--single" }, h("main", { className: "zc-main zc-main--center" }, h(ErrorBox, { error: boot.error, onRetry: () => loadBootstrap() })), h(ToastViewport));
   }
-  const topbar = h(TopBar, { project, runtime: boot.runtime, projects: boot.projects, narrow, immersive, onToggleImmersive: toggleImmersive, onSelectProject: selectProject, onNewProject: openNewProject, onOpenSettings: openSettings });
+  const topbar = h(TopBar, { project, runtime: boot.runtime, projects: boot.projects, narrow, immersive, onToggleImmersive: toggleImmersive, updateInfo, onOpenUpdate: () => setDialog({ type: "pluginUpdate", payload: {} }), onSelectProject: selectProject, onNewProject: openNewProject, onOpenSettings: openSettings });
   const taskbar = activeTaskId ? h(TaskBarHost, { ctx, activeTaskId, onTaskSettled, onDismiss: handleTaskDismiss }) : null;
   const appCls = `zc-app${immersive ? " zc-app--immersive" : ""}`;
   if (boot.projects.length === 0) {

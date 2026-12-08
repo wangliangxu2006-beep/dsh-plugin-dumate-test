@@ -23,6 +23,7 @@ import { reviewHandlers } from './review/run.mjs'
 import { gitExportHandlers } from './integrations/git-export.mjs'
 import { defectHandlers, repoHandlers } from './integrations/repo.mjs'
 import { detectLegacyData, legacyHandlers } from './migrate-v1.mjs'
+import { updateHandlers } from './update.mjs'
 import {
   browseDirectories,
   getProject,
@@ -310,6 +311,7 @@ export function createRouter(deps = {}) {
   }))
   Object.assign(routes, modelsHandlers({ ctx: deps.ctx, fetchImpl: deps.fetchImpl, confirm }))
   Object.assign(routes, settingsHandlers({ confirm }))
+  Object.assign(routes, updateHandlers())
   const runtimeRoutes = runtimeHandlers({
     queueOf,
     runtimeOf,
