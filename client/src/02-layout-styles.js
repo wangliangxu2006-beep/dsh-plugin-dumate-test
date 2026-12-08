@@ -219,18 +219,12 @@ var ZC_LAYOUT_CSS = `
 .zc-taskbar__summary { font-size: var(--zc-fs-sm); }
 .zc-taskbar__actions { display: flex; flex: 0 0 auto; align-items: center; gap: var(--zc-sp-2); }
 .zc-taskbar .zc-progress { min-width: 220px; }
-.zc-taskbar__pulse {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--zc-accent);
-  flex: 0 0 auto;
-  animation: zc-pulse 1.2s ease-in-out infinite;
-}
-@keyframes zc-pulse {
-  from, to { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.35; transform: scale(0.75); }
-}
+.zc-taskbar__pulse { width: 8px; height: 8px; border-radius: 50%; background: var(--zc-accent); flex: 0 0 auto; animation: zc-pulse 1.2s ease-in-out infinite; }
+.zc-task-split { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: var(--zc-sp-4); align-items: stretch; }
+.zc-task-split__left { display: flex; flex-direction: column; gap: var(--zc-sp-2); }
+.zc-task-split__right .zc-task-log { height: 300px; max-height: 50vh; }
+@media (max-width: 720px) { .zc-task-split { grid-template-columns: minmax(0, 1fr); } }
+@keyframes zc-pulse { from, to { opacity: 1; transform: scale(1); } 50% { opacity: 0.35; transform: scale(0.75); } }
 .zc-task-log {
   max-height: 50vh;
   padding: var(--zc-sp-2);

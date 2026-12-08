@@ -1118,18 +1118,12 @@ window.__ModuleLoader__.load({
     .zc-taskbar__summary { font-size: var(--zc-fs-sm); }
     .zc-taskbar__actions { display: flex; flex: 0 0 auto; align-items: center; gap: var(--zc-sp-2); }
     .zc-taskbar .zc-progress { min-width: 220px; }
-    .zc-taskbar__pulse {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: var(--zc-accent);
-      flex: 0 0 auto;
-      animation: zc-pulse 1.2s ease-in-out infinite;
-    }
-    @keyframes zc-pulse {
-      from, to { opacity: 1; transform: scale(1); }
-      50% { opacity: 0.35; transform: scale(0.75); }
-    }
+    .zc-taskbar__pulse { width: 8px; height: 8px; border-radius: 50%; background: var(--zc-accent); flex: 0 0 auto; animation: zc-pulse 1.2s ease-in-out infinite; }
+    .zc-task-split { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: var(--zc-sp-4); align-items: stretch; }
+    .zc-task-split__left { display: flex; flex-direction: column; gap: var(--zc-sp-2); }
+    .zc-task-split__right .zc-task-log { height: 300px; max-height: 50vh; }
+    @media (max-width: 720px) { .zc-task-split { grid-template-columns: minmax(0, 1fr); } }
+    @keyframes zc-pulse { from, to { opacity: 1; transform: scale(1); } 50% { opacity: 0.35; transform: scale(0.75); } }
     .zc-task-log {
       max-height: 50vh;
       padding: var(--zc-sp-2);
@@ -2725,25 +2719,18 @@ window.__ModuleLoader__.load({
         }));
     }
 
-    function stageNotice(step, status, onNavigateStep) {
-      const targetKey = status === "locked"
-        ? (UNLOCK_TARGET[step.key] || "config")
-        : (step.key === "review" || step.key === "report" ? "design" : step.key);
-      const targetLabel = stepLabelOf(targetKey);
+    function stageNotice(step, status, onNavigateStep, designStatus) {
+      const targetKey = status === "locked" ? (UNLOCK_TARGET[step.key] || "config") : (step.key === "review" && designStatus !== "done" ? "design" : "");
+      const targetLabel = targetKey ? stepLabelOf(targetKey) : "";
       const title = `「${step.label}」${STAGE_LABELS[status]}`;
-      let body = status === "locked"
-        ? `先完成「${targetLabel}」，这一步才能继续。`
-        : `上游数据有改动，请先更新「${targetLabel}」再回来。`;
-      if (step.key === "apitest" && status === "locked") {
-        body = "配置里填写后端地址后才能做接口测试；接口测试是可选步骤，也可以直接去评审。";
-      }
-      const actionText = status === "locked" ? `去完成${targetLabel}` : `去更新${targetLabel}`;
+      let body = status === "locked" ? `先完成「${targetLabel}」，这一步才能继续。`
+        : (step.key === "review" ? (designStatus !== "done" ? "用例有改动尚未定稿，请先去「用例」确认定稿。" : "用例或配置已更新，当前评审结果基于旧版，请重新生成步骤或点右上角「开始评审」。")
+          : (step.key === "report" ? "评审有新运行记录，当前报告不是最新，请点右上角「生成报告…」更新。" : "上游数据有改动，建议重新扫描或运行当前步骤。"));
+      if (step.key === "apitest" && status === "locked") body = "配置里填写后端地址后才能做接口测试；接口测试是可选步骤，也可以直接去评审。";
+      const actionText = status === "locked" ? `去完成${targetLabel}` : (targetLabel ? `去更新${targetLabel}` : "");
       return h(Notice, {
         tone: "warn", title, zcId: `workspace.notice.${step.key}`,
-        action: h(Button, {
-          variant: "default", zcId: `workspace.notice.${step.key}.go`,
-          onClick: () => onNavigateStep(targetKey),
-        }, actionText),
+        action: actionText ? h(Button, { variant: "default", zcId: `workspace.notice.${step.key}.go`, onClick: () => onNavigateStep(targetKey) }, actionText) : null,
       }, body);
     }
 
@@ -2761,7 +2748,7 @@ window.__ModuleLoader__.load({
             h("p", { className: "zc-workspace__desc zc-muted" }, STEP_DESCRIPTIONS[step.key] || "")),
           h("div", { className: "zc-workspace__actions" },
             Actions ? h(Actions, { project, step, openTask, onNavigateStep, onOpenSettings }) : null)) : null,
-        showNotice ? stageNotice(step, status, onNavigateStep) : null,
+        showNotice ? stageNotice(step, status, onNavigateStep, project ? stageStatusOf(project, "design") : "todo") : null,
         h("div", { className: "zc-workspace__body" },
           Page ? h(Page, {
             project, refreshToken: refreshToken + localRefresh, openTask, onNavigateStep, onOpenSettings,
@@ -3093,7 +3080,7 @@ window.__ModuleLoader__.load({
         h(
           "div",
           { className: "zc-taskbar__actions" },
-          h(Button, { zcId: "task.log", onClick: onOpenLog }, "日志"),
+          h(Button, { zcId: "task.log", onClick: onOpenLog }, terminal ? "查看日志" : "展开详情"),
           terminal
             ? h(Button, { zcId: "task.dismiss", onClick: onDismiss }, "关闭")
             : h(
@@ -3112,15 +3099,13 @@ window.__ModuleLoader__.load({
     }
 
     function TaskLogDialog(props) {
-      const { open, taskId, onClose } = props || {};
+      const { open, task, taskId, stopping, onStop, onClose } = props || {};
       const [lines, setLines] = useState([]);
       const [error, setError] = useState(null);
+      const [nowMs, setNowMs] = useState(() => Date.now());
+      const terminal = Boolean(task) && isTaskTerminal(task.status);
       useEffect(() => {
-        if (!open || !taskId) {
-          setLines([]);
-          setError(null);
-          return undefined;
-        }
+        if (!open || !taskId) { setLines([]); setError(null); return undefined; }
         let cancelled = false;
         const load = async () => {
           try {
@@ -3128,33 +3113,37 @@ window.__ModuleLoader__.load({
             if (cancelled) return;
             setLines(Array.isArray(current.logTail) ? current.logTail : []);
             setError(null);
-          } catch (requestError) {
-            if (!cancelled) setError(requestError);
-          }
+          } catch (requestError) { if (!cancelled) setError(requestError); }
         };
         load();
         const timer = setInterval(load, 1000);
-        return () => {
-          cancelled = true;
-          clearInterval(timer);
-        };
+        const clock = setInterval(() => setNowMs(Date.now()), 1000);
+        return () => { cancelled = true; clearInterval(timer); clearInterval(clock); };
       }, [open, taskId]);
+      const progress = (task && task.progress) || {};
+      const startedMs = task ? Date.parse(task.startedAt || task.createdAt || "") : NaN;
+      const elapsedSec = !terminal && Number.isFinite(startedMs) ? Math.max(0, Math.floor((nowMs - startedMs) / 1000)) : 0;
+      const pct = progress.total > 0 ? Math.min(100, Math.round((Number(progress.done || 0) / Number(progress.total)) * 100)) : 0;
+      const footer = h(Fragment, null,
+        h(Button, { zcId: "task.dialog.minimize", onClick: onClose }, terminal ? "关闭" : "收起"),
+        !terminal && onStop ? h(Button, { variant: "danger", zcId: "task.dialog.stop", disabled: Boolean(stopping), disabledReason: "正在请求停止。", onClick: onStop }, stopping ? "停止中…" : "停止任务") : null);
       return h(
         Dialog,
-        { open: Boolean(open), title: "任务日志", onClose, width: 720, zcId: "task.log.dialog" },
+        { open: Boolean(open), title: (task && task.label) || "任务执行详情", onClose, width: 820, footer, zcId: "task.log.dialog" },
         error ? h(ErrorBox, { error }) : null,
-        h(
-          "div",
-          { className: "zc-task-log zc-mono zc-scroll", "aria-live": "polite" },
-          lines.length > 0
-            ? lines.map((line, index) => h(
-              "div",
-              { key: `${index}-${line.slice(0, 24)}`, className: "zc-task-log__line" },
-              line,
-            ))
-            : h("p", { className: "zc-muted" }, "暂无日志。"),
-        ),
-      );
+        h("div", { className: "zc-task-split" },
+          h("div", { className: "zc-task-split__left" },
+            h("div", { className: "zc-row" },
+              !terminal ? h("span", { className: "zc-taskbar__pulse", "aria-hidden": "true" }) : null,
+              h("strong", null, STEP_LABELS[(task && task.status)] || (task && task.status) || "运行中")),
+            h(ProgressBar, { done: progress.done || 0, total: progress.total || 0, label: `进度（${pct}%）` }),
+            !terminal ? h("p", { className: "zc-muted" }, `已用时间：${formatNumber(elapsedSec)} 秒`) : h("p", null, taskResultText(task)),
+            progress.current ? h("p", { className: "zc-muted" }, `当前：${progress.current}`) : null),
+          h("div", { className: "zc-task-split__right" },
+            h("div", { className: "zc-task-log zc-mono zc-scroll", "aria-live": "polite" },
+              lines.length > 0
+                ? lines.map((line, index) => h("div", { key: `${index}-${line.slice(0, 24)}`, className: "zc-task-log__line" }, line))
+                : h("p", { className: "zc-muted" }, "暂无日志。")))));
     }
 
     function TaskBarHost(props) {
@@ -3176,6 +3165,8 @@ window.__ModuleLoader__.load({
           settledRef.current = "";
           setLogOpen(false);
           setStopping(false);
+        } else {
+          setLogOpen(true);
         }
       }, [activeTaskId]);
 
@@ -3213,9 +3204,7 @@ window.__ModuleLoader__.load({
           onDismiss: dismiss,
         }),
         h(TaskLogDialog, {
-          open: logOpen,
-          taskId: task.id,
-          onClose: () => setLogOpen(false),
+          open: logOpen, task, taskId: task.id, stopping, onStop: stop, onClose: () => setLogOpen(false),
         }),
       );
     }
@@ -5348,6 +5337,7 @@ window.__ModuleLoader__.load({
       const [drawerId, setDrawerId] = useState("");
       const [writePreview, setWritePreview] = useState(null);
       const [overrideOpen, setOverrideOpen] = useState(false);
+      const [reportOpen, setReportOpen] = useState(false);
       const [busy, setBusy] = useState(false);
       const [scanTaskId, setScanTaskId] = useState("");
       const [runTaskId, setRunTaskId] = useState("");
@@ -5517,12 +5507,8 @@ window.__ModuleLoader__.load({
             h("span", null, "后端 ", h("span", { className: "zc-mono" }, backendUrl)),
             h("span", { className: "zc-muted" }, countsText),
             h("span", { className: "zc-spacer" }),
-            h(Button, {
-              zcId: "api.scan",
-              disabled: scanning || busy || running,
-              disabledReason: scanning ? "正在扫描接口，请稍候。" : (running ? "正在运行接口测试，请稍候。" : "正在处理其它操作，请稍候。"),
-              onClick: scan,
-            }, scanning ? "扫描中…" : "重新扫描")),
+            h(Button, { zcId: "api.reportPreview", disabled: !latestRun, disabledReason: "先运行一次接口测试才能预览报告。", onClick: () => setReportOpen(true) }, "报告预览…"),
+            h(Button, { zcId: "api.scan", disabled: scanning || busy || running, disabledReason: scanning ? "正在扫描接口，请稍候。" : (running ? "正在运行接口测试，请稍候。" : "正在处理其它操作，请稍候。"), onClick: scan }, scanning ? "扫描中…" : "重新扫描")),
           apiGateNotice(gate, () => setOverrideOpen(true)),
           error ? h(ErrorBox, { error, onRetry: () => load(), zcId: "api.error" }) : null,
           scanning ? h(Notice, { tone: "info", zcId: "api.scanning" }, "正在扫描源码里的接口，完成后列表会自动刷新。") : null,
@@ -5565,7 +5551,11 @@ window.__ModuleLoader__.load({
         h(GateOverrideDialog, {
           open: overrideOpen, projectId, onClose: () => setOverrideOpen(false),
           onSaved: nextGate => { setGate(nextGate || null); showToast("已填写放行理由", { tone: "ok" }); },
-        }));
+        }),
+        typeof ApiReportDialog === "function" ? h(ApiReportDialog, {
+          open: reportOpen, onClose: () => setReportOpen(false), project: projectInfo || project,
+          latestRun, endpoints, blockedMap, resultById,
+        }) : null);
     }
 
     STEP_PAGES.apitest = ApiTestPage;
@@ -5579,11 +5569,91 @@ window.__ModuleLoader__.load({
           : (state.endpointCount === 0 ? "还没有识别到接口，先点「重新扫描」。" : (state.busy ? "正在处理其它操作，请稍候。" : "")));
       const disabled = Boolean(reason);
       const label = state.running ? "运行中…" : (state.selectedCount > 0 ? `运行接口 (${formatNumber(state.selectedCount)})…` : "运行接口测试…");
-      return h(Button, {
-        variant: "primary", zcId: "api.run", disabled, disabledReason: reason,
-        onClick: disabled ? undefined : () => { if (typeof API_ACTIONS.run === "function") API_ACTIONS.run(); },
-      }, label);
+      return h(Button, { variant: "primary", zcId: "api.run", disabled, disabledReason: reason, onClick: disabled ? undefined : () => { if (typeof API_ACTIONS.run === "function") API_ACTIONS.run(); } }, label);
     };
+
+    // ---- 34b-apitest-report.js ----
+    // 接口测试报告预览与 HTML/JSON 导出弹窗。
+    function escapeHtmlText(text) {
+      return String(text == null ? "" : text)
+        .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+
+    function buildApiReportHtml(project, latestRun, rows) {
+      const name = escapeHtmlText((project && project.name) || "未命名项目");
+      const backendUrl = escapeHtmlText(apiBaseUrlOf(project));
+      const summary = (latestRun && latestRun.summary) || {};
+      const tdStyle = "border:1px solid lightgray;padding:8px 10px;text-align:left;vertical-align:top";
+      const thStyle = `${tdStyle};background:whitesmoke`;
+      const trs = rows.map(row => `<tr>
+        <td style="${tdStyle}">${escapeHtmlText(row.method)}</td>
+        <td style="${tdStyle}"><code>${escapeHtmlText(row.path)}</code></td>
+        <td style="${tdStyle}">${escapeHtmlText(row.statusLabel)}</td>
+        <td style="${tdStyle}">${escapeHtmlText(row.httpStatus)}</td>
+        <td style="${tdStyle}">${escapeHtmlText(row.duration)}</td>
+        <td style="${tdStyle}">${escapeHtmlText(row.reason || "—")}</td>
+      </tr>`).join("");
+      return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>${name} - 接口测试报告</title></head>
+    <body style="font-family:system-ui,-apple-system,sans-serif;margin:24px;line-height:1.5"><h1>${name} · 接口测试报告</h1>
+    <p>后端地址：<code>${backendUrl || "—"}</code> · 运行时间：${escapeHtmlText(formatTime(latestRun && latestRun.startedAt))}</p>
+    <p>统计：通过 ${formatNumber(summary.passed || 0)} · 失败 ${formatNumber(summary.failed || 0)} · 跳过 ${formatNumber(summary.skipped || 0)} · 未执行 ${formatNumber(summary.not_run || 0)}</p>
+    <table style="border-collapse:collapse;width:96%;margin-top:16px;font-size:13px"><thead><tr><th style="${thStyle}">方法</th><th style="${thStyle}">路径</th><th style="${thStyle}">结论</th><th style="${thStyle}">状态码</th><th style="${thStyle}">耗时</th><th style="${thStyle}">说明 / 错误原因</th></tr></thead><tbody>${trs}</tbody></table>
+    </body></html>`;
+    }
+
+    function downloadBlobText(fileName, content, mimeType) {
+      const blob = new Blob([content], { type: mimeType });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = fileName;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    function ApiReportDialog(props) {
+      const { open, onClose, project, latestRun, endpoints, blockedMap, resultById } = props || {};
+      const rows = useMemo(() => (endpoints || []).map(ep => {
+        const res = resultById && resultById.get(ep.id);
+        const bucket = apiBucketOf(ep, res || null, blockedMap);
+        const httpStatus = res && res.response && res.response.status ? `HTTP ${res.response.status}` : "—";
+        const diag = latestRun && latestRun.diagnosis && latestRun.diagnosis[ep.id] ? latestRun.diagnosis[ep.id].text : "";
+        return {
+          id: ep.id,
+          method: apiTextOf(ep.method),
+          path: apiTextOf(ep.path),
+          statusLabel: bucket.label || bucket.key,
+          httpStatus,
+          duration: apiDurationOf(res || null),
+          reason: bucket.reason || (res && res.error) || diag || "",
+        };
+      }), [endpoints, resultById, blockedMap, latestRun]);
+      const summary = (latestRun && latestRun.summary) || {};
+      const html = useMemo(() => (open && latestRun ? buildApiReportHtml(project, latestRun, rows) : ""), [open, project, latestRun, rows]);
+      const footer = h(Fragment, null,
+        h(Button, { onClick: onClose }, "关闭"),
+        h(Button, {
+          zcId: "api.report.downloadJson",
+          onClick: () => downloadBlobText(`apitest-${(project && project.id) || "report"}.json`, JSON.stringify({ summary, results: rows }, null, 2), "application/json;charset=utf-8"),
+        }, "下载 JSON"),
+        h(Button, {
+          variant: "primary", zcId: "api.report.downloadHtml",
+          onClick: () => downloadBlobText(`apitest-${(project && project.id) || "report"}.html`, html, "text/html;charset=utf-8"),
+        }, "下载 HTML 报告"));
+
+      return h(Dialog, { open: Boolean(open && latestRun), title: "接口测试报告预览", onClose, width: 920, footer, zcId: "api.report.dialog" },
+        h("div", { className: "zc-row" },
+          h("span", null, `通过 ${formatNumber(summary.passed || 0)}`),
+          h("span", null, `失败 ${formatNumber(summary.failed || 0)}`),
+          h("span", null, `跳过 ${formatNumber(summary.skipped || 0)}`),
+          h("span", { className: "zc-muted" }, `运行时间 ${formatTime(latestRun && latestRun.startedAt)}`)),
+        h("iframe", {
+          sandbox: "", srcDoc: html, title: "接口测试报告预览",
+          style: { width: "-webkit-fill-available", height: "64vh", border: "1px solid var(--zc-border-2)", background: "var(--zc-surface)" },
+        }));
+    }
 
     // ---- 35-review.js ----
     // T28 第三步：S4 评审页（列表 / 统计 / 操作）。

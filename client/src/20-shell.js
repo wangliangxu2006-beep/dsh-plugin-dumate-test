@@ -219,25 +219,18 @@ function StepNav(props) {
     }));
 }
 
-function stageNotice(step, status, onNavigateStep) {
-  const targetKey = status === "locked"
-    ? (UNLOCK_TARGET[step.key] || "config")
-    : (step.key === "review" || step.key === "report" ? "design" : step.key);
-  const targetLabel = stepLabelOf(targetKey);
+function stageNotice(step, status, onNavigateStep, designStatus) {
+  const targetKey = status === "locked" ? (UNLOCK_TARGET[step.key] || "config") : (step.key === "review" && designStatus !== "done" ? "design" : "");
+  const targetLabel = targetKey ? stepLabelOf(targetKey) : "";
   const title = `「${step.label}」${STAGE_LABELS[status]}`;
-  let body = status === "locked"
-    ? `先完成「${targetLabel}」，这一步才能继续。`
-    : `上游数据有改动，请先更新「${targetLabel}」再回来。`;
-  if (step.key === "apitest" && status === "locked") {
-    body = "配置里填写后端地址后才能做接口测试；接口测试是可选步骤，也可以直接去评审。";
-  }
-  const actionText = status === "locked" ? `去完成${targetLabel}` : `去更新${targetLabel}`;
+  let body = status === "locked" ? `先完成「${targetLabel}」，这一步才能继续。`
+    : (step.key === "review" ? (designStatus !== "done" ? "用例有改动尚未定稿，请先去「用例」确认定稿。" : "用例或配置已更新，当前评审结果基于旧版，请重新生成步骤或点右上角「开始评审」。")
+      : (step.key === "report" ? "评审有新运行记录，当前报告不是最新，请点右上角「生成报告…」更新。" : "上游数据有改动，建议重新扫描或运行当前步骤。"));
+  if (step.key === "apitest" && status === "locked") body = "配置里填写后端地址后才能做接口测试；接口测试是可选步骤，也可以直接去评审。";
+  const actionText = status === "locked" ? `去完成${targetLabel}` : (targetLabel ? `去更新${targetLabel}` : "");
   return h(Notice, {
     tone: "warn", title, zcId: `workspace.notice.${step.key}`,
-    action: h(Button, {
-      variant: "default", zcId: `workspace.notice.${step.key}.go`,
-      onClick: () => onNavigateStep(targetKey),
-    }, actionText),
+    action: actionText ? h(Button, { variant: "default", zcId: `workspace.notice.${step.key}.go`, onClick: () => onNavigateStep(targetKey) }, actionText) : null,
   }, body);
 }
 
@@ -255,7 +248,7 @@ function Workspace(props) {
         h("p", { className: "zc-workspace__desc zc-muted" }, STEP_DESCRIPTIONS[step.key] || "")),
       h("div", { className: "zc-workspace__actions" },
         Actions ? h(Actions, { project, step, openTask, onNavigateStep, onOpenSettings }) : null)) : null,
-    showNotice ? stageNotice(step, status, onNavigateStep) : null,
+    showNotice ? stageNotice(step, status, onNavigateStep, project ? stageStatusOf(project, "design") : "todo") : null,
     h("div", { className: "zc-workspace__body" },
       Page ? h(Page, {
         project, refreshToken: refreshToken + localRefresh, openTask, onNavigateStep, onOpenSettings,

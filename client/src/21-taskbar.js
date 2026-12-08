@@ -86,7 +86,7 @@ function TaskBar(props) {
     h(
       "div",
       { className: "zc-taskbar__actions" },
-      h(Button, { zcId: "task.log", onClick: onOpenLog }, "日志"),
+      h(Button, { zcId: "task.log", onClick: onOpenLog }, terminal ? "查看日志" : "展开详情"),
       terminal
         ? h(Button, { zcId: "task.dismiss", onClick: onDismiss }, "关闭")
         : h(
@@ -105,15 +105,13 @@ function TaskBar(props) {
 }
 
 function TaskLogDialog(props) {
-  const { open, taskId, onClose } = props || {};
+  const { open, task, taskId, stopping, onStop, onClose } = props || {};
   const [lines, setLines] = useState([]);
   const [error, setError] = useState(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const terminal = Boolean(task) && isTaskTerminal(task.status);
   useEffect(() => {
-    if (!open || !taskId) {
-      setLines([]);
-      setError(null);
-      return undefined;
-    }
+    if (!open || !taskId) { setLines([]); setError(null); return undefined; }
     let cancelled = false;
     const load = async () => {
       try {
@@ -121,33 +119,37 @@ function TaskLogDialog(props) {
         if (cancelled) return;
         setLines(Array.isArray(current.logTail) ? current.logTail : []);
         setError(null);
-      } catch (requestError) {
-        if (!cancelled) setError(requestError);
-      }
+      } catch (requestError) { if (!cancelled) setError(requestError); }
     };
     load();
     const timer = setInterval(load, 1000);
-    return () => {
-      cancelled = true;
-      clearInterval(timer);
-    };
+    const clock = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => { cancelled = true; clearInterval(timer); clearInterval(clock); };
   }, [open, taskId]);
+  const progress = (task && task.progress) || {};
+  const startedMs = task ? Date.parse(task.startedAt || task.createdAt || "") : NaN;
+  const elapsedSec = !terminal && Number.isFinite(startedMs) ? Math.max(0, Math.floor((nowMs - startedMs) / 1000)) : 0;
+  const pct = progress.total > 0 ? Math.min(100, Math.round((Number(progress.done || 0) / Number(progress.total)) * 100)) : 0;
+  const footer = h(Fragment, null,
+    h(Button, { zcId: "task.dialog.minimize", onClick: onClose }, terminal ? "关闭" : "收起"),
+    !terminal && onStop ? h(Button, { variant: "danger", zcId: "task.dialog.stop", disabled: Boolean(stopping), disabledReason: "正在请求停止。", onClick: onStop }, stopping ? "停止中…" : "停止任务") : null);
   return h(
     Dialog,
-    { open: Boolean(open), title: "任务日志", onClose, width: 720, zcId: "task.log.dialog" },
+    { open: Boolean(open), title: (task && task.label) || "任务执行详情", onClose, width: 820, footer, zcId: "task.log.dialog" },
     error ? h(ErrorBox, { error }) : null,
-    h(
-      "div",
-      { className: "zc-task-log zc-mono zc-scroll", "aria-live": "polite" },
-      lines.length > 0
-        ? lines.map((line, index) => h(
-          "div",
-          { key: `${index}-${line.slice(0, 24)}`, className: "zc-task-log__line" },
-          line,
-        ))
-        : h("p", { className: "zc-muted" }, "暂无日志。"),
-    ),
-  );
+    h("div", { className: "zc-task-split" },
+      h("div", { className: "zc-task-split__left" },
+        h("div", { className: "zc-row" },
+          !terminal ? h("span", { className: "zc-taskbar__pulse", "aria-hidden": "true" }) : null,
+          h("strong", null, STEP_LABELS[(task && task.status)] || (task && task.status) || "运行中")),
+        h(ProgressBar, { done: progress.done || 0, total: progress.total || 0, label: `进度（${pct}%）` }),
+        !terminal ? h("p", { className: "zc-muted" }, `已用时间：${formatNumber(elapsedSec)} 秒`) : h("p", null, taskResultText(task)),
+        progress.current ? h("p", { className: "zc-muted" }, `当前：${progress.current}`) : null),
+      h("div", { className: "zc-task-split__right" },
+        h("div", { className: "zc-task-log zc-mono zc-scroll", "aria-live": "polite" },
+          lines.length > 0
+            ? lines.map((line, index) => h("div", { key: `${index}-${line.slice(0, 24)}`, className: "zc-task-log__line" }, line))
+            : h("p", { className: "zc-muted" }, "暂无日志。")))));
 }
 
 function TaskBarHost(props) {
@@ -169,6 +171,8 @@ function TaskBarHost(props) {
       settledRef.current = "";
       setLogOpen(false);
       setStopping(false);
+    } else {
+      setLogOpen(true);
     }
   }, [activeTaskId]);
 
@@ -206,9 +210,7 @@ function TaskBarHost(props) {
       onDismiss: dismiss,
     }),
     h(TaskLogDialog, {
-      open: logOpen,
-      taskId: task.id,
-      onClose: () => setLogOpen(false),
+      open: logOpen, task, taskId: task.id, stopping, onStop: stop, onClose: () => setLogOpen(false),
     }),
   );
 }

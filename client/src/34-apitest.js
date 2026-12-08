@@ -262,6 +262,7 @@ function ApiTestPage(props) {
   const [drawerId, setDrawerId] = useState("");
   const [writePreview, setWritePreview] = useState(null);
   const [overrideOpen, setOverrideOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [scanTaskId, setScanTaskId] = useState("");
   const [runTaskId, setRunTaskId] = useState("");
@@ -431,12 +432,8 @@ function ApiTestPage(props) {
         h("span", null, "后端 ", h("span", { className: "zc-mono" }, backendUrl)),
         h("span", { className: "zc-muted" }, countsText),
         h("span", { className: "zc-spacer" }),
-        h(Button, {
-          zcId: "api.scan",
-          disabled: scanning || busy || running,
-          disabledReason: scanning ? "正在扫描接口，请稍候。" : (running ? "正在运行接口测试，请稍候。" : "正在处理其它操作，请稍候。"),
-          onClick: scan,
-        }, scanning ? "扫描中…" : "重新扫描")),
+        h(Button, { zcId: "api.reportPreview", disabled: !latestRun, disabledReason: "先运行一次接口测试才能预览报告。", onClick: () => setReportOpen(true) }, "报告预览…"),
+        h(Button, { zcId: "api.scan", disabled: scanning || busy || running, disabledReason: scanning ? "正在扫描接口，请稍候。" : (running ? "正在运行接口测试，请稍候。" : "正在处理其它操作，请稍候。"), onClick: scan }, scanning ? "扫描中…" : "重新扫描")),
       apiGateNotice(gate, () => setOverrideOpen(true)),
       error ? h(ErrorBox, { error, onRetry: () => load(), zcId: "api.error" }) : null,
       scanning ? h(Notice, { tone: "info", zcId: "api.scanning" }, "正在扫描源码里的接口，完成后列表会自动刷新。") : null,
@@ -479,7 +476,11 @@ function ApiTestPage(props) {
     h(GateOverrideDialog, {
       open: overrideOpen, projectId, onClose: () => setOverrideOpen(false),
       onSaved: nextGate => { setGate(nextGate || null); showToast("已填写放行理由", { tone: "ok" }); },
-    }));
+    }),
+    typeof ApiReportDialog === "function" ? h(ApiReportDialog, {
+      open: reportOpen, onClose: () => setReportOpen(false), project: projectInfo || project,
+      latestRun, endpoints, blockedMap, resultById,
+    }) : null);
 }
 
 STEP_PAGES.apitest = ApiTestPage;
@@ -493,8 +494,5 @@ STEP_ACTIONS.apitest = function ApiTestActions() {
       : (state.endpointCount === 0 ? "还没有识别到接口，先点「重新扫描」。" : (state.busy ? "正在处理其它操作，请稍候。" : "")));
   const disabled = Boolean(reason);
   const label = state.running ? "运行中…" : (state.selectedCount > 0 ? `运行接口 (${formatNumber(state.selectedCount)})…` : "运行接口测试…");
-  return h(Button, {
-    variant: "primary", zcId: "api.run", disabled, disabledReason: reason,
-    onClick: disabled ? undefined : () => { if (typeof API_ACTIONS.run === "function") API_ACTIONS.run(); },
-  }, label);
+  return h(Button, { variant: "primary", zcId: "api.run", disabled, disabledReason: reason, onClick: disabled ? undefined : () => { if (typeof API_ACTIONS.run === "function") API_ACTIONS.run(); } }, label);
 };
