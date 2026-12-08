@@ -93,6 +93,7 @@ function ReportPage(props) {
   const [genError, setGenError] = useState(null);
   const [genTaskId, setGenTaskId] = useState("");
   const [exportOpen, setExportOpen] = useState(false);
+  const [previewModalOpen, setPreviewModalOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const genDoneRef = useRef("");
 
@@ -234,8 +235,8 @@ function ReportPage(props) {
     h("span", null, `通过率 ${formatPassRate(report.passRate)}`),
     h(Button, {
       variant: selectedId === report.id ? "primary" : "default", zcId: "report.view",
-      onClick: () => setSelectedId(report.id),
-    }, selectedId === report.id ? "正在查看" : "查看"),
+      onClick: () => { setSelectedId(report.id); setPreviewModalOpen(true); },
+    }, "弹窗预览"),
     h(Button, {
       zcId: "report.download.html",
       onClick: () => triggerDownload({ download: "report", projectId, reportId: report.id, format: "html" }),
@@ -291,7 +292,21 @@ function ReportPage(props) {
     h(GitExportDialog, {
       open: exportOpen, projectId, onClose: () => setExportOpen(false),
       onDone: () => { setExportOpen(false); setActionError(null); },
-    }));
+    }),
+    h(Dialog, {
+      open: Boolean(previewModalOpen && selected), title: selected ? `报告预览 · ${formatTime(selected.generatedAt)}` : "报告预览",
+      onClose: () => setPreviewModalOpen(false), width: 960, zcId: "report.preview.dialog",
+      footer: selected ? h(Fragment, null,
+        h(Button, { onClick: () => setPreviewModalOpen(false) }, "关闭"),
+        h(Button, { onClick: () => triggerDownload({ download: "report", projectId, reportId: selected.id, format: "zip" }) }, "下载证据包 ZIP"),
+        h(Button, { variant: "primary", onClick: () => triggerDownload({ download: "report", projectId, reportId: selected.id, format: "html" }) }, "下载 HTML 报告")) : null,
+    },
+    preview.loading ? h("p", { className: "zc-muted" }, "正在读取报告预览…") : null,
+    preview.error ? h(ErrorBox, { error: preview.error, onRetry: () => setPreviewToken(v => v + 1) }) : null,
+    !preview.loading && !preview.error ? h("iframe", {
+      sandbox: "", srcDoc: preview.html, title: "报告弹窗预览",
+      style: { width: "-webkit-fill-available", height: "70vh", border: "1px solid var(--zc-border-2)", background: "var(--zc-surface)" },
+    }) : null));
 }
 
 STEP_PAGES.report = ReportPage;

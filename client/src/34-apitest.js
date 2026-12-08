@@ -399,8 +399,8 @@ function ApiTestPage(props) {
     return () => { API_ACTIONS.run = null; };
   }, [requestRun]);
   useEffect(() => {
-    publishApiState({ endpointCount: endpoints.length, hasRun: Boolean(latestRun), scanning, running, busy: busy || scanning || running });
-  }, [endpoints.length, latestRun, scanning, running, busy]);
+    publishApiState({ endpointCount: endpoints.length, hasRun: Boolean(latestRun), scanning, running, busy: busy || scanning || running, selectedCount: selectedIds.length });
+  }, [endpoints.length, latestRun, scanning, running, busy, selectedIds.length]);
   useEffect(() => () => {
     zcApiState = { endpointCount: 0, hasRun: false, scanning: false, running: false, busy: false };
     API_ACTIONS.state = zcApiState;
@@ -416,11 +416,11 @@ function ApiTestPage(props) {
   }
 
   const columns = [
-    { key: "method", title: "方法", width: 92, render: item => h(ApiMethodTag, { method: item.method }) },
+    { key: "method", title: "方法", width: 84, render: item => h(ApiMethodTag, { method: item.method }) },
     { key: "path", title: "路径", render: item => h("span", { className: "zc-mono", title: item.path }, item.path) },
-    { key: "source", title: "来源文件:行号", width: 230, render: item => h("span", { className: "zc-mono zc-truncate", title: apiSourceRefOf(item) }, apiSourceRefOf(item)) },
-    { key: "result", title: "最近结果", width: 230, render: item => apiResultCell(apiBucketOf(item, resultById.get(item.id) || null, blockedMap), resultById.get(item.id) || null) },
-    { key: "duration", title: "耗时", width: 90, align: "right", render: item => apiDurationOf(resultById.get(item.id) || null) },
+    { key: "source", title: "来源", width: 190, render: item => { const full = apiSourceRefOf(item); const short = full.split(/[\\/]/).pop() || full; return h("span", { className: "zc-mono zc-truncate", title: full }, short); } },
+    { key: "result", title: "最近结果", width: 200, render: item => apiResultCell(apiBucketOf(item, resultById.get(item.id) || null, blockedMap), resultById.get(item.id) || null) },
+    { key: "duration", title: "耗时", width: 78, align: "right", render: item => apiDurationOf(resultById.get(item.id) || null) },
   ];  const drawerEndpoint = endpoints.find(item => item.id === drawerId) || null;
   const drawerResult = drawerEndpoint ? resultById.get(drawerEndpoint.id) || null : null;
   const tableLoading = (loading && endpoints.length === 0) || (scanning && endpoints.length === 0);
@@ -443,7 +443,7 @@ function ApiTestPage(props) {
       !scanning && !loading && endpoints.length > 0 && !latestRun
         ? h(Notice, { tone: "info", zcId: "api.noRun" }, "运行接口测试后在这里查看结果。")
         : null,
-      h("div", { className: "zc-row" },
+      h("div", { className: "zc-toolbar-filters" },
         h(TextInput, {
           value: filters.query, zcId: "api.search", placeholder: "搜索接口路径…", ariaLabel: "搜索接口路径",
           onChange: event => setFilters(previous => ({ ...previous, query: event.target.value })),
@@ -459,14 +459,14 @@ function ApiTestPage(props) {
         visible.length > 0 ? h(Button, { zcId: "api.selectAll", onClick: () => setSelectedIds(visible.map(item => item.id)) }, "全选当前") : null,
         visible.length > 0 ? h(Button, { zcId: "api.selectInvert", onClick: () => setSelectedIds(prev => { const s = new Set(prev); return visible.map(i => i.id).filter(id => !s.has(id)); }) }, "反选") : null,
         visible.length > 0 ? h(Button, { zcId: "api.selectPending", onClick: () => setSelectedIds(visible.filter(i => { const k = apiBucketOf(i, resultById.get(i.id), blockedMap).key; return k === "failed" || k === "not_run"; }).map(i => i.id)) }, "失败/未跑") : null),
-      h(DataTable, {
+      h("div", { className: "zc-cases-table-wrap" }, h(DataTable, {
         columns, rows: visible, rowKey: "id", selectable: true, selectedIds,
         onSelectChange: setSelectedIds, onRowClick: item => setDrawerId(item.id), loading: tableLoading,
         empty: endpoints.length === 0
           ? h(Empty, { title: "没有识别到接口", description: "目前支持 Spring、Express/Koa、Flask/FastAPI、Django、Gin 的常见写法。确认源码目录后点「重新扫描」再试。" })
           : h(Empty, { title: "没有匹配的接口", description: "调整搜索或筛选条件后再看。" }),
         zcId: "api.table",
-      })),
+      }))),
     h(ApiEndpointDrawer, {
       open: Boolean(drawerEndpoint), project: projectInfo || project, endpoint: drawerEndpoint,
       result: drawerResult, bucket: drawerEndpoint ? apiBucketOf(drawerEndpoint, drawerResult, blockedMap) : { key: "not_run", reason: "" },
@@ -492,8 +492,9 @@ STEP_ACTIONS.apitest = function ApiTestActions() {
       ? "正在运行接口测试，请稍候。"
       : (state.endpointCount === 0 ? "还没有识别到接口，先点「重新扫描」。" : (state.busy ? "正在处理其它操作，请稍候。" : "")));
   const disabled = Boolean(reason);
+  const label = state.running ? "运行中…" : (state.selectedCount > 0 ? `运行接口 (${formatNumber(state.selectedCount)})…` : "运行接口测试…");
   return h(Button, {
     variant: "primary", zcId: "api.run", disabled, disabledReason: reason,
     onClick: disabled ? undefined : () => { if (typeof API_ACTIONS.run === "function") API_ACTIONS.run(); },
-  }, state.running ? "运行中…" : "运行接口测试…");
+  }, label);
 };

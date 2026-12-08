@@ -2634,9 +2634,12 @@ window.__ModuleLoader__.load({
             onClose: () => setMenuOpen(false),
           })) : null,
         h("div", { className: "zc-spacer" }),
-        updateInfo && updateInfo.hasUpdate ? h(Button, {
-          variant: "primary", zcId: "top.update", title: `发现新版本 ${updateInfo.remoteShort || ""}`, onClick: onOpenUpdate,
-        }, `发现新版 ${updateInfo.remoteShort || ""}`) : null,
+        h(Button, {
+          variant: updateInfo && updateInfo.hasUpdate ? "primary" : "default",
+          zcId: "top.update",
+          title: updateInfo && updateInfo.hasUpdate ? `发现新版本 ${updateInfo.remoteShort || ""}` : "检查插件更新",
+          onClick: onOpenUpdate,
+        }, updateInfo && updateInfo.hasUpdate ? `发现新版 ${updateInfo.remoteShort || ""}` : "检查更新"),
         onToggleImmersive ? h(Button, {
           variant: "default", zcId: "top.immersive", title: immersive ? "退出全屏（Esc）" : "全屏展开，遮挡左侧导航栏",
           onClick: onToggleImmersive,
@@ -5482,8 +5485,8 @@ window.__ModuleLoader__.load({
         return () => { API_ACTIONS.run = null; };
       }, [requestRun]);
       useEffect(() => {
-        publishApiState({ endpointCount: endpoints.length, hasRun: Boolean(latestRun), scanning, running, busy: busy || scanning || running });
-      }, [endpoints.length, latestRun, scanning, running, busy]);
+        publishApiState({ endpointCount: endpoints.length, hasRun: Boolean(latestRun), scanning, running, busy: busy || scanning || running, selectedCount: selectedIds.length });
+      }, [endpoints.length, latestRun, scanning, running, busy, selectedIds.length]);
       useEffect(() => () => {
         zcApiState = { endpointCount: 0, hasRun: false, scanning: false, running: false, busy: false };
         API_ACTIONS.state = zcApiState;
@@ -5499,11 +5502,11 @@ window.__ModuleLoader__.load({
       }
 
       const columns = [
-        { key: "method", title: "方法", width: 92, render: item => h(ApiMethodTag, { method: item.method }) },
+        { key: "method", title: "方法", width: 84, render: item => h(ApiMethodTag, { method: item.method }) },
         { key: "path", title: "路径", render: item => h("span", { className: "zc-mono", title: item.path }, item.path) },
-        { key: "source", title: "来源文件:行号", width: 230, render: item => h("span", { className: "zc-mono zc-truncate", title: apiSourceRefOf(item) }, apiSourceRefOf(item)) },
-        { key: "result", title: "最近结果", width: 230, render: item => apiResultCell(apiBucketOf(item, resultById.get(item.id) || null, blockedMap), resultById.get(item.id) || null) },
-        { key: "duration", title: "耗时", width: 90, align: "right", render: item => apiDurationOf(resultById.get(item.id) || null) },
+        { key: "source", title: "来源", width: 190, render: item => { const full = apiSourceRefOf(item); const short = full.split(/[\\/]/).pop() || full; return h("span", { className: "zc-mono zc-truncate", title: full }, short); } },
+        { key: "result", title: "最近结果", width: 200, render: item => apiResultCell(apiBucketOf(item, resultById.get(item.id) || null, blockedMap), resultById.get(item.id) || null) },
+        { key: "duration", title: "耗时", width: 78, align: "right", render: item => apiDurationOf(resultById.get(item.id) || null) },
       ];  const drawerEndpoint = endpoints.find(item => item.id === drawerId) || null;
       const drawerResult = drawerEndpoint ? resultById.get(drawerEndpoint.id) || null : null;
       const tableLoading = (loading && endpoints.length === 0) || (scanning && endpoints.length === 0);
@@ -5526,7 +5529,7 @@ window.__ModuleLoader__.load({
           !scanning && !loading && endpoints.length > 0 && !latestRun
             ? h(Notice, { tone: "info", zcId: "api.noRun" }, "运行接口测试后在这里查看结果。")
             : null,
-          h("div", { className: "zc-row" },
+          h("div", { className: "zc-toolbar-filters" },
             h(TextInput, {
               value: filters.query, zcId: "api.search", placeholder: "搜索接口路径…", ariaLabel: "搜索接口路径",
               onChange: event => setFilters(previous => ({ ...previous, query: event.target.value })),
@@ -5542,14 +5545,14 @@ window.__ModuleLoader__.load({
             visible.length > 0 ? h(Button, { zcId: "api.selectAll", onClick: () => setSelectedIds(visible.map(item => item.id)) }, "全选当前") : null,
             visible.length > 0 ? h(Button, { zcId: "api.selectInvert", onClick: () => setSelectedIds(prev => { const s = new Set(prev); return visible.map(i => i.id).filter(id => !s.has(id)); }) }, "反选") : null,
             visible.length > 0 ? h(Button, { zcId: "api.selectPending", onClick: () => setSelectedIds(visible.filter(i => { const k = apiBucketOf(i, resultById.get(i.id), blockedMap).key; return k === "failed" || k === "not_run"; }).map(i => i.id)) }, "失败/未跑") : null),
-          h(DataTable, {
+          h("div", { className: "zc-cases-table-wrap" }, h(DataTable, {
             columns, rows: visible, rowKey: "id", selectable: true, selectedIds,
             onSelectChange: setSelectedIds, onRowClick: item => setDrawerId(item.id), loading: tableLoading,
             empty: endpoints.length === 0
               ? h(Empty, { title: "没有识别到接口", description: "目前支持 Spring、Express/Koa、Flask/FastAPI、Django、Gin 的常见写法。确认源码目录后点「重新扫描」再试。" })
               : h(Empty, { title: "没有匹配的接口", description: "调整搜索或筛选条件后再看。" }),
             zcId: "api.table",
-          })),
+          }))),
         h(ApiEndpointDrawer, {
           open: Boolean(drawerEndpoint), project: projectInfo || project, endpoint: drawerEndpoint,
           result: drawerResult, bucket: drawerEndpoint ? apiBucketOf(drawerEndpoint, drawerResult, blockedMap) : { key: "not_run", reason: "" },
@@ -5575,10 +5578,11 @@ window.__ModuleLoader__.load({
           ? "正在运行接口测试，请稍候。"
           : (state.endpointCount === 0 ? "还没有识别到接口，先点「重新扫描」。" : (state.busy ? "正在处理其它操作，请稍候。" : "")));
       const disabled = Boolean(reason);
+      const label = state.running ? "运行中…" : (state.selectedCount > 0 ? `运行接口 (${formatNumber(state.selectedCount)})…` : "运行接口测试…");
       return h(Button, {
         variant: "primary", zcId: "api.run", disabled, disabledReason: reason,
         onClick: disabled ? undefined : () => { if (typeof API_ACTIONS.run === "function") API_ACTIONS.run(); },
-      }, state.running ? "运行中…" : "运行接口测试…");
+      }, label);
     };
 
     // ---- 35-review.js ----
@@ -6642,6 +6646,7 @@ window.__ModuleLoader__.load({
       const [genError, setGenError] = useState(null);
       const [genTaskId, setGenTaskId] = useState("");
       const [exportOpen, setExportOpen] = useState(false);
+      const [previewModalOpen, setPreviewModalOpen] = useState(false);
       const [busy, setBusy] = useState(false);
       const genDoneRef = useRef("");
 
@@ -6783,8 +6788,8 @@ window.__ModuleLoader__.load({
         h("span", null, `通过率 ${formatPassRate(report.passRate)}`),
         h(Button, {
           variant: selectedId === report.id ? "primary" : "default", zcId: "report.view",
-          onClick: () => setSelectedId(report.id),
-        }, selectedId === report.id ? "正在查看" : "查看"),
+          onClick: () => { setSelectedId(report.id); setPreviewModalOpen(true); },
+        }, "弹窗预览"),
         h(Button, {
           zcId: "report.download.html",
           onClick: () => triggerDownload({ download: "report", projectId, reportId: report.id, format: "html" }),
@@ -6840,7 +6845,21 @@ window.__ModuleLoader__.load({
         h(GitExportDialog, {
           open: exportOpen, projectId, onClose: () => setExportOpen(false),
           onDone: () => { setExportOpen(false); setActionError(null); },
-        }));
+        }),
+        h(Dialog, {
+          open: Boolean(previewModalOpen && selected), title: selected ? `报告预览 · ${formatTime(selected.generatedAt)}` : "报告预览",
+          onClose: () => setPreviewModalOpen(false), width: 960, zcId: "report.preview.dialog",
+          footer: selected ? h(Fragment, null,
+            h(Button, { onClick: () => setPreviewModalOpen(false) }, "关闭"),
+            h(Button, { onClick: () => triggerDownload({ download: "report", projectId, reportId: selected.id, format: "zip" }) }, "下载证据包 ZIP"),
+            h(Button, { variant: "primary", onClick: () => triggerDownload({ download: "report", projectId, reportId: selected.id, format: "html" }) }, "下载 HTML 报告")) : null,
+        },
+        preview.loading ? h("p", { className: "zc-muted" }, "正在读取报告预览…") : null,
+        preview.error ? h(ErrorBox, { error: preview.error, onRetry: () => setPreviewToken(v => v + 1) }) : null,
+        !preview.loading && !preview.error ? h("iframe", {
+          sandbox: "", srcDoc: preview.html, title: "报告弹窗预览",
+          style: { width: "-webkit-fill-available", height: "70vh", border: "1px solid var(--zc-border-2)", background: "var(--zc-surface)" },
+        }) : null));
     }
 
     STEP_PAGES.report = ReportPage;

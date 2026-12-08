@@ -128,9 +128,12 @@ function TopBar(props) {
         onClose: () => setMenuOpen(false),
       })) : null,
     h("div", { className: "zc-spacer" }),
-    updateInfo && updateInfo.hasUpdate ? h(Button, {
-      variant: "primary", zcId: "top.update", title: `发现新版本 ${updateInfo.remoteShort || ""}`, onClick: onOpenUpdate,
-    }, `发现新版 ${updateInfo.remoteShort || ""}`) : null,
+    h(Button, {
+      variant: updateInfo && updateInfo.hasUpdate ? "primary" : "default",
+      zcId: "top.update",
+      title: updateInfo && updateInfo.hasUpdate ? `发现新版本 ${updateInfo.remoteShort || ""}` : "检查插件更新",
+      onClick: onOpenUpdate,
+    }, updateInfo && updateInfo.hasUpdate ? `发现新版 ${updateInfo.remoteShort || ""}` : "检查更新"),
     onToggleImmersive ? h(Button, {
       variant: "default", zcId: "top.immersive", title: immersive ? "退出全屏（Esc）" : "全屏展开，遮挡左侧导航栏",
       onClick: onToggleImmersive,
