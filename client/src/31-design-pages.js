@@ -369,6 +369,7 @@ function DesignPage(props) {
       const result = await api("design.confirm", { projectId });
       const confirmedNumber = result && Number(result.confirmedVersion) ? Number(result.confirmedVersion) : version;
       await load();
+      if (typeof onComplete === "function") onComplete();
       showToast(`已定稿第 ${formatNumber(confirmedNumber)} 版`, { tone: "ok" });
     } catch (requestError) {
       setError(requestError);
@@ -376,7 +377,7 @@ function DesignPage(props) {
     } finally {
       setBusy(false);
     }
-  }, [projectId, load, version]);
+  }, [projectId, load, onComplete, version]);
 
   const openGenerate = useCallback(() => {
     if (!pages.length) { showToast("请先扫描页面，或手动添加页面。", { tone: "warn" }); return; }

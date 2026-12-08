@@ -2735,7 +2735,7 @@ window.__ModuleLoader__.load({
     }
 
     function Workspace(props) {
-      const { project, step, refreshToken, onNavigateStep, onOpenSettings, openTask, ctx } = props || {};
+      const { project, step, refreshToken, onNavigateStep, onOpenSettings, onRefreshProject, openTask, ctx } = props || {};
       const [localRefresh, setLocalRefresh] = useState(0);
       const status = project ? stageStatusOf(project, step.key) : "todo";
       const Page = stepPageOf(step.key);
@@ -2752,7 +2752,7 @@ window.__ModuleLoader__.load({
         h("div", { className: "zc-workspace__body" },
           Page ? h(Page, {
             project, refreshToken: refreshToken + localRefresh, openTask, onNavigateStep, onOpenSettings,
-            onComplete: () => setLocalRefresh(value => value + 1), ctx,
+            onComplete: () => { setLocalRefresh(v => v + 1); if (typeof onRefreshProject === "function") onRefreshProject(); }, ctx,
           }) : h(Empty, { title: "这个页面正在改版", description: "后续任务会接入该步骤的界面。" })));
     }
 
@@ -2987,7 +2987,7 @@ window.__ModuleLoader__.load({
       const step = stepOf(currentStep) || STEPS[0];
       return h("div", { className: appCls }, topbar, h(LegacyBanner, { legacy: boot.legacy, onImported: () => loadBootstrap({ showLoading: false }), onDismiss: () => loadBootstrap({ showLoading: false }) }),
         narrow ? null : h(ProjectList, { projects: boot.projects, currentId: currentProjectId, tasks: boot.tasks, narrow, onSelect: selectProject, onNew: openNewProject, onDelete: requestDelete, onRename: requestRename }),
-        h("main", { className: "zc-main" }, h(StepNav, { project, currentStep: step.key, onSelect: selectStep }), h(Workspace, { project, step, refreshToken, onNavigateStep: selectStep, onOpenSettings: openSettings, openTask, ctx })),
+        h("main", { className: "zc-main" }, h(StepNav, { project, currentStep: step.key, onSelect: selectStep }), h(Workspace, { project, step, refreshToken, onNavigateStep: selectStep, onOpenSettings: openSettings, onRefreshProject: onTaskSettled, openTask, ctx })),
         taskbar, dialogView, h(ToastViewport));
     }
 
@@ -4082,6 +4082,7 @@ window.__ModuleLoader__.load({
           const result = await api("design.confirm", { projectId });
           const confirmedNumber = result && Number(result.confirmedVersion) ? Number(result.confirmedVersion) : version;
           await load();
+          if (typeof onComplete === "function") onComplete();
           showToast(`已定稿第 ${formatNumber(confirmedNumber)} 版`, { tone: "ok" });
         } catch (requestError) {
           setError(requestError);
@@ -4089,7 +4090,7 @@ window.__ModuleLoader__.load({
         } finally {
           setBusy(false);
         }
-      }, [projectId, load, version]);
+      }, [projectId, load, onComplete, version]);
 
       const openGenerate = useCallback(() => {
         if (!pages.length) { showToast("请先扫描页面，或手动添加页面。", { tone: "warn" }); return; }
