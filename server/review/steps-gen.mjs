@@ -375,27 +375,33 @@ export async function generateStepsForProject(options = {}) {
     groups.get(route).push(item)
   }
   const routes = [...groups.keys()]
-  const probes = routes.length > 0 ? await probeRoutes({ project, routes, deps: { ...deps, signal } }) : new Map()
+  let probes = new Map()
+  if (routes.length > 0) {
+    const probeStart = Date.now()
+    notify(ctl, 0, `探测页面元素（${routes.length} 个页面）`)
+    note(ctl, `正在抓取 ${routes.length} 个页面的实时元素（${routes.join('、')}）...`)
+    probes = await probeRoutes({ project, routes, deps: { ...deps, signal } })
+    note(ctl, `页面元素抓取完成（${((Date.now() - probeStart) / 1000).toFixed(1)} 秒）。`)
+  }
   let done = 0
   let wroteAny = false
+  const allBatches = []
   for (const route of routes) {
     ensureNotAborted(signal)
     const groupCases = groups.get(route)
     const probed = probes.get(route) ?? { ok: false, whitelist: [], detail: '元素抓取没有返回该页面的结果' }
-    if (!probed.ok) {
-      failed += groupCases.length
-      note(ctl, `页面 ${route} 元素抓取失败：${probed.detail || '原因未知'}，该页面的用例不生成步骤。`)
-      await log.warn('review', `页面元素抓取失败：${route}`, { detail: probed.detail || '' })
-      continue
-    }
-    if (!Array.isArray(probed.whitelist) || probed.whitelist.length === 0) {
-      failed += groupCases.length
-      note(ctl, `页面 ${route} 没有抓取到可用元素，该页面的用例不生成步骤。`)
-      continue
-    }
-    for (let start = 0; start < groupCases.length; start += MAX_BATCH_SIZE) {
+    if (!probed.ok) { failed += groupCases.length; note(ctl, `页面 ${route} 元素抓取失败：${probed.detail || '原因未知'}，该页面的用例不生成步骤。`); await log.warn('review', `页面元素抓取失败：${route}`, { detail: probed.detail || '' }); continue }
+    if (!Array.isArray(probed.whitelist) || probed.whitelist.length === 0) { failed += groupCases.length; note(ctl, `页面 ${route} 没有抓取到可用元素，该页面的用例不生成步骤。`); continue }
+    for (let start = 0; start < groupCases.length; start += MAX_BATCH_SIZE) allBatches.push({ route, probed, batch: groupCases.slice(start, start + MAX_BATCH_SIZE) })
+  }
+  let batchCursor = 0
+  const runBatchWorker = async () => {
+    while (batchCursor < allBatches.length) {
       ensureNotAborted(signal)
-      const batch = groupCases.slice(start, start + MAX_BATCH_SIZE)
+      const idx = batchCursor; batchCursor += 1
+      const { route, probed, batch } = allBatches[idx]
+      const batchStart = Date.now()
+      note(ctl, `[批次 ${idx + 1}/${allBatches.length}] 正在为 ${batch.map(i => i.id).join('、')} 生成执行步骤...`)
       const result = await runBatch({
         project, route, whitelist: probed.whitelist, ctl, frontendUrl: textOf(project.target?.frontendUrl), disabledSelectors: probed.disabledSelectors,
         cases: batch.map(item => ({ id: item.id, title: item.title, steps: item.steps, expected: item.expected, negative: item.negative === true })),
@@ -403,24 +409,21 @@ export async function generateStepsForProject(options = {}) {
       })
       const generatedAt = nowIsoOf(deps)
       const entries = new Map()
-      for (const [caseId, record] of result.records) {
-        entries.set(caseId, { generatedAt, model: record.model || '', edited: false, validation: record.validation, steps: record.steps })
-      }
+      for (const [caseId, record] of result.records) entries.set(caseId, { generatedAt, model: record.model || '', edited: false, validation: record.validation, steps: record.steps })
       if (entries.size > 0) {
         await updateJson(stepsFileOf(projectId), null, current => {
-          const base = normalizeStepsFile(current, casesVersion)
-          const items = { ...base.items }
+          const base = normalizeStepsFile(current, casesVersion); const items = { ...base.items }
           for (const [caseId, record] of entries) items[caseId] = record
           return { schemaVersion: 2, basedOnCasesVersion: casesVersion, items }
-        }, { log })
-        wroteAny = true
+        }, { log }); wroteAny = true
       }
       const validCount = [...result.records.values()].filter(record => record.validation.ok).length
-      failed += batch.length - validCount
-      done += batch.length
+      failed += batch.length - validCount; done += batch.length
+      note(ctl, `[${done}/${targets.length}] 批次 ${idx + 1}/${allBatches.length} 完成，可用 ${validCount}/${batch.length} 条（${((Date.now() - batchStart) / 1000).toFixed(1)} 秒）。`)
       notify(ctl, done, batch[batch.length - 1]?.id)
     }
   }
+  if (allBatches.length > 0) await Promise.all(Array.from({ length: Math.min(3, allBatches.length) }, () => runBatchWorker()))
   // 一条步骤都没生成时也写出空结构，保证界面能读到“没有步骤”，不伪造步骤。
   if (!wroteAny) await updateJson(stepsFileOf(projectId), null, current => normalizeStepsFile(current, casesVersion), { log })
   if (ctl && typeof ctl.setResultRef === 'function') ctl.setResultRef('review/steps.json')

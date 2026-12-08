@@ -26,6 +26,13 @@ function TaskBar(props) {
   dismissRef.current = onDismiss;
   const terminal = Boolean(task) && isTaskTerminal(task.status);
   const taskId = task ? task.id : "";
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    if (!task || terminal) return undefined;
+    setNowMs(Date.now());
+    const id = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [task, terminal]);
   useEffect(() => {
     if (!terminal) return undefined;
     const timer = setTimeout(() => {
@@ -36,11 +43,15 @@ function TaskBar(props) {
 
   if (!task) return null;
   const progress = task.progress || {};
+  const startedMs = Date.parse(task.startedAt || task.createdAt || "");
+  const elapsedSec = !terminal && Number.isFinite(startedMs) ? Math.max(0, Math.floor((nowMs - startedMs) / 1000)) : 0;
+  const pct = progress.total > 0 ? Math.min(100, Math.round((Number(progress.done || 0) / Number(progress.total)) * 100)) : 0;
+  const latestLog = Array.isArray(task.logTail) && task.logTail.length > 0 ? task.logTail[task.logTail.length - 1] : "";
   const summary = terminal ? taskResultText(task) : "";
   return h(
     "footer",
     {
-      className: "zc-taskbar",
+      className: `zc-taskbar${terminal ? "" : " zc-taskbar--active"}`,
       role: "status",
       "aria-live": "polite",
       "data-zc-id": "task.bar",
@@ -51,22 +62,26 @@ function TaskBar(props) {
       h(
         "div",
         { className: "zc-taskbar__row" },
+        !terminal ? h("span", { className: "zc-taskbar__pulse", "aria-hidden": "true" }) : null,
         h("span", { className: "zc-taskbar__label zc-truncate" }, task.label || "后台任务"),
         h("span", { className: "zc-taskbar__status" }, STEP_LABELS[task.status] || task.status),
         progress.total > 0
           ? h(
             "span",
             { className: "zc-taskbar__count" },
-            `${formatNumber(progress.done)} / ${formatNumber(progress.total)}`,
+            `${formatNumber(progress.done)} / ${formatNumber(progress.total)}（${pct}%）`,
           )
           : null,
+        !terminal ? h("span", { className: "zc-taskbar__count" }, `已用 ${formatNumber(elapsedSec)} 秒`) : null,
         progress.current && !terminal
           ? h("span", { className: "zc-taskbar__current zc-truncate" }, progress.current)
           : null,
       ),
       terminal
         ? h("div", { className: "zc-taskbar__summary", "data-zc-id": "task.summary" }, summary)
-        : h(ProgressBar, { done: progress.done, total: progress.total, label: "进度" }),
+        : h(Fragment, null,
+          h(ProgressBar, { done: progress.done, total: progress.total, label: "进度" }),
+          latestLog ? h("div", { className: "zc-taskbar__current zc-truncate", title: latestLog }, latestLog) : null),
     ),
     h(
       "div",

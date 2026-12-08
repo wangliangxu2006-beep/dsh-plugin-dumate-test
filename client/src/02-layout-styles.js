@@ -219,6 +219,18 @@ var ZC_LAYOUT_CSS = `
 .zc-taskbar__summary { font-size: var(--zc-fs-sm); }
 .zc-taskbar__actions { display: flex; flex: 0 0 auto; align-items: center; gap: var(--zc-sp-2); }
 .zc-taskbar .zc-progress { min-width: 220px; }
+.zc-taskbar__pulse {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--zc-accent);
+  flex: 0 0 auto;
+  animation: zc-pulse 1.2s ease-in-out infinite;
+}
+@keyframes zc-pulse {
+  from, to { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.35; transform: scale(0.75); }
+}
 .zc-task-log {
   max-height: 50vh;
   padding: var(--zc-sp-2);

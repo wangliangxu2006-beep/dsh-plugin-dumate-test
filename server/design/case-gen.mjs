@@ -347,92 +347,106 @@ export async function generateCases(options = {}) {
   const templateHeaders = await readTemplateHeaders(projectId, log)
   const casesFile = projectFile(projectId, 'design', 'cases.json')
   let failed = 0
+  let done = 0
   let wroteAny = false
+  let cursor = 0
+  const workers = mode === 'rule' ? 1 : Math.min(3, selected.length)
 
-  for (let index = 0; index < selected.length; index += 1) {
-    ensureNotAborted(signal)
-    const page = selected[index]
-    notify(ctl, index, page.name)
-    note(ctl, `正在为页面「${page.name}」生成用例（${index + 1}/${selected.length}）...`)
-    const pageStartedAt = nowIsoOf(deps)
-    let normalized = []
-    try {
-      if (mode === 'rule') {
-        normalized = synthesizeCasesForPage(page)
-      } else {
-        const promptOptions = {
-          page,
-          project,
-          count: countPerPage,
-          focus,
-          templateHeaders,
-          username: project.target?.login?.username,
-        }
-        let text = ''
-        let model = typeof deps.model === 'string' ? deps.model : ''
-        if (mode === 'fast') {
-          const prompt = buildCaseFastPrompt({
-            ...promptOptions,
-            sourceExcerpt: await readSourceExcerpt(sourceDir, page.sourceFile, log),
-          })
-          const reply = modelReplyOf(await callModel('case_fast', prompt, { signal, projectId }))
-          ensureNotAborted(signal)
-          text = reply.text
-          model = reply.model || model
-        } else {
-          const prompt = buildCaseDeepPrompt(promptOptions)
-          const reply = await deps.hostSession.ask({
-            sourceDir,
-            prompt,
-            title: page.name,
-            timeoutMs: 240000,
-            signal,
-          })
-          ensureNotAborted(signal)
-          text = typeof reply === 'string' ? reply : ''
-        }
-        if (!text.trim()) throw new Error('模型没有返回内容。')
-        normalized = normalizeGeneratedCases(parseJsonReply(text), {
-          pageId: page.id,
-          origin: 'model',
-          mode,
-          model,
-          at: pageStartedAt,
-        })
-        if (normalized.length === 0) throw new Error('模型返回的用例字段不完整，本页没有生成用例。')
-      }
-    } catch (error) {
+  const runWorker = async () => {
+    while (cursor < selected.length) {
       ensureNotAborted(signal)
-      const message = `页面「${page.name}」生成用例失败：${describeError(error)}`
-      note(ctl, message)
-      await log.warn('design', message)
-      failed += 1
-      notify(ctl, index + 1, page.name)
-      continue
-    }
-
-    await updateJson(casesFile, null, state => {
-      const base = normalizeCasesFile(state)
-      const kept = overwrite ? base.cases.filter(item => item.pageId !== page.id) : base.cases
-      let number = base.nextNumber
-      const appended = normalized.map(item => {
-        const id = `C-${String(number).padStart(4, '0')}`
-        number += 1
-        return { ...item, id }
-      })
-      return {
-        schemaVersion: 2,
-        version: base.version + 1,
-        confirmedVersion: base.confirmedVersion,
-        nextNumber: number,
-        cases: [...kept, ...appended],
+      const index = cursor
+      cursor += 1
+      const page = selected[index]
+      const startedMs = Date.now()
+      notify(ctl, done, `${page.name}（${done + 1}/${selected.length}）`)
+      note(ctl, `[${index + 1}/${selected.length}] 页面「${page.name}」：正在调用模型生成用例...`)
+      const pageStartedAt = nowIsoOf(deps)
+      let normalized = []
+      try {
+        if (mode === 'rule') {
+          normalized = synthesizeCasesForPage(page)
+        } else {
+          const promptOptions = {
+            page,
+            project,
+            count: countPerPage,
+            focus,
+            templateHeaders,
+            username: project.target?.login?.username,
+          }
+          let text = ''
+          let model = typeof deps.model === 'string' ? deps.model : ''
+          if (mode === 'fast') {
+            const prompt = buildCaseFastPrompt({
+              ...promptOptions,
+              sourceExcerpt: await readSourceExcerpt(sourceDir, page.sourceFile, log),
+            })
+            const reply = modelReplyOf(await callModel('case_fast', prompt, { signal, projectId }))
+            ensureNotAborted(signal)
+            text = reply.text
+            model = reply.model || model
+          } else {
+            const prompt = buildCaseDeepPrompt(promptOptions)
+            const reply = await deps.hostSession.ask({
+              sourceDir,
+              prompt,
+              title: page.name,
+              timeoutMs: 240000,
+              signal,
+            })
+            ensureNotAborted(signal)
+            text = typeof reply === 'string' ? reply : ''
+          }
+          if (!text.trim()) throw new Error('模型没有返回内容。')
+          normalized = normalizeGeneratedCases(parseJsonReply(text), {
+            pageId: page.id,
+            origin: 'model',
+            mode,
+            model,
+            at: pageStartedAt,
+          })
+          if (normalized.length === 0) throw new Error('模型返回的用例字段不完整，本页没有生成用例。')
+        }
+      } catch (error) {
+        ensureNotAborted(signal)
+        const sec = ((Date.now() - startedMs) / 1000).toFixed(1)
+        const message = `页面「${page.name}」生成用例失败（${sec} 秒）：${describeError(error)}`
+        note(ctl, message)
+        await log.warn('design', message)
+        failed += 1
+        done += 1
+        notify(ctl, done, page.name)
+        continue
       }
-    }, { log })
-    wroteAny = true
-    if (ctl && typeof ctl.setResultRef === 'function') ctl.setResultRef('design/cases.json')
-    note(ctl, `页面「${page.name}」追加 ${normalized.length} 条用例。`)
-    notify(ctl, index + 1, page.name)
+
+      await updateJson(casesFile, null, state => {
+        const base = normalizeCasesFile(state)
+        const kept = overwrite ? base.cases.filter(item => item.pageId !== page.id) : base.cases
+        let number = base.nextNumber
+        const appended = normalized.map(item => {
+          const id = `C-${String(number).padStart(4, '0')}`
+          number += 1
+          return { ...item, id }
+        })
+        return {
+          schemaVersion: 2,
+          version: base.version + 1,
+          confirmedVersion: base.confirmedVersion,
+          nextNumber: number,
+          cases: [...kept, ...appended],
+        }
+      }, { log })
+      wroteAny = true
+      done += 1
+      const sec = ((Date.now() - startedMs) / 1000).toFixed(1)
+      if (ctl && typeof ctl.setResultRef === 'function') ctl.setResultRef('design/cases.json')
+      note(ctl, `[${done}/${selected.length}] 页面「${page.name}」完成，${overwrite ? '更新' : '追加'} ${normalized.length} 条用例（${sec} 秒）。`)
+      notify(ctl, done, page.name)
+    }
   }
+
+  await Promise.all(Array.from({ length: workers }, () => runWorker()))
 
   // 一条用例都没写成功时，不设置结果引用，避免把不存在的文件当成结果。
   if (!wroteAny && ctl && typeof ctl.setResultRef === 'function') ctl.setResultRef('')
@@ -448,7 +462,7 @@ export function designGenerateHandler(deps = {}) {
   const queueOf = typeof deps.queueOf === 'function'
     ? deps.queueOf
     : (deps.queue ? async () => deps.queue : async () => (await import('../tasks/queue.mjs')).taskQueue)
-  const callModel = typeof deps.callModel === 'function' ? deps.callModel : defaultCallModel
+  const callModel = typeof deps.callModel === 'function' ? deps.callModel : undefined
   const hostSession = deps.hostSession ?? (deps.ctx
     ? createHostSession({
       ctx: deps.ctx,
