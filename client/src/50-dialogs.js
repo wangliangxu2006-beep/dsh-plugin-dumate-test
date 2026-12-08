@@ -495,5 +495,5 @@ function PluginUpdateDialog(props) {
     doneMsg ? h(Notice, { tone: "ok", title: "更新完成", zcId: "update.done" }, doneMsg) : null,
     h("p", null, `当前版本：v${data.localVersion || "2.0.0"}${data.localShort ? `（${data.localShort}）` : ""}`),
     data.remoteShort ? h("p", null, `GitHub 最新：${data.remoteShort}${data.remoteMessage ? ` — ${data.remoteMessage}` : ""}`) : h("p", { className: "zc-muted" }, "暂未获取到远端版本信息。"),
-    data.hasUpdate ? h(Notice, { tone: "info", zcId: "update.available" }, "检测到 GitHub 有新版本，点击「立即更新」自动拉取最新代码。") : h(Notice, { tone: "ok", zcId: "update.latest" }, "当前已是最新版本。"));
+    data.hasUpdate ? h(Notice, { tone: "info", zcId: "update.available" }, "检测到 GitHub 有新版本，点击「立即更新」自动拉取最新代码。") : (!data.localShort && data.canAutoUpdate ? h(Notice, { tone: "info", zcId: "update.unknownLocal" }, "未能识别本地提交号，可点击「立即更新」直接从 GitHub 拉取最新代码。") : h(Notice, { tone: "ok", zcId: "update.latest" }, "当前已是最新版本。")));
 }

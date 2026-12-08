@@ -1,7 +1,7 @@
 // 插件自检与自动更新（从 GitHub 检查并拉取最新代码）。
-// 支持本地 git pull、pnpm 以及 npm 回退拉取。
+// 支持本地 git pull、git clone 增量覆盖以及 pnpm/npm 回退拉取。
 import { existsSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
+import { cp, mkdir, readFile, rm } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -14,7 +14,9 @@ import { readJson, writeJson } from './store/json-file.mjs'
 const PLUGIN_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const GITHUB_REPO = 'wangliangxu2006-beep/dsh-plugin-dumate-test'
 const GITHUB_BRANCH = 'v2'
+const GITHUB_GIT_URL = `https://github.com/${GITHUB_REPO}.git`
 const GITHUB_SPEC = `github:${GITHUB_REPO}#${GITHUB_BRANCH}`
+const SYNC_FILES = ['package.json', 'host.mjs', 'dsh-resolve.mjs', 'source.mjs', 'readonly-tools.mjs', 'client.js', 'cordis.patch.yml', 'server', 'python', 'locale', 'docs']
 const CHECK_CACHE_MS = 5 * 60 * 1000
 const CHECK_TIMEOUT_MS = 4500
 const UPDATE_TIMEOUT_MS = 60_000
@@ -83,14 +85,13 @@ export async function checkPluginUpdate(options = {}) {
   const state = await readJson(updateStatePath(), null, { log: defaultLog })
   const localSha = gitSha || (typeof pkg.gitHead === 'string' ? pkg.gitHead : '') || resolvedSha || (typeof state?.installedSha === 'string' ? state.installedSha : '')
   const isGitRepo = existsSync(join(PLUGIN_ROOT, '.git'))
-  const profileDir = isGitRepo ? '' : await findProfileDir()
 
   const fetchImpl = typeof options.fetchImpl === 'function' ? options.fetchImpl : globalThis.fetch
   if (typeof fetchImpl !== 'function') {
     return {
       localVersion, localSha, localShort: localSha ? localSha.slice(0, 7) : '',
       remoteSha: '', remoteShort: '', remoteMessage: '', remoteDate: '',
-      hasUpdate: false, canAutoUpdate: isGitRepo || Boolean(profileDir), error: '当前环境不支持网络检查。',
+      hasUpdate: false, canAutoUpdate: true, error: '当前环境不支持网络检查。',
     }
   }
 
@@ -123,8 +124,8 @@ export async function checkPluginUpdate(options = {}) {
     remoteMessage,
     remoteDate,
     hasUpdate,
-    canAutoUpdate: isGitRepo || Boolean(profileDir),
-    mode: isGitRepo ? 'git' : (profileDir ? 'pnpm' : 'none'),
+    canAutoUpdate: true,
+    mode: isGitRepo ? 'git' : 'git-sync',
     error: errorText,
   }
   if (!errorText) {
@@ -160,41 +161,48 @@ export async function applyPluginUpdate(options = {}) {
     }
   }
 
-  const profileDir = await findProfileDir()
-  if (!profileDir) {
-    throw new AppError(
-      'BAD_INPUT',
-      '当前安装方式不支持自动更新。',
-      `请在 DeepSeek Harness 插件管理里卸载后重新安装 ${GITHUB_SPEC}。`,
-    )
-  }
-  const pnpmCmd = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm'
-  const npmCmd = process.platform === 'win32' ? 'npm.cmd' : 'npm'
-  let methodUsed = 'pnpm'
-  let res = await run(pnpmCmd, ['add', GITHUB_SPEC], { cwd: profileDir, timeoutMs: UPDATE_TIMEOUT_MS }).catch(err => ({ code: 1, stderr: describeError(err), stdout: '' }))
-  if (res.code !== 0) {
-    const npmRes = await run(npmCmd, ['install', '--no-audit', '--no-fund', GITHUB_SPEC], { cwd: profileDir, timeoutMs: UPDATE_TIMEOUT_MS }).catch(err => ({ code: 1, stderr: describeError(err), stdout: '' }))
-    if (npmRes.code === 0) { res = npmRes; methodUsed = 'npm' }
-    else {
-      const detail = String(npmRes.stderr || npmRes.stdout || res.stderr || res.stdout || '').trim()
-      throw new AppError(
-        'BAD_INPUT',
-        `安装新版插件失败：${detail || `退出码 ${npmRes.code}`}`,
-        '请确认本机已安装 pnpm 或 npm，且能正常访问 GitHub。',
-      )
+  const tmpDir = join(resolveStateDir(), `update-${Date.now()}`)
+  try {
+    await mkdir(dirname(tmpDir), { recursive: true })
+    const cloneRes = await run('git', ['clone', '--depth', '1', '--branch', GITHUB_BRANCH, GITHUB_GIT_URL, tmpDir], {
+      cwd: dirname(tmpDir),
+      timeoutMs: UPDATE_TIMEOUT_MS,
+    })
+    if (cloneRes.code === 0) {
+      const shaRes = await run('git', ['rev-parse', 'HEAD'], { cwd: tmpDir, timeoutMs: 3000 })
+      const clonedSha = shaRes.code === 0 ? String(shaRes.stdout || '').trim() : ''
+      for (const name of SYNC_FILES) {
+        const src = join(tmpDir, name)
+        if (existsSync(src)) await cp(src, join(PLUGIN_ROOT, name), { recursive: true, force: true })
+      }
+      const nextSha = clonedSha || (await checkPluginUpdate({ force: true, fetchImpl: options.fetchImpl })).remoteSha
+      if (nextSha) await writeJson(updateStatePath(), { installedSha: nextSha, updatedAt: new Date().toISOString() }, { log: defaultLog })
+      cachedCheck = null; cachedAt = 0
+      return {
+        ok: true,
+        method: 'git-sync',
+        sha: nextSha ? nextSha.slice(0, 7) : '',
+        message: '已从 GitHub 拉取最新代码并更新本地插件，刷新页面或重启 DeepSeek Harness 后生效。',
+      }
     }
-  }
-  const latest = await checkPluginUpdate({ force: true, fetchImpl: options.fetchImpl })
-  if (latest.remoteSha) {
-    await writeJson(updateStatePath(), { installedSha: latest.remoteSha, updatedAt: new Date().toISOString() }, { log: defaultLog })
-  }
-  cachedCheck = null
-  cachedAt = 0
-  return {
-    ok: true,
-    method: methodUsed,
-    sha: latest.remoteShort || '',
-    message: '已拉取并安装最新版本，请重启 DeepSeek Harness 以加载新版。',
+    const profileDir = await findProfileDir()
+    if (profileDir) {
+      const wrapCmd = (tool, args) => (process.platform === 'win32' ? ['cmd.exe', ['/d', '/c', tool, ...args]] : [tool, args])
+      for (const tool of ['pnpm', 'npm']) {
+        const [bin, argv] = wrapCmd(tool, [tool === 'pnpm' ? 'add' : 'install', GITHUB_SPEC])
+        const res = await run(bin, argv, { cwd: profileDir, timeoutMs: UPDATE_TIMEOUT_MS }).catch(err => ({ code: 1, stderr: describeError(err), stdout: '' }))
+        if (res.code === 0) {
+          const latest = await checkPluginUpdate({ force: true, fetchImpl: options.fetchImpl })
+          if (latest.remoteSha) await writeJson(updateStatePath(), { installedSha: latest.remoteSha, updatedAt: new Date().toISOString() }, { log: defaultLog })
+          cachedCheck = null; cachedAt = 0
+          return { ok: true, method: tool, sha: latest.remoteShort || '', message: '已拉取并安装最新版本，请重启 DeepSeek Harness 以加载新版。' }
+        }
+      }
+    }
+    const detail = String(cloneRes.stderr || cloneRes.stdout || '').trim()
+    throw new AppError('BAD_INPUT', `拉取最新代码失败：${detail || `退出码 ${cloneRes.code}`}`, '请确认本机已安装 Git 且能正常访问 GitHub。')
+  } finally {
+    await rm(tmpDir, { recursive: true, force: true }).catch(err => defaultLog.debug('update', `清理更新临时目录失败：${describeError(err)}`))
   }
 }
 
