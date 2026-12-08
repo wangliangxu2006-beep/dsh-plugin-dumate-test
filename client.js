@@ -919,13 +919,6 @@ window.__ModuleLoader__.load({
       grid-template-columns: minmax(0, 1fr);
       grid-template-areas: "top" "banner" "task" "main";
     }
-    .zc-app--immersive {
-      position: fixed;
-      inset: 0;
-      z-index: 900;
-      width: auto;
-      height: auto;
-    }
     .zc-legacy-banner {
       grid-area: banner;
       padding: var(--zc-sp-2) var(--zc-sp-4);
@@ -2518,7 +2511,6 @@ window.__ModuleLoader__.load({
     const UNLOCK_TARGET = Object.freeze({ design: "config", apitest: "config", review: "design", report: "review" });
     const LAST_PROJECT_KEY = "zc.lastProjectId";
     const LAST_STEP_KEY = "zc.lastStep";
-    const IMMERSIVE_KEY = "zc.immersive";
 
     function stepOf(key) { return STEPS.find(step => step.key === key) || null; }
 
@@ -2608,7 +2600,7 @@ window.__ModuleLoader__.load({
       return matches;
     }
     function TopBar(props) {
-      const { project, runtime, onOpenSettings, onSelectProject, onNewProject, projects, narrow, immersive, onToggleImmersive, updateInfo, onOpenUpdate } = props || {};
+      const { project, runtime, onOpenSettings, onSelectProject, onNewProject, projects, narrow, updateInfo, onOpenUpdate } = props || {};
       const [menuOpen, setMenuOpen] = useState(false);
       const known = runtime !== null && runtime !== undefined;
       const ready = known && runtime.ready === true;
@@ -2634,10 +2626,6 @@ window.__ModuleLoader__.load({
           title: updateInfo && updateInfo.hasUpdate ? `发现新版本 ${updateInfo.remoteShort || ""}` : "检查插件更新",
           onClick: onOpenUpdate,
         }, updateInfo && updateInfo.hasUpdate ? `发现新版 ${updateInfo.remoteShort || ""}` : "检查更新"),
-        onToggleImmersive ? h(Button, {
-          variant: "default", zcId: "top.immersive", title: immersive ? "退出全屏（Esc）" : "全屏展开，遮挡左侧导航栏",
-          onClick: onToggleImmersive,
-        }, immersive ? "退出全屏" : "全屏展开") : null,
         h(Button, {
           variant: "default", className: known && !ready ? "zc-runtime--warn" : "", zcId: "top.runtime",
           title: known && !ready ? "点击打开设置里的运行环境页" : undefined,
@@ -2801,13 +2789,9 @@ window.__ModuleLoader__.load({
       const [dialog, setDialog] = useState(null);
       const [refreshToken, setRefreshToken] = useState(0);
       const [deleteBusy, setDeleteBusy] = useState(false);
-      const [immersive, setImmersive] = useState(() => readLocalStorage(IMMERSIVE_KEY) === "1");
       const [updateInfo, setUpdateInfo] = useState(null);
       const checkUpdate = useCallback(() => {
         api("plugin.checkUpdate", {}).then(info => { if (mountedRef.current && info) setUpdateInfo(info); }).catch(err => console.warn("[zhice] 检查更新失败：", err));
-      }, []);
-      const toggleImmersive = useCallback(() => {
-        setImmersive(prev => { const next = !prev; writeLocalStorage(IMMERSIVE_KEY, next ? "1" : ""); return next; });
       }, []);
       const narrow = useMediaQuery("(max-width: 899px)");
       const mountedRef = useRef(true);
@@ -2977,9 +2961,9 @@ window.__ModuleLoader__.load({
       if (boot.error) {
         return h("div", { className: "zc-app zc-app--single" }, h("main", { className: "zc-main zc-main--center" }, h(ErrorBox, { error: boot.error, onRetry: () => loadBootstrap() })), h(ToastViewport));
       }
-      const topbar = h(TopBar, { project, runtime: boot.runtime, projects: boot.projects, narrow, immersive, onToggleImmersive: toggleImmersive, updateInfo, onOpenUpdate: () => setDialog({ type: "pluginUpdate", payload: {} }), onSelectProject: selectProject, onNewProject: openNewProject, onOpenSettings: openSettings });
+      const topbar = h(TopBar, { project, runtime: boot.runtime, projects: boot.projects, narrow, updateInfo, onOpenUpdate: () => setDialog({ type: "pluginUpdate", payload: {} }), onSelectProject: selectProject, onNewProject: openNewProject, onOpenSettings: openSettings });
       const taskbar = activeTaskId ? h(TaskBarHost, { ctx, activeTaskId, onTaskSettled, onDismiss: handleTaskDismiss }) : null;
-      const appCls = `zc-app${immersive ? " zc-app--immersive" : ""}`;
+      const appCls = "zc-app";
       if (boot.projects.length === 0) {
         return h("div", { className: `${appCls} zc-app--single` }, topbar, h(LegacyBanner, { legacy: boot.legacy, onImported: () => loadBootstrap({ showLoading: false }), onDismiss: () => loadBootstrap({ showLoading: false }) }),
           h("main", { className: "zc-main" }, h(WelcomePage, { onNew: openNewProject, onCheckRuntime: () => openSettings("runtime") })), dialogView, h(ToastViewport));
