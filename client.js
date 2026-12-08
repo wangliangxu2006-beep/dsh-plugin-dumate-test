@@ -4271,7 +4271,7 @@ window.__ModuleLoader__.load({
       const [mode, setMode] = useState("fast");
       const [count, setCount] = useState(String(DESIGN_GENERATE_DEFAULT));
       const [focus, setFocus] = useState("");
-      const [overwrite, setOverwrite] = useState(false);
+      const [overwrite, setOverwrite] = useState(true);
       const [modelText, setModelText] = useState("宿主模型");
       const [busy, setBusy] = useState(false);
       const [error, setError] = useState("");
@@ -4281,7 +4281,7 @@ window.__ModuleLoader__.load({
         setMode("fast");
         setCount(String(DESIGN_GENERATE_DEFAULT));
         setFocus("");
-        setOverwrite(false);
+        setOverwrite(true);
         setError("");
         let cancelled = false;
         api("models.list").then(data => {
