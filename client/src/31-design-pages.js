@@ -231,8 +231,10 @@ function DesignPage(props) {
       const stageDesign = projectData && projectData.stages ? projectData.stages.design : null;
       const stageConfirmed = stageDesign && Number(stageDesign.confirmedVersion) ? Number(stageDesign.confirmedVersion) : 0;
       const casesConfirmed = casesData && Number(casesData.confirmedVersion) ? Number(casesData.confirmedVersion) : 0;
+      const stageRev = stageDesign && Number(stageDesign.confirmedRevision) ? Number(stageDesign.confirmedRevision) : 0;
+      const casesRev = casesData && Number(casesData.confirmedRevision) ? Number(casesData.confirmedRevision) : 0;
       const nextCases = casesData && Array.isArray(casesData.cases)
-        ? { version: Number(casesData.version) || 0, confirmedVersion: Math.max(stageConfirmed, casesConfirmed), cases: casesData.cases }
+        ? { version: Number(casesData.version) || 0, confirmedVersion: Math.max(stageConfirmed, casesConfirmed), confirmedRevision: Math.max(stageRev, casesRev), cases: casesData.cases }
         : EMPTY_DESIGN_CASES;
       setPages(nextPages);
       setCasesFile(nextCases);
@@ -367,10 +369,10 @@ function DesignPage(props) {
     setBusy(true);
     try {
       const result = await api("design.confirm", { projectId });
-      const confirmedNumber = result && Number(result.confirmedVersion) ? Number(result.confirmedVersion) : version;
+      const rev = (result && Number(result.confirmedRevision)) || ((casesFile && Number(casesFile.confirmedRevision)) || 0) + 1;
       await load();
       if (typeof onComplete === "function") onComplete();
-      showToast(`已定稿第 ${formatNumber(confirmedNumber)} 版`, { tone: "ok" });
+      showToast(`已定稿第 ${formatNumber(rev)} 版`, { tone: "ok" });
     } catch (requestError) {
       setError(requestError);
       showToast(apiErrorMessage(requestError), { tone: "err" });

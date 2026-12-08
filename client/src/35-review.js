@@ -158,9 +158,12 @@ function ReviewPage(props) {
       const stageDesign = projectData && projectData.stages ? projectData.stages.design : null;
       const stageConfirmed = stageDesign && Number(stageDesign.confirmedVersion) ? Number(stageDesign.confirmedVersion) : 0;
       const casesConfirmed = casesData && Number(casesData.confirmedVersion) ? Number(casesData.confirmedVersion) : 0;
+      const stageRev = stageDesign && Number(stageDesign.confirmedRevision) ? Number(stageDesign.confirmedRevision) : 0;
+      const casesRev = casesData && Number(casesData.confirmedRevision) ? Number(casesData.confirmedRevision) : 0;
       setCasesFile({
         version: Number(casesData && casesData.version) || 0,
         confirmedVersion: Math.max(stageConfirmed, casesConfirmed),
+        confirmedRevision: Math.max(stageRev, casesRev),
         cases: casesData && Array.isArray(casesData.cases) ? casesData.cases : [],
       });
       setPages(pagesData && Array.isArray(pagesData.pages) ? pagesData.pages : []);
@@ -230,6 +233,7 @@ function ReviewPage(props) {
   const validSteps = readyCaseIds.length;
   const version = Number(casesFile.version) || 0;
   const confirmedVersion = Number(casesFile.confirmedVersion) || 0;
+  const confirmedRevision = Number(casesFile.confirmedRevision) || (confirmedVersion > 0 ? 1 : 0);
   const confirmed = confirmedVersion > 0 && version === confirmedVersion;
   const gateBlocked = Boolean(gate) && reviewTextOf(gate.state) === "blocked";
   const gateFailed = gate && gate.apitestSummary ? Number(gate.apitestSummary.failed) || 0 : 0;
@@ -329,7 +333,7 @@ function ReviewPage(props) {
   return h(Fragment, null,
     h("section", { className: "zc-col", "aria-label": "评审", "data-zc-id": "review.page" },
       h("div", { className: "zc-row", "data-zc-id": "review.header" },
-        h("span", null, `用例第 ${formatNumber(version)} 版`),
+        h("span", null, confirmedRevision > 0 ? `用例已定稿第 ${formatNumber(confirmedRevision)} 版` : "用例尚未定稿"),
         h("span", { className: "zc-muted" }, `步骤已生成 ${formatNumber(validSteps)}/${formatNumber(included.length)}`),
         run
           ? h("span", { className: "zc-muted" }, `最近一次 ${formatTime(run.startedAt)}`)

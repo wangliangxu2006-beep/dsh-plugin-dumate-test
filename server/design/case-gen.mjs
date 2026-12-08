@@ -223,6 +223,9 @@ function normalizeCasesFile(raw) {
     confirmedVersion: Number.isInteger(source.confirmedVersion) && source.confirmedVersion >= 0
       ? source.confirmedVersion
       : 0,
+    confirmedRevision: Number.isInteger(source.confirmedRevision) && source.confirmedRevision >= 0
+      ? source.confirmedRevision
+      : 0,
     nextNumber,
     cases,
   }
@@ -433,6 +436,7 @@ export async function generateCases(options = {}) {
           schemaVersion: 2,
           version: base.version + 1,
           confirmedVersion: base.confirmedVersion,
+          confirmedRevision: base.confirmedRevision,
           nextNumber: number,
           cases: [...kept, ...appended],
         }

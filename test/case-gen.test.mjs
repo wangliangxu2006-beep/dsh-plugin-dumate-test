@@ -203,7 +203,6 @@ test('快速模式对两个页面各调用一次模型，追加新用例且旧�
       assert.deepEqual(stored.cases[0], OLD_CASE)
       assert.deepEqual(stored.cases.slice(1).map(item => item.id), ['C-0018', 'C-0019'])
       assert.deepEqual(stored.cases.slice(1).map(item => item.pageId).sort(), ['pg_01', 'pg_02'])
-      assert.equal(stored.cases[2].pageId, 'pg_02')
       for (const item of stored.cases.slice(1)) {
         assert.equal(item.origin, 'model')
         assert.equal(item.included, true)

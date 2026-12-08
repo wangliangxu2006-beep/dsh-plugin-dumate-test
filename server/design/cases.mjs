@@ -70,6 +70,7 @@ function normalizeCasesFile(raw) {
     schemaVersion: SCHEMA_VERSION,
     version: nonNegativeInt(source.version),
     confirmedVersion: nonNegativeInt(source.confirmedVersion),
+    confirmedRevision: nonNegativeInt(source.confirmedRevision),
     nextNumber: Math.max(storedNext, maxNumber + 1),
     cases,
   }
@@ -361,7 +362,12 @@ export async function updateCases(projectId, ops, options = {}) {
   if (ops.length > MAX_OPS) throw badInput(`一次最多提交 ${MAX_OPS} 项用例操作。`, '请分批修改后重试。')
   if (ops.length === 0) {
     const current = await readCases(projectId, { log })
-    return { version: current.version, cases: current.cases }
+    return {
+      version: current.version,
+      confirmedVersion: current.confirmedVersion,
+      confirmedRevision: current.confirmedRevision,
+      cases: current.cases,
+    }
   }
   const saved = await updateJson(casesFileOf(projectId), null, state => {
     const base = normalizeCasesFile(state)
@@ -369,7 +375,12 @@ export async function updateCases(projectId, ops, options = {}) {
     if (!result.changed) return base
     return { ...base, version: base.version + 1, nextNumber: result.nextNumber, cases: result.cases }
   }, { log })
-  return { version: saved.version, cases: saved.cases }
+  return {
+    version: saved.version,
+    confirmedVersion: saved.confirmedVersion,
+    confirmedRevision: saved.confirmedRevision,
+    cases: saved.cases,
+  }
 }
 
 /**
@@ -386,7 +397,9 @@ export async function confirmCases(projectId, options = {}) {
     if (included.length === 0) {
       throw badInput('至少要保留 1 条纳入评审的用例。', '请先勾选至少 1 条用例，再确认定稿。')
     }
-    return { ...base, confirmedVersion: base.version }
+    const needBump = base.confirmedVersion <= 0 || base.confirmedVersion !== base.version || base.confirmedRevision <= 0
+    const confirmedRevision = needBump ? base.confirmedRevision + 1 : base.confirmedRevision
+    return { ...base, confirmedVersion: base.version, confirmedRevision }
   }, { log })
   const confirmedAt = new Date().toISOString()
   try {
@@ -398,7 +411,12 @@ export async function confirmCases(projectId, options = {}) {
         ...current,
         stages: {
           ...stages,
-          design: { ...design, confirmedVersion: saved.confirmedVersion, confirmedAt },
+          design: {
+            ...design,
+            confirmedVersion: saved.confirmedVersion,
+            confirmedRevision: saved.confirmedRevision,
+            confirmedAt,
+          },
         },
       }
     }, { log })
@@ -410,7 +428,7 @@ export async function confirmCases(projectId, options = {}) {
       '请重新打开项目确认状态；如果仍不正确，请再次点击确认定稿。',
     )
   }
-  return { confirmedVersion: saved.confirmedVersion }
+  return { confirmedVersion: saved.confirmedVersion, confirmedRevision: saved.confirmedRevision }
 }
 
 /** design.updateCases / design.confirm 的路由处理器。 */

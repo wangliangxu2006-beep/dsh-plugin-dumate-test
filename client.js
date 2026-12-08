@@ -3944,8 +3944,10 @@ window.__ModuleLoader__.load({
           const stageDesign = projectData && projectData.stages ? projectData.stages.design : null;
           const stageConfirmed = stageDesign && Number(stageDesign.confirmedVersion) ? Number(stageDesign.confirmedVersion) : 0;
           const casesConfirmed = casesData && Number(casesData.confirmedVersion) ? Number(casesData.confirmedVersion) : 0;
+          const stageRev = stageDesign && Number(stageDesign.confirmedRevision) ? Number(stageDesign.confirmedRevision) : 0;
+          const casesRev = casesData && Number(casesData.confirmedRevision) ? Number(casesData.confirmedRevision) : 0;
           const nextCases = casesData && Array.isArray(casesData.cases)
-            ? { version: Number(casesData.version) || 0, confirmedVersion: Math.max(stageConfirmed, casesConfirmed), cases: casesData.cases }
+            ? { version: Number(casesData.version) || 0, confirmedVersion: Math.max(stageConfirmed, casesConfirmed), confirmedRevision: Math.max(stageRev, casesRev), cases: casesData.cases }
             : EMPTY_DESIGN_CASES;
           setPages(nextPages);
           setCasesFile(nextCases);
@@ -4080,10 +4082,10 @@ window.__ModuleLoader__.load({
         setBusy(true);
         try {
           const result = await api("design.confirm", { projectId });
-          const confirmedNumber = result && Number(result.confirmedVersion) ? Number(result.confirmedVersion) : version;
+          const rev = (result && Number(result.confirmedRevision)) || ((casesFile && Number(casesFile.confirmedRevision)) || 0) + 1;
           await load();
           if (typeof onComplete === "function") onComplete();
-          showToast(`已定稿第 ${formatNumber(confirmedNumber)} 版`, { tone: "ok" });
+          showToast(`已定稿第 ${formatNumber(rev)} 版`, { tone: "ok" });
         } catch (requestError) {
           setError(requestError);
           showToast(apiErrorMessage(requestError), { tone: "err" });
@@ -4454,10 +4456,9 @@ window.__ModuleLoader__.load({
       };
 
       const cases = casesFile && Array.isArray(casesFile.cases) ? casesFile.cases : [];
-      const version = casesFile && Number(casesFile.version) ? Number(casesFile.version) : 0;
-      const confirmedVersion = casesFile && Number(casesFile.confirmedVersion)
-        ? Number(casesFile.confirmedVersion)
-        : 0;
+      const version = (casesFile && Number(casesFile.version)) || 0;
+      const confirmedVersion = (casesFile && Number(casesFile.confirmedVersion)) || 0;
+      const confirmedRevision = (casesFile && Number(casesFile.confirmedRevision)) || (confirmedVersion > 0 ? 1 : 0);
       const includedCount = cases.filter(item => item && item.included === true).length;
       const confirmed = confirmedVersion > 0 && version === confirmedVersion;
       const selectedCount = caseSelection instanceof Set
@@ -4594,7 +4595,9 @@ window.__ModuleLoader__.load({
 
       const versionText = version === 0
         ? "还没有用例"
-        : `第 ${formatNumber(version)} 版 · ${confirmedVersion > 0 ? `已定稿第 ${formatNumber(confirmedVersion)} 版` : "还没有定稿"}`;
+        : (confirmed
+          ? `已定稿第 ${formatNumber(confirmedRevision || 1)} 版`
+          : (confirmedRevision > 0 ? `第 ${formatNumber(confirmedRevision)} 版有改动，待重新定稿` : "尚未定稿"));
       const generateDisabled = scanning || generating || selectedPages.length === 0;
       const generateReason = scanning ? "正在扫描页面，请稍候。" : (generating ? "正在生成用例，请稍候。" : "请先在左侧勾选至少 1 个页面。");
 
@@ -4650,7 +4653,7 @@ window.__ModuleLoader__.load({
           : null,
         !generating && confirmed
           ? h(Notice, { tone: "ok", zcId: "design.confirmed" },
-            `已定稿第 ${formatNumber(confirmedVersion)} 版，可以进入评审；定稿后再改用例需要重新定稿。`)
+            `已定稿第 ${formatNumber(confirmedRevision || 1)} 版，可以进入评审；定稿后再改用例需要重新定稿。`)
           : null,
         h("div", { className: "zc-cases-table-wrap" },
           h(DataTable, {
@@ -5817,9 +5820,12 @@ window.__ModuleLoader__.load({
           const stageDesign = projectData && projectData.stages ? projectData.stages.design : null;
           const stageConfirmed = stageDesign && Number(stageDesign.confirmedVersion) ? Number(stageDesign.confirmedVersion) : 0;
           const casesConfirmed = casesData && Number(casesData.confirmedVersion) ? Number(casesData.confirmedVersion) : 0;
+          const stageRev = stageDesign && Number(stageDesign.confirmedRevision) ? Number(stageDesign.confirmedRevision) : 0;
+          const casesRev = casesData && Number(casesData.confirmedRevision) ? Number(casesData.confirmedRevision) : 0;
           setCasesFile({
             version: Number(casesData && casesData.version) || 0,
             confirmedVersion: Math.max(stageConfirmed, casesConfirmed),
+            confirmedRevision: Math.max(stageRev, casesRev),
             cases: casesData && Array.isArray(casesData.cases) ? casesData.cases : [],
           });
           setPages(pagesData && Array.isArray(pagesData.pages) ? pagesData.pages : []);
@@ -5889,6 +5895,7 @@ window.__ModuleLoader__.load({
       const validSteps = readyCaseIds.length;
       const version = Number(casesFile.version) || 0;
       const confirmedVersion = Number(casesFile.confirmedVersion) || 0;
+      const confirmedRevision = Number(casesFile.confirmedRevision) || (confirmedVersion > 0 ? 1 : 0);
       const confirmed = confirmedVersion > 0 && version === confirmedVersion;
       const gateBlocked = Boolean(gate) && reviewTextOf(gate.state) === "blocked";
       const gateFailed = gate && gate.apitestSummary ? Number(gate.apitestSummary.failed) || 0 : 0;
@@ -5988,7 +5995,7 @@ window.__ModuleLoader__.load({
       return h(Fragment, null,
         h("section", { className: "zc-col", "aria-label": "评审", "data-zc-id": "review.page" },
           h("div", { className: "zc-row", "data-zc-id": "review.header" },
-            h("span", null, `用例第 ${formatNumber(version)} 版`),
+            h("span", null, confirmedRevision > 0 ? `用例已定稿第 ${formatNumber(confirmedRevision)} 版` : "用例尚未定稿"),
             h("span", { className: "zc-muted" }, `步骤已生成 ${formatNumber(validSteps)}/${formatNumber(included.length)}`),
             run
               ? h("span", { className: "zc-muted" }, `最近一次 ${formatTime(run.startedAt)}`)

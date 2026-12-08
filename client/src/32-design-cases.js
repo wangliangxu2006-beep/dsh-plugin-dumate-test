@@ -244,10 +244,9 @@ function CasesPanel(props) {
   };
 
   const cases = casesFile && Array.isArray(casesFile.cases) ? casesFile.cases : [];
-  const version = casesFile && Number(casesFile.version) ? Number(casesFile.version) : 0;
-  const confirmedVersion = casesFile && Number(casesFile.confirmedVersion)
-    ? Number(casesFile.confirmedVersion)
-    : 0;
+  const version = (casesFile && Number(casesFile.version)) || 0;
+  const confirmedVersion = (casesFile && Number(casesFile.confirmedVersion)) || 0;
+  const confirmedRevision = (casesFile && Number(casesFile.confirmedRevision)) || (confirmedVersion > 0 ? 1 : 0);
   const includedCount = cases.filter(item => item && item.included === true).length;
   const confirmed = confirmedVersion > 0 && version === confirmedVersion;
   const selectedCount = caseSelection instanceof Set
@@ -384,7 +383,9 @@ function CasesPanel(props) {
 
   const versionText = version === 0
     ? "还没有用例"
-    : `第 ${formatNumber(version)} 版 · ${confirmedVersion > 0 ? `已定稿第 ${formatNumber(confirmedVersion)} 版` : "还没有定稿"}`;
+    : (confirmed
+      ? `已定稿第 ${formatNumber(confirmedRevision || 1)} 版`
+      : (confirmedRevision > 0 ? `第 ${formatNumber(confirmedRevision)} 版有改动，待重新定稿` : "尚未定稿"));
   const generateDisabled = scanning || generating || selectedPages.length === 0;
   const generateReason = scanning ? "正在扫描页面，请稍候。" : (generating ? "正在生成用例，请稍候。" : "请先在左侧勾选至少 1 个页面。");
 
@@ -440,7 +441,7 @@ function CasesPanel(props) {
       : null,
     !generating && confirmed
       ? h(Notice, { tone: "ok", zcId: "design.confirmed" },
-        `已定稿第 ${formatNumber(confirmedVersion)} 版，可以进入评审；定稿后再改用例需要重新定稿。`)
+        `已定稿第 ${formatNumber(confirmedRevision || 1)} 版，可以进入评审；定稿后再改用例需要重新定稿。`)
       : null,
     h("div", { className: "zc-cases-table-wrap" },
       h(DataTable, {
