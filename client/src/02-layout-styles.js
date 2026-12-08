@@ -24,8 +24,8 @@ var ZC_LAYOUT_CSS = `
   position: fixed;
   inset: 0;
   z-index: 900;
-  width: 100vw;
-  height: 100vh;
+  width: auto;
+  height: auto;
 }
 .zc-legacy-banner {
   grid-area: banner;
