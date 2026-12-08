@@ -3,7 +3,7 @@
 // 只记录录制器真实交回的结果，没有结果绝不写 passed（R2）；错误一律转成用户可见的结论或抛 AppError（R3）。
 import { randomBytes } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { readdir } from 'node:fs/promises'
+import { cp, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import { AppError } from '../errors.mjs'
@@ -231,27 +231,26 @@ export async function runReview({ projectId, caseIds, deps, ctl } = {}) {
   const caseById = new Map(allCases.map(item => [item.id, item]))
   const stepItems = isPlainObject(stepsFile.items) ? stepsFile.items : {}
 
-  let prevResults = null
+  let prevResults = null; let prevRunId = ''
   if (allCases.some(item => item.included === true && !targetSet.has(item.id))) {
     try {
       const prev = await getRun(projectId, '', { log })
       if (prev && countOf(prev.casesVersion) === countOf(casesFile.version) && isPlainObject(prev.results)) {
-        prevResults = prev.results
+        prevResults = prev.results; prevRunId = textOf(prev.id)
       }
-    } catch (error) {
-      await log.debug('review', `局部重跑未找到可继承的旧运行记录：${describeError(error)}`)
-    }
+    } catch (error) { await log.debug('review', `局部重跑未找到可继承的旧运行记录：${describeError(error)}`) }
   }
-
   const results = {}
   for (const caseId of targetIds) results[caseId] = resultOf('running')
   for (const item of allCases) {
     if (targetSet.has(item.id)) continue
     if (item.included === true && prevResults && isPlainObject(prevResults[item.id])) {
       results[item.id] = prevResults[item.id]
-    } else {
-      results[item.id] = resultOf('skipped', { reason: '未纳入评审' })
-    }
+      const srcEv = prevRunId ? join(runDirOf(projectId, prevRunId), 'evidence', item.id) : ''
+      if (srcEv && existsSync(srcEv)) {
+        try { await cp(srcEv, join(runDir, 'evidence', item.id), { recursive: true, force: true }) } catch (err) { await log.debug('review', `复制继承证据失败：${describeError(err)}`) }
+      }
+    } else { results[item.id] = resultOf('skipped', { reason: '未纳入评审' }) }
   }
 
   const initialRecord = {
