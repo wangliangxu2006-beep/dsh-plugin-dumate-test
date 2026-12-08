@@ -231,11 +231,27 @@ export async function runReview({ projectId, caseIds, deps, ctl } = {}) {
   const caseById = new Map(allCases.map(item => [item.id, item]))
   const stepItems = isPlainObject(stepsFile.items) ? stepsFile.items : {}
 
+  let prevResults = null
+  if (allCases.some(item => item.included === true && !targetSet.has(item.id))) {
+    try {
+      const prev = await getRun(projectId, '', { log })
+      if (prev && countOf(prev.casesVersion) === countOf(casesFile.version) && isPlainObject(prev.results)) {
+        prevResults = prev.results
+      }
+    } catch (error) {
+      await log.debug('review', `局部重跑未找到可继承的旧运行记录：${describeError(error)}`)
+    }
+  }
+
   const results = {}
   for (const caseId of targetIds) results[caseId] = resultOf('running')
   for (const item of allCases) {
     if (targetSet.has(item.id)) continue
-    results[item.id] = resultOf('skipped', { reason: '未纳入评审' })
+    if (item.included === true && prevResults && isPlainObject(prevResults[item.id])) {
+      results[item.id] = prevResults[item.id]
+    } else {
+      results[item.id] = resultOf('skipped', { reason: '未纳入评审' })
+    }
   }
 
   const initialRecord = {
@@ -250,7 +266,7 @@ export async function runReview({ projectId, caseIds, deps, ctl } = {}) {
       reachable: true,
     },
     casesVersion: countOf(casesFile.version),
-    summary: summarize({}),
+    summary: summarize(results),
     results,
   }
   await writeJson(runFile, initialRecord, { log })
