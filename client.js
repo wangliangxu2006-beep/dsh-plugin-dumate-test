@@ -2749,12 +2749,12 @@ window.__ModuleLoader__.load({
       const Actions = typeof STEP_ACTIONS[step.key] === "function" ? STEP_ACTIONS[step.key] : null;
       const showNotice = Boolean(project) && ((status === "locked" && step.key !== "apitest") || status === "stale");
       return h("section", { className: "zc-workspace", "aria-label": step.label },
-        h("div", { className: "zc-workspace__head" },
+        step.key !== "design" ? h("div", { className: "zc-workspace__head" },
           h("div", { className: "zc-workspace__heading" },
             h("h1", { className: "zc-workspace__title" }, step.label),
             h("p", { className: "zc-workspace__desc zc-muted" }, STEP_DESCRIPTIONS[step.key] || "")),
           h("div", { className: "zc-workspace__actions" },
-            Actions ? h(Actions, { project, step, openTask, onNavigateStep, onOpenSettings }) : null)),
+            Actions ? h(Actions, { project, step, openTask, onNavigateStep, onOpenSettings }) : null)) : null,
         showNotice ? stageNotice(step, status, onNavigateStep) : null,
         h("div", { className: "zc-workspace__body" },
           Page ? h(Page, {
@@ -4142,7 +4142,7 @@ window.__ModuleLoader__.load({
         onReload: load, onOpenEditor: openEditor, openTask, ctx, error: error || generateHook.error,
         generateOpen, onOpenGenerate: openGenerate, onCloseGenerate: () => setGenerateOpen(false),
         onGenerateStarted: startGenerate, generateTask, generateError: taskErrorOf(generateTask, "用例生成失败。"),
-        scanning, pageCount: pages.length,
+        scanning, pageCount: pages.length, onConfirmDesign: confirmDesign, onNavigateStep,
       };
 
       return h(Fragment, null,
@@ -4406,7 +4406,7 @@ window.__ModuleLoader__.load({
       const {
         project, pages, casesFile, selectedPageIds, caseSelection, setCaseSelection,
         filters, setFilters, onReload, onOpenEditor, generateOpen, onOpenGenerate,
-        onCloseGenerate, onGenerateStarted, generateTask, generateError, scanning, pageCount,
+        onCloseGenerate, onGenerateStarted, generateTask, generateError, scanning, pageCount, onConfirmDesign, onNavigateStep,
       } = props || {};
       const projectId = project && project.id ? project.id : "";
       const [busy, setBusy] = useState(false);
@@ -4592,11 +4592,7 @@ window.__ModuleLoader__.load({
         ? "还没有用例"
         : `第 ${formatNumber(version)} 版 · ${confirmedVersion > 0 ? `已定稿第 ${formatNumber(confirmedVersion)} 版` : "还没有定稿"}`;
       const generateDisabled = scanning || generating || selectedPages.length === 0;
-      const generateReason = scanning
-        ? "正在扫描页面，请稍候。"
-        : generating
-          ? "正在生成用例，请稍候。"
-          : "请先在左侧勾选至少 1 个页面。";
+      const generateReason = scanning ? "正在扫描页面，请稍候。" : (generating ? "正在生成用例，请稍候。" : "请先在左侧勾选至少 1 个页面。");
 
       return h("section", { className: "zc-col", style: DESIGN_PANEL_STYLE, "aria-label": "用例列表" },
         h("div", { className: "zc-row" },
@@ -4604,8 +4600,16 @@ window.__ModuleLoader__.load({
           h("span", { className: "zc-muted" }, versionText),
           h("span", { className: "zc-spacer" }),
           h(Button, {
+            variant: cases.length === 0 ? "primary" : "default",
             zcId: "design.generate", disabled: generateDisabled, disabledReason: generateReason, onClick: onOpenGenerate,
           }, generating ? "生成中…" : "生成用例…"),
+          cases.length > 0 ? (confirmed
+            ? h(Button, { variant: "primary", zcId: "design.goReview", onClick: () => onNavigateStep && onNavigateStep("review") }, "去评审")
+            : h(Button, {
+              variant: "primary", zcId: "design.confirm", disabled: busy || includedCount === 0,
+              disabledReason: includedCount === 0 ? "至少保留 1 条纳入评审的用例后才能定稿。" : "正在处理其它操作，请稍候。",
+              onClick: onConfirmDesign,
+            }, "确认定稿")) : null,
           h(Button, { zcId: "design.addCase", onClick: () => onOpenEditor(null) }, "+ 新增"),
           h(Button, {
             zcId: "design.importTemplate",

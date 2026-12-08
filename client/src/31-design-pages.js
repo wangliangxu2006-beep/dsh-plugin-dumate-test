@@ -432,7 +432,7 @@ function DesignPage(props) {
     onReload: load, onOpenEditor: openEditor, openTask, ctx, error: error || generateHook.error,
     generateOpen, onOpenGenerate: openGenerate, onCloseGenerate: () => setGenerateOpen(false),
     onGenerateStarted: startGenerate, generateTask, generateError: taskErrorOf(generateTask, "用例生成失败。"),
-    scanning, pageCount: pages.length,
+    scanning, pageCount: pages.length, onConfirmDesign: confirmDesign, onNavigateStep,
   };
 
   return h(Fragment, null,

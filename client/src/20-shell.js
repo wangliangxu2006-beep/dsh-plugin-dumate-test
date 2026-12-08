@@ -243,12 +243,12 @@ function Workspace(props) {
   const Actions = typeof STEP_ACTIONS[step.key] === "function" ? STEP_ACTIONS[step.key] : null;
   const showNotice = Boolean(project) && ((status === "locked" && step.key !== "apitest") || status === "stale");
   return h("section", { className: "zc-workspace", "aria-label": step.label },
-    h("div", { className: "zc-workspace__head" },
+    step.key !== "design" ? h("div", { className: "zc-workspace__head" },
       h("div", { className: "zc-workspace__heading" },
         h("h1", { className: "zc-workspace__title" }, step.label),
         h("p", { className: "zc-workspace__desc zc-muted" }, STEP_DESCRIPTIONS[step.key] || "")),
       h("div", { className: "zc-workspace__actions" },
-        Actions ? h(Actions, { project, step, openTask, onNavigateStep, onOpenSettings }) : null)),
+        Actions ? h(Actions, { project, step, openTask, onNavigateStep, onOpenSettings }) : null)) : null,
     showNotice ? stageNotice(step, status, onNavigateStep) : null,
     h("div", { className: "zc-workspace__body" },
       Page ? h(Page, {
