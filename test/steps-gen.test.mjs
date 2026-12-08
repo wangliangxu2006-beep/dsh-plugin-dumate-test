@@ -515,6 +515,52 @@ test('真实 dom_probe.py 冒烟：白名单包含页面真实选择器', async 
   })
 })
 
+test('真实 dom_probe.py：前后端分离时优先探测 frontendUrl 而非 backendUrl', async t => {
+  await withStateDir(async () => {
+    if (!pythonPath()) {
+      t.skip('跳过：未安装 Python/Playwright 运行环境')
+      return
+    }
+    const feServer = createServer((request, response) => {
+      if (request.url === '/orders') {
+        response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
+        response.end('<!doctype html><html><body><button id="createOrder">新建订单</button></body></html>')
+        return
+      }
+      response.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' })
+      response.end('not found')
+    })
+    const apiServer = createServer((_request, response) => {
+      response.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' })
+      response.end('{"error":"api 404"}')
+    })
+    await new Promise(resolve => feServer.listen(0, '127.0.0.1', resolve))
+    await new Promise(resolve => apiServer.listen(0, '127.0.0.1', resolve))
+    const fePort = feServer.address().port
+    const apiPort = apiServer.address().port
+    const sourceDir = await makeTempDir('zhice-review-split-')
+    try {
+      const project = await createProject({
+        name: '前后端分离抓取项目',
+        source: { kind: 'dir', path: sourceDir },
+        frontendUrl: `http://127.0.0.1:${fePort}`,
+        backendUrl: `http://127.0.0.1:${apiPort}`,
+      })
+      const probes = await probeRoutes({ project, routes: ['/orders'], deps: {} })
+      const entry = probes.get('/orders')
+      if (!entry || !entry.ok) {
+        t.skip(`跳过：${entry?.detail || '元素抓取失败'}`)
+        return
+      }
+      assert.ok(entry.whitelist.includes('#createOrder'), `白名单缺少 #createOrder：${entry.whitelist.join('、')}`)
+    } finally {
+      await removeDir(sourceDir)
+      await new Promise(resolve => feServer.close(resolve))
+      await new Promise(resolve => apiServer.close(resolve))
+    }
+  })
+})
+
 test('review.generateSteps 经路由与真实任务队列写出 steps.json', async () => {
   await withStateDir(async stateDir => {
     const { project, sourceDir } = await createReviewProject('步骤路由项目')

@@ -256,7 +256,7 @@ def main():
 
     from playwright.sync_api import sync_playwright
 
-    origin = _origin_of(login_base_url or base_url)
+    origin = _origin_of(base_url or login_base_url)
     out = {"ok": True, "loggedIn": False, "loginDetail": "", "routes": {}}
     try:
         with sync_playwright() as pw:
