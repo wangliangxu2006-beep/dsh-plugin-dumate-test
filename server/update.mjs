@@ -77,8 +77,10 @@ export async function checkPluginUpdate(options = {}) {
   const pkg = await readLocalPkg()
   const localVersion = typeof pkg.version === 'string' ? pkg.version : '0.0.0'
   const gitSha = await readLocalGitSha()
+  const resolvedMatch = typeof pkg._resolved === 'string' ? pkg._resolved.match(/#([0-9a-f]{7,40})$/i) : null
+  const resolvedSha = resolvedMatch ? resolvedMatch[1] : ''
   const state = await readJson(updateStatePath(), null, { log: defaultLog })
-  const localSha = gitSha || (typeof pkg.gitHead === 'string' ? pkg.gitHead : '') || (typeof state?.installedSha === 'string' ? state.installedSha : '')
+  const localSha = gitSha || (typeof pkg.gitHead === 'string' ? pkg.gitHead : '') || resolvedSha || (typeof state?.installedSha === 'string' ? state.installedSha : '')
   const isGitRepo = existsSync(join(PLUGIN_ROOT, '.git'))
   const profileDir = isGitRepo ? '' : await findProfileDir()
 
@@ -165,15 +167,21 @@ export async function applyPluginUpdate(options = {}) {
       `请在 DeepSeek Harness 插件管理里卸载后重新安装 ${GITHUB_SPEC}。`,
     )
   }
-  const cmd = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm'
-  const res = await run(cmd, ['add', GITHUB_SPEC], { cwd: profileDir, timeoutMs: UPDATE_TIMEOUT_MS })
+  const pnpmCmd = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm'
+  const npmCmd = process.platform === 'win32' ? 'npm.cmd' : 'npm'
+  let methodUsed = 'pnpm'
+  let res = await run(pnpmCmd, ['add', GITHUB_SPEC], { cwd: profileDir, timeoutMs: UPDATE_TIMEOUT_MS }).catch(err => ({ code: 1, stderr: describeError(err), stdout: '' }))
   if (res.code !== 0) {
-    const detail = String(res.stderr || res.stdout || '').trim()
-    throw new AppError(
-      'BAD_INPUT',
-      `安装新版插件失败：${detail || `退出码 ${res.code}`}`,
-      '请确认本机已安装 pnpm 且能正常访问 GitHub。',
-    )
+    const npmRes = await run(npmCmd, ['install', '--no-audit', '--no-fund', GITHUB_SPEC], { cwd: profileDir, timeoutMs: UPDATE_TIMEOUT_MS }).catch(err => ({ code: 1, stderr: describeError(err), stdout: '' }))
+    if (npmRes.code === 0) { res = npmRes; methodUsed = 'npm' }
+    else {
+      const detail = String(npmRes.stderr || npmRes.stdout || res.stderr || res.stdout || '').trim()
+      throw new AppError(
+        'BAD_INPUT',
+        `安装新版插件失败：${detail || `退出码 ${npmRes.code}`}`,
+        '请确认本机已安装 pnpm 或 npm，且能正常访问 GitHub。',
+      )
+    }
   }
   const latest = await checkPluginUpdate({ force: true, fetchImpl: options.fetchImpl })
   if (latest.remoteSha) {
@@ -183,7 +191,7 @@ export async function applyPluginUpdate(options = {}) {
   cachedAt = 0
   return {
     ok: true,
-    method: 'pnpm',
+    method: methodUsed,
     sha: latest.remoteShort || '',
     message: '已拉取并安装最新版本，请重启 DeepSeek Harness 以加载新版。',
   }

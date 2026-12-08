@@ -485,10 +485,11 @@ function PluginUpdateDialog(props) {
     } catch (err) { setError(err); }
     finally { setBusy(false); }
   };
+  const canUpdateNow = (data.hasUpdate || (!data.localShort && data.canAutoUpdate)) && !doneMsg;
   const footer = h(Fragment, null,
     h(Button, { zcId: "update.recheck", disabled: busy || checking, disabledReason: "正在检查更新。", onClick: recheck }, checking ? "检查中…" : "重新检查"),
     h(Button, { onClick: onClose, disabled: busy, disabledReason: "正在更新。" }, "关闭"),
-    data.hasUpdate && !doneMsg ? h(Button, { variant: "primary", zcId: "update.apply", disabled: busy, disabledReason: "正在拉取更新。", onClick: apply }, busy ? "更新中…" : "立即更新") : null);
+    canUpdateNow ? h(Button, { variant: "primary", zcId: "update.apply", disabled: busy, disabledReason: "正在拉取更新。", onClick: apply }, busy ? "更新中…" : "立即更新") : null);
   return h(Dialog, { open: Boolean(open), title: "插件版本更新", onClose: busy ? undefined : onClose, width: 520, footer, zcId: "update" },
     error ? h(ErrorBox, { error, zcId: "update.error" }) : null,
     doneMsg ? h(Notice, { tone: "ok", title: "更新完成", zcId: "update.done" }, doneMsg) : null,
