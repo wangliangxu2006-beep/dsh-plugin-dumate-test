@@ -452,6 +452,7 @@ export async function buildReport({ projectId, runId, withAi = false, deps = {} 
     omittedEvidence: evidence.omitted,
   })
   await writeFile(join(reportDir, 'report.html'), html, 'utf8')
+  if (typeof context.ctl?.progress === 'function') context.ctl.progress(1, reportId)
   if (typeof context.ctl?.setResultRef === 'function') context.ctl.setResultRef(`reports/${reportId}`)
   return report
 }

@@ -228,6 +228,10 @@ function ReportPage(props) {
     return () => { REPORT_ACTIONS.openGenerate = null; REPORT_ACTIONS.export = null; };
   }, [openGenerate]);
 
+  const safePreviewHtml = useMemo(
+    () => (preview.html ? preview.html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "") : ""),
+    [preview.html],
+  );
   const generateDisabledReason = !latestRun ? "至少有一次评审运行后才能生成报告。" : (loading ? "正在读取报告列表，请稍候。" : "");
   const rows = reports.map(report => h("div", { key: report.id, className: "zc-row", "data-zc-id": "report.row" },
     h("span", null, formatTime(report.generatedAt)),
@@ -275,7 +279,7 @@ function ReportPage(props) {
             : null,
           !preview.loading && !preview.error
             ? h("iframe", {
-              sandbox: "", srcDoc: preview.html, title: "报告预览", className: "zc-report-preview",
+              sandbox: "", srcDoc: safePreviewHtml, title: "报告预览", className: "zc-report-preview",
               style: { width: "-webkit-fill-available", height: "560px", border: "1px solid var(--zc-border-2)", background: "var(--zc-surface)" },
             })
             : null,
@@ -304,7 +308,7 @@ function ReportPage(props) {
     preview.loading ? h("p", { className: "zc-muted" }, "正在读取报告预览…") : null,
     preview.error ? h(ErrorBox, { error: preview.error, onRetry: () => setPreviewToken(v => v + 1) }) : null,
     !preview.loading && !preview.error ? h("iframe", {
-      sandbox: "", srcDoc: preview.html, title: "报告弹窗预览",
+      sandbox: "", srcDoc: safePreviewHtml, title: "报告弹窗预览",
       style: { width: "-webkit-fill-available", height: "70vh", border: "1px solid var(--zc-border-2)", background: "var(--zc-surface)" },
     }) : null));
 }

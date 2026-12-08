@@ -327,6 +327,10 @@ export function summarizeProject(project, data) {
       failed: Math.max(0, numberOr(runSummary.failed, 0)),
     }
   }
+  const report = latestReport(data?.reports)
+  if (report && Number.isFinite(report.passRate)) {
+    summary.lastReport = { passRate: report.passRate, reportId: report.reportId || '' }
+  }
   return summary
 }
 

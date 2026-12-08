@@ -71,8 +71,8 @@ function stageSummaryText(project) {
     if (found) break;
   }
   if (!found && STEPS.every(step => stageStatusOf(project, step.key) === "locked")) text = "配置 待开始";
-  const lastReview = project && project.lastReview;
-  if (lastReview) text = `${text} · 通过率 ${formatPassRate(lastReview.passRate)}`;
+  const rateSource = (project && project.lastReport) || (project && project.lastReview);
+  if (rateSource) text = `${text} · 通过率 ${formatPassRate(rateSource.passRate)}`;
   return text;
 }
 

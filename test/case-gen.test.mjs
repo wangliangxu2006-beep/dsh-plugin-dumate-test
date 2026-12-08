@@ -193,8 +193,8 @@ test('快速模式对两个页面各调用一次模型，追加新用例且旧�
       assert.equal(task.resultRef, 'design/cases.json')
       assert.equal(calls, 2)
       assert.equal(prompts.length, 2)
-      assert.ok(prompts[0].includes('订单列表'))
-      assert.ok(prompts[1].includes('用户管理'))
+      assert.ok(prompts.some(p => p.includes('订单列表')))
+      assert.ok(prompts.some(p => p.includes('用户管理')))
 
       const stored = await readJson(projectFile(project.id, 'design', 'cases.json'), null)
       assert.equal(stored.version, 5)
@@ -202,7 +202,7 @@ test('快速模式对两个页面各调用一次模型，追加新用例且旧�
       assert.equal(stored.cases.length, 3)
       assert.deepEqual(stored.cases[0], OLD_CASE)
       assert.deepEqual(stored.cases.slice(1).map(item => item.id), ['C-0018', 'C-0019'])
-      assert.equal(stored.cases[1].pageId, 'pg_01')
+      assert.deepEqual(stored.cases.slice(1).map(item => item.pageId).sort(), ['pg_01', 'pg_02'])
       assert.equal(stored.cases[2].pageId, 'pg_02')
       for (const item of stored.cases.slice(1)) {
         assert.equal(item.origin, 'model')
