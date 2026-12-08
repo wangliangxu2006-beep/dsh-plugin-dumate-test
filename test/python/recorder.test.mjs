@@ -586,3 +586,105 @@ test('证据目录 PNG 数量等于有截图的步骤数且没有重复内容', 
     await removeDir(dir)
   }
 })
+
+test('SPA 表单自动登录：login.path 为空时命中前端 /auth/login 并识别 localStorage token', async t => {
+  if (skipIfNoEnv(t)) return
+  const feServer = createServer((req, res) => {
+    if (req.url === '/auth/login') {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
+      res.end('<!doctype html><html><body><div id="mount"></div><script>'
+        + 'setTimeout(()=>{document.getElementById("mount").innerHTML=`<form id="f"><input type="email" id="e"><input type="password" id="p"><button type="submit" id="s">Login</button></form>`;'
+        + 'document.getElementById("f").onsubmit=(ev)=>{ev.preventDefault();localStorage.setItem("auth-token","tok123");location.href="/account";};},120);'
+        + '</script></body></html>')
+      return
+    }
+    if (req.url === '/account') {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
+      res.end('<!doctype html><html><body><h1 id="acct">账户主页</h1></body></html>')
+      return
+    }
+    res.writeHead(404, { 'Content-Type': 'text/plain' })
+    res.end('not found')
+  })
+  const apiServer = createServer((_req, res) => {
+    res.writeHead(404, { 'Content-Type': 'application/json' })
+    res.end('{"error":"not found"}')
+  })
+  await new Promise(r => feServer.listen(0, '127.0.0.1', r))
+  await new Promise(r => apiServer.listen(0, '127.0.0.1', r))
+  const feUrl = `http://127.0.0.1:${feServer.address().port}`
+  const apiUrl = `http://127.0.0.1:${apiServer.address().port}`
+  const dir = await makeTempDir('zhice-rec-spa-')
+  try {
+    const evidenceDir = join(dir, 'C-SPA')
+    const payload = buildPayload(evidenceDir, {
+      id: 'C-SPA',
+      steps: [{ op: 'goto', path: '/account', label: '打开账户' }, { op: 'expect_visible', selector: '#acct', label: '可见' }],
+    }, {
+      baseUrl: feUrl,
+      login: { auto: true, path: '', mode: 'json', baseUrl: apiUrl, apiBaseUrl: apiUrl, username: 'u@example.com', password: PASSWORD },
+    })
+    const { result, text } = await runRecorder(payload)
+    const output = parseResult(result, text)
+    assert.deepEqual(output.steps.map(s => s.status), ['ok', 'ok'])
+    const logText = await readFile(join(evidenceDir, 'log.txt'), 'utf8')
+    assert.ok(logText.includes('自动登录成功'), `日志应记录自动登录成功：${logText}`)
+    assert.equal(logText.includes(PASSWORD), false)
+  } finally {
+    await removeDir(dir)
+    await new Promise(r => feServer.close(r))
+    await new Promise(r => apiServer.close(r))
+  }
+})
+
+test('接口兜底自动登录：username 失败后自动重试 email 字段并命中 /users/login', async t => {
+  if (skipIfNoEnv(t)) return
+  const feServer = createServer((req, res) => {
+    res.writeHead(req.url === '/' ? 200 : 404, { 'Content-Type': 'text/html; charset=utf-8' })
+    res.end('<!doctype html><html><body><div id="home">Home</div></body></html>')
+  })
+  const apiServer = createServer((req, res) => {
+    if (req.method === 'POST' && req.url === '/users/login') {
+      let body = ''
+      req.on('data', chunk => { body += chunk })
+      req.on('end', () => {
+        const parsed = JSON.parse(body || '{}')
+        if (parsed.email === 'u@example.com' && parsed.password === PASSWORD) {
+          res.writeHead(200, { 'Content-Type': 'application/json' })
+          res.end('{"access_token":"jwt-ok"}')
+          return
+        }
+        res.writeHead(400, { 'Content-Type': 'application/json' })
+        res.end('{"error":"Invalid login request"}')
+      })
+      return
+    }
+    res.writeHead(404, { 'Content-Type': 'application/json' })
+    res.end('{"error":"not found"}')
+  })
+  await new Promise(r => feServer.listen(0, '127.0.0.1', r))
+  await new Promise(r => apiServer.listen(0, '127.0.0.1', r))
+  const feUrl = `http://127.0.0.1:${feServer.address().port}`
+  const apiUrl = `http://127.0.0.1:${apiServer.address().port}`
+  const dir = await makeTempDir('zhice-rec-api-')
+  try {
+    const evidenceDir = join(dir, 'C-API')
+    const payload = buildPayload(evidenceDir, {
+      id: 'C-API',
+      steps: [{ op: 'goto', path: '/', label: '打开首页' }, { op: 'expect_visible', selector: '#home', label: '可见' }],
+    }, {
+      baseUrl: feUrl,
+      login: { auto: true, path: '', mode: 'json', baseUrl: feUrl, apiBaseUrl: apiUrl, username: 'u@example.com', password: PASSWORD },
+    })
+    const { result, text } = await runRecorder(payload)
+    const output = parseResult(result, text)
+    assert.deepEqual(output.steps.map(s => s.status), ['ok', 'ok'])
+    const logText = await readFile(join(evidenceDir, 'log.txt'), 'utf8')
+    assert.ok(logText.includes('自动登录成功'), `日志应记录自动登录成功：${logText}`)
+    assert.equal(logText.includes(PASSWORD), false)
+  } finally {
+    await removeDir(dir)
+    await new Promise(r => feServer.close(r))
+    await new Promise(r => apiServer.close(r))
+  }
+})

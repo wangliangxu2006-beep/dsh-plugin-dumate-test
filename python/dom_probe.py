@@ -73,7 +73,10 @@ COLLECT_JS = r"""
       classCount[c] = (classCount[c] || 0) + 1;
     });
   };
-  document.querySelectorAll('*').forEach((el) => bump(el.getAttribute('class')));
+  document.querySelectorAll('*').forEach((el) => {
+    if (!isVisible(el) || inChrome(el) || (el.closest && el.closest('svg'))) return;
+    bump(el.getAttribute('class'));
+  });
   document.querySelectorAll('input, textarea').forEach((el) => {
     if (!isVisible(el) || inChrome(el)) return;
     out.inputs.push({
@@ -175,9 +178,14 @@ def _selector_candidates(elements):
     for el in elements.get("buttons", []):
         if el.get("id"):
             add("#" + el["id"])
+        tag = el.get("tag") or "button"
         text = el.get("text") or ""
-        if text:
-            add("%s:has-text('%s')" % (el.get("tag") or "button", text))
+        if tag == "input" and (el.get("type") or "").lower() == "submit":
+            add("input[type='submit']")
+            if text:
+                add("input[value='%s']" % text)
+        elif text:
+            add("%s:has-text('%s')" % (tag, text))
         add_class(el.get("cls"))
     for el in elements.get("containers", []):
         if el.get("id"):
@@ -193,10 +201,50 @@ def _selector_candidates(elements):
             add("a:has-text('%s')" % text)
             link_text_count += 1
         add_class(el.get("cls"))
+    add("body")
     for c in elements.get("classes", []):
         if c.get("count", 0) >= 1:
             add_class(c.get("name"))
-    return out[:45]
+    return out[:75]
+
+
+def _merge_elements(base, extra):
+    merged = {}
+    for key in ("inputs", "selects", "buttons", "links", "containers", "classes"):
+        merged[key] = list(base.get(key) or []) + list(extra.get(key) or [])
+    return merged
+
+
+def _child_probe_paths(path, elements):
+    prefix = path.rstrip("/") + "/"
+    seen = set()
+    out = []
+    if path.rstrip("/") == "/auth":
+        seen.add("/auth/login")
+        out.append("/auth/login")
+    for el in (elements.get("links") or []):
+        href = str(el.get("href") or "").strip()
+        if not href.startswith(prefix):
+            continue
+        sub = href.split("?", 1)[0].split("#", 1)[0].rstrip("/")
+        if sub and sub != path.rstrip("/") and sub not in seen:
+            seen.add(sub)
+            out.append(sub)
+        if len(out) >= 3:
+            break
+    return out
+
+
+def _collect_page_elements(page, timeout_ms=3000):
+    try:
+        page.wait_for_load_state("networkidle", timeout=timeout_ms)
+    except Exception:
+        pass
+    page.wait_for_timeout(350)
+    try:
+        return page.evaluate(COLLECT_JS) or {}, ""
+    except Exception as exc:
+        return {}, "collect_failed: %s" % str(exc)[:120]
 
 
 def _probe_routes(page, origin, routes, per_route_timeout=12000):
@@ -208,16 +256,26 @@ def _probe_routes(page, origin, routes, per_route_timeout=12000):
         try:
             resp = page.goto(url, wait_until="domcontentloaded", timeout=per_route_timeout)
             entry["status"] = int(resp.status) if resp else 0
-            page.wait_for_timeout(450)
             try:
                 entry["title"] = page.title()
             except Exception:
                 entry["title"] = ""
-            try:
-                elements = page.evaluate(COLLECT_JS) or {}
-            except Exception as exc:
-                elements = {}
-                entry["error"] = "collect_failed: %s" % str(exc)[:120]
+            elements, collect_err = _collect_page_elements(page)
+            if collect_err:
+                entry["error"] = collect_err
+            if entry["status"] < 400 and not elements.get("inputs") and not elements.get("selects"):
+                sub_routes = []
+                for sub_path in _child_probe_paths(path, elements):
+                    try:
+                        sub_resp = page.goto(origin + sub_path, wait_until="domcontentloaded", timeout=per_route_timeout)
+                        if sub_resp is not None and int(sub_resp.status or 0) < 400:
+                            sub_el, _ = _collect_page_elements(page, timeout_ms=2500)
+                            if sub_el.get("inputs") or sub_el.get("selects") or sub_el.get("buttons"):
+                                elements = _merge_elements(elements, sub_el)
+                                sub_routes.append(sub_path)
+                    except Exception:
+                        pass
+                entry["subRoutes"] = sub_routes
             entry["elements"] = elements
             entry["selectors"] = _selector_candidates(elements)
             disabled = []

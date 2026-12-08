@@ -93,49 +93,129 @@ def _login_probe_path(base_url, login_base_url=None):
     return origin + "/" if origin and origin.startswith("http") else "/"
 
 
+def _dedupe_nonempty(items):
+    seen = set()
+    out = []
+    for item in items:
+        val = str(item or "").strip()
+        if not val or val in seen:
+            continue
+        seen.add(val)
+        out.append(val)
+    return out
+
+
+def _has_storage_token(page):
+    try:
+        return bool(page.evaluate("""() => {
+            const keys = [];
+            try { keys.push(...Object.keys(window.localStorage || {})); } catch {}
+            try { keys.push(...Object.keys(window.sessionStorage || {})); } catch {}
+            return keys.some((k) => /token|session|auth|jwt/i.test(String(k)));
+        }"""))
+    except Exception:
+        return False
+
+
+def _api_response_has_auth(response):
+    try:
+        headers = {str(k).lower(): str(v) for k, v in (response.headers or {}).items()}
+    except Exception:
+        headers = {}
+    if "set-cookie" in headers:
+        return True
+    try:
+        body_text = str(response.text() or "").strip()
+    except Exception:
+        return False
+    if not body_text or body_text.startswith("<"):
+        return False
+    try:
+        data = json.loads(body_text)
+    except Exception:
+        return False
+    if not isinstance(data, dict):
+        return False
+    if data.get("error"):
+        return False
+    if data.get("ok") is False or data.get("success") is False:
+        return False
+    return any(
+        key in data and bool(data.get(key))
+        for key in ("access_token", "token", "jwt", "session", "sessionId", "user", "data", "ok", "success")
+    )
+
+
 def _try_auto_login(page, base_url, username, password, login_path="/login",
-                    probe_path=None, login_base_url=None, log=None):
-    """真实自动登录：兼容表单登录与 JSON/表单接口登录，并用业务首页验证会话是否生效。
+                    probe_path=None, login_base_url=None, log=None, api_base_url=None):
+    """真实自动登录：兼容表单登录与 JSON/表单接口登录，并用会话状态/业务首页验证会话是否生效。
 
     函数签名与 dom_probe.py 的调用保持一致；log 是可选参数，用于记录失败原因（R3）。
     """
-    del probe_path  # 保留参数签名供 dom_probe.py 兼容，登录态改用首页验证
+    del probe_path  # 保留参数签名供 dom_probe.py 兼容，登录态改用会话状态与首页验证
     if not username or not password:
         return False
     report = log or (lambda _message: None)
-    origin = _origin_of(login_base_url or base_url)
-    login_url = origin + "/" + str(login_path or "login").lstrip("/")
-    try:
-        page.goto(login_url, wait_until="domcontentloaded", timeout=10000)
-    except Exception as exc:
-        report("自动登录打不开登录页 %s：%s" % (login_url, _brief(exc)))
-        return False
+    page_origin = _origin_of(base_url or login_base_url)
+    api_origin = _origin_of(api_base_url or login_base_url or base_url)
+    raw_path = str(login_path or "").strip()
+
+    if raw_path:
+        page_paths = _dedupe_nonempty([raw_path, "/auth/login" if raw_path == "/login" else ""])
+    else:
+        page_paths = ["/auth/login", "/login"]
 
     submitted = False
-    try:
-        user = page.locator(
-            "input[name='username'], input[name='userName'], input[name='account'], "
-            "input[name='login'], input[type='email'], input[type='text']"
-        ).first
-        pwd = page.locator("input[type='password']").first
-        if user.count() > 0 and pwd.count() > 0:
-            user.fill(username, timeout=5000)
-            pwd.fill(password, timeout=5000)
-            submit = page.locator(
-                "button[type='submit'], input[type='submit'], form button, .login-btn, #login-btn"
-            ).first
-            if submit.count() > 0:
-                try:
-                    submit.click(timeout=5000)
-                except Exception as exc:
-                    report("点击登录按钮失败，改为回车提交：%s" % _brief(exc))
-                    pwd.press("Enter", timeout=5000)
-            else:
-                pwd.press("Enter", timeout=5000)
-            submitted = True
-    except Exception as exc:
-        report("填写登录表单失败：%s" % _brief(exc))
+    for path_item in page_paths:
+        login_url = page_origin + "/" + path_item.lstrip("/")
+        try:
+            resp = page.goto(login_url, wait_until="domcontentloaded", timeout=10000)
+        except Exception as exc:
+            report("自动登录打不开登录页 %s：%s" % (login_url, _brief(exc)))
+            continue
+        status = int(resp.status or 0) if resp is not None else 0
+        ctype = str((resp.headers or {}).get("content-type") or "").lower() if resp is not None else ""
+        if status >= 400 or "json" in ctype:
+            continue
 
+        try:
+            user = page.locator(
+                "input[name='username'], input[name='userName'], input[name='account'], "
+                "input[name='login'], input[type='email'], input[type='text']"
+            ).first
+            pwd = page.locator("input[type='password']").first
+            if pwd.count() == 0:
+                try:
+                    pwd.wait_for(state="visible", timeout=3500)
+                except Exception:
+                    pass
+            if user.count() > 0 and pwd.count() > 0:
+                user.fill(username, timeout=5000)
+                pwd.fill(password, timeout=5000)
+                submit = None
+                for sel in (
+                    "button[type='submit'], input[type='submit']",
+                    ".login-btn, #login-btn",
+                    "form button:not([type='button'])",
+                ):
+                    cand = page.locator(sel).first
+                    if cand.count() > 0:
+                        submit = cand
+                        break
+                if submit is not None:
+                    try:
+                        submit.click(timeout=5000)
+                    except Exception as exc:
+                        report("点击登录按钮失败，改为回车提交：%s" % _brief(exc))
+                        pwd.press("Enter", timeout=5000)
+                else:
+                    pwd.press("Enter", timeout=5000)
+                submitted = True
+                break
+        except Exception as exc:
+            report("填写登录表单失败：%s" % _brief(exc))
+
+    api_logged_in = False
     if submitted:
         deadline = time.time() + 4
         while time.time() < deadline:
@@ -145,30 +225,52 @@ def _try_auto_login(page, base_url, username, password, login_path="/login",
             except Exception as exc:
                 report("读取登录表单状态失败：%s" % _brief(exc))
                 left_login = False
-            if left_login:
+            if left_login or _has_storage_token(page):
                 break
     else:
-        # 兼容前后端分离的 JSON / 表单登录接口
-        for as_json in (True, False):
-            try:
-                if as_json:
-                    response = page.request.post(
-                        login_url,
-                        data={"username": username, "password": password},
-                        headers={"Content-Type": "application/json"},
-                        timeout=10000,
-                    )
-                else:
-                    response = page.request.post(
-                        login_url,
-                        form={"username": username, "password": password},
-                        timeout=10000,
-                    )
-                if response.ok:
+        # 兼容前后端分离的 JSON / 表单登录接口，依次尝试 username 与 email 字段
+        api_origins = _dedupe_nonempty([api_origin, page_origin])
+        api_paths = _dedupe_nonempty([raw_path, "/users/login", "/api/auth/login", "/api/login", "/login"])
+        payload_variants = (
+            (True, {"username": username, "password": password}),
+            (True, {"email": username, "password": password}),
+            (False, {"username": username, "password": password}),
+            (False, {"email": username, "password": password}),
+        )
+        for origin_item in api_origins:
+            if api_logged_in:
+                break
+            for path_item in api_paths:
+                if api_logged_in:
                     break
-            except Exception as exc:
-                report("调用登录接口失败（%s）：%s" % ("JSON" if as_json else "表单", _brief(exc)))
+                api_url = origin_item + "/" + path_item.lstrip("/")
+                for as_json, creds in payload_variants:
+                    try:
+                        if as_json:
+                            response = page.request.post(
+                                api_url,
+                                data=creds,
+                                headers={"Content-Type": "application/json"},
+                                timeout=10000,
+                            )
+                        else:
+                            response = page.request.post(
+                                api_url,
+                                form=creds,
+                                timeout=10000,
+                            )
+                        if response.status in (404, 405):
+                            break
+                        if response.ok:
+                            if _api_response_has_auth(response):
+                                api_logged_in = True
+                            break
+                    except Exception as exc:
+                        report("调用登录接口失败（%s）：%s" % ("JSON" if as_json else "表单", _brief(exc)))
         page.wait_for_timeout(300)
+
+    if api_logged_in:
+        return True
 
     try:
         after_url = str(page.url or "")
@@ -180,12 +282,12 @@ def _try_auto_login(page, base_url, username, password, login_path="/login",
         any(key in str(cookie.get("name") or "").lower() for key in ("token", "session", "auth", "jwt"))
         or str(cookie.get("name") or "") == "JSESSIONID"
         for cookie in cookies
-    )
+    ) or _has_storage_token(page)
     if has_session and not _is_login_url(after_url):
         return True
     if not has_session and _is_login_url(after_url):
         return False
-    # 没有会话 cookie 也没有停在登录页：保守地再用业务首页验证一次，失败就按未登录继续。
+    # 没有会话 cookie/storage 也没有停在登录页：保守地再用业务首页验证一次，失败就按未登录继续。
     probe = _login_probe_path(base_url)
     try:
         response = page.goto(probe, wait_until="domcontentloaded", timeout=10000)
@@ -616,11 +718,12 @@ def _run_case(payload):
                 username = str(login.get("username") or "")
                 if username and password:
                     login_base = str(login.get("baseUrl") or "").strip() or None
+                    api_base = str(login.get("apiBaseUrl") or "").strip() or None
                     login_started = time.time()
                     logged_in = _try_auto_login(
                         page, base_url, username, password,
-                        str(login.get("path") or "/login"),
-                        _login_probe_path(base_url), login_base, log,
+                        str(login.get("path") or ""),
+                        _login_probe_path(base_url), login_base, log, api_base,
                     )
                     log("自动登录%s（%dms）" % (
                         "成功" if logged_in else "失败，按未登录状态继续执行",

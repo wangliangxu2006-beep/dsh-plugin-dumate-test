@@ -96,17 +96,19 @@ function stepRulesText({ route, assertRule }) {
  * cases：最多 6 条，每条含 id、title、steps、expected、negative；
  * issues：上一次校验未通过的问题清单，非空时追加到提示词末尾。
  */
-export function buildStepsPrompt({ route, whitelist, cases, username, issues } = {}) {
+export function buildStepsPrompt({ route, whitelist, subRoutes, cases, username, issues } = {}) {
   const pageRoute = textOf(route) || '/'
   const account = textOf(username)
+  const subRouteList = Array.isArray(subRoutes) ? subRoutes.map(item => textOf(item)).filter(Boolean) : []
   const lines = [
     '你是浏览器自动化测试工程师。请把下面的业务用例转换成浏览器执行步骤。',
     ANTI_INJECTION,
     '',
     `页面路由：${pageRoute}（goto 只能用这个路由或它的子路由）`,
+    ...(subRouteList.length > 0 ? [`实际表单与交互控件所在的子路由：${subRouteList.join('、')}（如果用例需要操作对应表单/控件，请优先 goto 到具体子路由，不要停留在空父路由 ${pageRoute}）`] : []),
     '页面上真实存在的元素（选择器白名单，只能从中选择）：',
     formatWhitelist(whitelist),
-    `测试账号：${account || '无'}（密码由执行器自动填入，步骤里用 "{{password}}" 表示）`,
+    `测试账号：${account || '无'}（密码由执行器自动填入，步骤里用 "{{password}}" 表示；非登录类用例执行前会自动完成登录，不要在业务页步骤里重复填写登录账号密码）`,
     '',
     '用例：',
     casesTextOf(cases),
@@ -117,7 +119,7 @@ export function buildStepsPrompt({ route, whitelist, cases, username, issues } =
     }),
     '',
     '只返回 JSON：{"cases":[{"id":"C-0007","steps":[{"op":"goto","path":"/orders","label":"打开订单列表"}, …]}]}',
-    '也可以直接返回数组：[{"id":"C-0007","steps":[…]}]。找不到元素时在该用例上返回 {"id":"C-0007","unsupported":"原因"}。',
+    '也可以直接返回数组：[{"id":"C-0007","steps":[…]}]。提交后的成功提示、表单校验错误、空态文案等动态反馈可用 expect_text 配合 "body" 断言，不要因此跳过；仅当核心输入/提交控件完全缺失时才返回 {"id":"C-0007","unsupported":"原因"}。',
   ]
   const issueBlock = issuesTextOf(issues)
   if (issueBlock) lines.push(issueBlock.trim())
