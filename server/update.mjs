@@ -1,4 +1,5 @@
 // 插件自检与自动更新（从 GitHub 检查并拉取最新代码）。
+// 支持本地 git pull、pnpm 以及 npm 回退拉取。
 import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
