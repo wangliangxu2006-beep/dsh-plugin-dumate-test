@@ -165,12 +165,25 @@ function latestReport(reports) {
   }).at(-1)
 }
 
+/**
+ * 报告记录里的运行编号。
+ * report/build.mjs 的列表项用 runId；这里读的是 report.json 原文，运行号在 run.id 里，
+ * 两种结构都要认，否则刚生成的报告会被判成「需更新」。
+ */
+function reportRunIdOf(report) {
+  const flat = typeof report?.runId === 'string' ? report.runId.trim() : ''
+  if (flat) return flat
+  const run = report?.run
+  if (run && typeof run === 'object' && typeof run.id === 'string') return run.id.trim()
+  return ''
+}
+
 function reportStatus(data) {
   const run = data?.reviewRun
   if (!run || typeof run !== 'object' || executedCount(run) <= 0) return 'locked'
   const report = latestReport(data?.reports)
   if (!report) return 'todo'
-  return report.runId === run.id ? 'done' : 'stale'
+  return reportRunIdOf(report) === run.id ? 'done' : 'stale'
 }
 
 /**

@@ -175,7 +175,7 @@ function DataTable(props) {
       h(
         "td",
         { colSpan: Math.max(1, columnCount), role: "status", className: "zc-table__empty-cell" },
-        empty || h(Empty, { title: "暂无数据", description: "满足条件的数据会显示在这里。" }),
+        empty || h(Empty, { art: false, title: "暂无数据", description: "满足条件的数据会显示在这里。" }),
       ),
     );
   } else {

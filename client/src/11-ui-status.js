@@ -112,10 +112,11 @@ function ProgressBar(props) {
 }
 
 function Empty(props) {
-  const { title = "暂无数据", description, action, zcId } = props || {};
+  const { title = "暂无数据", description, action, zcId, art = true } = props || {};
   return h(
     "div",
     { className: "zc-empty", role: "status", "data-zc-id": zcId },
+    art ? h("div", { className: "zc-empty__art", "aria-hidden": "true" }) : null,
     h("div", { className: "zc-empty__title" }, title),
     description ? h("p", { className: "zc-empty__desc" }, description) : null,
     action ? h("div", { className: "zc-empty__action" }, action) : null,

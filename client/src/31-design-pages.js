@@ -9,7 +9,8 @@ var zcDesignStateListeners = [];
 var EMPTY_DESIGN_CASES = { version: 0, confirmedVersion: 0, cases: [] };
 var EMPTY_DESIGN_FILTERS = { query: "", pageId: "", priority: "", origin: "" };
 var PAGE_SOURCE_LABELS = Object.freeze({ router: "路由配置", controller: "后端控制器", guess: "推测路由，请核对", manual: "手动" });
-var DESIGN_PANEL_STYLE = Object.freeze({ display: "flex", flexDirection: "column", gap: "var(--zc-sp-2)", minWidth: 0, padding: "var(--zc-sp-3)", border: "1px solid var(--zc-border)", borderRadius: "var(--zc-radius)", background: "var(--zc-surface)" });
+// 工作台里两栏是“窗格”，不是卡片：不要边框、圆角与底色，由外壳给分隔线。
+var DESIGN_PANEL_STYLE = Object.freeze({ display: "flex", flexDirection: "column", gap: "var(--zc-sp-2)", minWidth: 0, padding: "var(--zc-sp-3)", border: "0", borderRadius: "0", background: "transparent", overflow: "auto" });
 var DESIGN_ROW_STYLE = Object.freeze({ display: "flex", flexDirection: "column", gap: "var(--zc-sp-1)", padding: "var(--zc-sp-2) 0", borderBottom: "1px solid var(--zc-border)" });
 
 function publishDesignState(patch) {
@@ -434,7 +435,7 @@ function DesignPage(props) {
     project, pages, casesFile, selectedPageIds, caseSelection, setCaseSelection, filters, setFilters,
     onReload: load, onOpenEditor: openEditor, openTask, ctx, error: error || generateHook.error,
     generateOpen, onOpenGenerate: openGenerate, onCloseGenerate: () => setGenerateOpen(false),
-    onGenerateStarted: startGenerate, generateTask, generateError: taskErrorOf(generateTask, "用例生成失败。"),
+    onGenerateStarted: startGenerate, generateTask, generateError: taskErrorOf(generateTask, "") || taskFailureReason(generateTask),
     scanning, pageCount: pages.length, onConfirmDesign: confirmDesign, onNavigateStep,
   };
 

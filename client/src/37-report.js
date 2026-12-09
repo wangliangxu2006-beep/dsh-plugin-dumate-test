@@ -153,7 +153,8 @@ function ReportPage(props) {
 
   const selected = useMemo(() => reports.find(item => item.id === selectedId) || null, [reports, selectedId]);
   useEffect(() => {
-    if (!selected) { setPreview({ html: "", loading: false, error: null }); return undefined; }
+    // 只在弹窗打开时才取报告 HTML：列表页不再内嵌预览，避免整页滚动。
+    if (!selected || !previewModalOpen) { setPreview({ html: "", loading: false, error: null }); return undefined; }
     let cancelled = false;
     setPreview({ html: "", loading: true, error: null });
     fetch(downloadUrl({ download: "report", projectId, reportId: selected.id, format: "html" }))
@@ -167,7 +168,7 @@ function ReportPage(props) {
       .then(html => { if (!cancelled) setPreview({ html, loading: false, error: null }); })
       .catch(requestError => { if (!cancelled) setPreview({ html: "", loading: false, error: requestError }); });
     return () => { cancelled = true; };
-  }, [projectId, selected, previewToken]);
+  }, [projectId, selected, previewToken, previewModalOpen]);
 
   useEffect(() => {
     publishReportState({
@@ -233,7 +234,7 @@ function ReportPage(props) {
     [preview.html],
   );
   const generateDisabledReason = !latestRun ? "至少有一次评审运行后才能生成报告。" : (loading ? "正在读取报告列表，请稍候。" : "");
-  const rows = reports.map(report => h("div", { key: report.id, className: "zc-row", "data-zc-id": "report.row" },
+  const rows = reports.map(report => h("div", { key: report.id, className: "zc-row zc-report-row", "data-zc-id": "report.row" },
     h("span", null, formatTime(report.generatedAt)),
     h("span", { className: "zc-muted" }, `基于评审 ${report.runId || "—"}`),
     h("span", null, `通过率 ${formatPassRate(report.passRate)}`),
@@ -257,6 +258,14 @@ function ReportPage(props) {
           h(Notice, { tone: "info", title: "正在生成报告…" }, "报告生成在后台进行，可以继续查看已有报告；完成后列表自动刷新。"),
           taskProgress ? h(ProgressBar, { done: taskProgress.done, total: taskProgress.total, label: "生成进度" }) : null)
         : null,
+      latestRun && latestRun.summary
+        ? h(StatStrip, { items: reviewStatItems(latestRun.summary, latestRun, "report.stats"), zcId: "report.stats" })
+        : null,
+      latestRun
+        ? h("div", { className: "zc-row", "data-zc-id": "report.authRow" },
+          h(AuthBadge, { run: latestRun, zcId: "report.auth", showHint: true }),
+          h("span", { className: "zc-muted" }, `基于评审 ${latestRun.id || "—"}`))
+        : null,
       error ? h(ErrorBox, { error, onRetry: () => load(), zcId: "report.error" }) : null,
       actionError ? h(ErrorBox, { error: actionError, zcId: "report.actionError" }) : null,
       loading && reports.length === 0 ? h("p", { className: "zc-muted" }, "正在读取报告列表…") : null,
@@ -267,28 +276,13 @@ function ReportPage(props) {
         })
         : null,
       reports.length > 0 ? h("div", { className: "zc-col", "data-zc-id": "report.list" }, rows) : null,
-      selected
-        ? h("div", { className: "zc-col", "data-zc-id": "report.preview" },
-          h("h3", null, `预览 · ${formatTime(selected.generatedAt)}`),
-          preview.loading ? h("p", { className: "zc-muted" }, "正在读取报告预览…") : null,
-          preview.error
-            ? h(ErrorBox, {
-              error: preview.error, onRetry: () => setPreviewToken(value => value + 1),
-              zcId: "report.preview.error",
-            })
-            : null,
-          !preview.loading && !preview.error
-            ? h("iframe", {
-              sandbox: "", srcDoc: safePreviewHtml, title: "报告预览", className: "zc-report-preview",
-              style: { width: "-webkit-fill-available", height: "560px", border: "1px solid var(--zc-border-2)", background: "var(--zc-surface)" },
-            })
-            : null,
-          h("div", { className: "zc-row" },
-            h(Button, {
-              zcId: "report.export", onClick: () => setExportOpen(true),
-              disabled: reports.length === 0, disabledReason: "还没有生成报告。",
-            }, "导出到源码目录 / 提交 Git…")))
-        : (reports.length > 0 ? h("p", { className: "zc-muted" }, "选择一份报告查看预览。") : null)),
+      reports.length > 0
+        ? h("div", { className: "zc-row", "data-zc-id": "report.exportRow" },
+          h(Button, {
+            zcId: "report.export", onClick: () => setExportOpen(true),
+            disabled: reports.length === 0, disabledReason: "还没有生成报告。",
+          }, "导出到源码目录 / 提交 Git…"))
+        : null),
     h(ReportGenerateDialog, {
       open: generateOpen, latestRun, models, loading: generateLoading, error: genError, busy,
       withAi, onWithAi: setWithAi, onClose: () => { setGenerateOpen(false); setGenError(null); }, onGenerate: startGenerate,
@@ -307,10 +301,12 @@ function ReportPage(props) {
     },
     preview.loading ? h("p", { className: "zc-muted" }, "正在读取报告预览…") : null,
     preview.error ? h(ErrorBox, { error: preview.error, onRetry: () => setPreviewToken(v => v + 1) }) : null,
-    !preview.loading && !preview.error ? h("iframe", {
-      sandbox: "", srcDoc: safePreviewHtml, title: "报告弹窗预览",
-      style: { width: "-webkit-fill-available", height: "70vh", border: "1px solid var(--zc-border-2)", background: "var(--zc-surface)" },
-    }) : null));
+    !preview.loading && !preview.error
+      ? h("iframe", {
+        sandbox: "", srcDoc: safePreviewHtml, title: "报告预览",
+        style: { width: "-webkit-fill-available", height: "70vh", border: "1px solid var(--zc-border-2)", background: "var(--zc-surface)" },
+      })
+      : null));
 }
 
 STEP_PAGES.report = ReportPage;

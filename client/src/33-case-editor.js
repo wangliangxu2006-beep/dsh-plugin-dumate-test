@@ -337,6 +337,7 @@ function CaseEditorDrawer(props) {
         zcId: "design.caseEditor.included",
         onChange: checked => patchForm({ included: checked }),
       }, "纳入评审")),
+    h(CaseMetaRow, { caseItem, zcId: "design.caseEditor.basis" }),
     h("p", { className: "zc-muted", "data-zc-id": "design.caseEditor.origin" }, originText),
     h(ConfirmDialog, {
       open: closeConfirm,

@@ -1,47 +1,53 @@
 // 设计令牌与全部基础组件样式（R9：仅本文件令牌定义允许字面颜色）。
 var ZC_STYLES = `
 [data-zc] {
-  /* 颜色：优先取宿主变量 */
-  --zc-bg:        var(--dsw-alias-bg-base, #ffffff);
-  --zc-panel-bg:  #ffffff;
-  --zc-term-bg:   #0f172a;
-  --zc-term-text: #e2e8f0;
-  --zc-card-shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
-  --zc-text:      var(--dsw-alias-label-primary, CanvasText);
-  --zc-text-2:    var(--dsw-alias-label-secondary, GrayText);
-  --zc-border:    var(--dsw-alias-border-l1, color-mix(in srgb, CanvasText 16%, Canvas));
-  --zc-border-2:  var(--dsw-alias-border-l3, color-mix(in srgb, CanvasText 9%, Canvas));
-  --zc-surface:   color-mix(in srgb, var(--zc-text) 3%, var(--zc-bg));
-  --zc-surface-2: color-mix(in srgb, var(--zc-text) 6%, var(--zc-bg));
-  --zc-accent:    var(--dsw-alias-state-business-primary, #2f6bd6);
-  --zc-ok:        var(--dsw-alias-state-success-primary, #23784a);
-  --zc-warn:      var(--dsw-alias-state-warning-primary, #8a5a00);
-  --zc-err:       var(--dsw-alias-state-error-primary, #b3261e);
-  /* 派生的浅底色：一律用 color-mix，不另写颜色 */
-  --zc-accent-soft: color-mix(in srgb, var(--zc-accent) 12%, transparent);
-  --zc-ok-soft:     color-mix(in srgb, var(--zc-ok) 12%, transparent);
-  --zc-warn-soft:   color-mix(in srgb, var(--zc-warn) 14%, transparent);
-  --zc-err-soft:    color-mix(in srgb, var(--zc-err) 12%, transparent);
-  /* 形状 */
-  --zc-radius:    var(--dsw-radius-md, 6px);
-  --zc-radius-lg: var(--dsw-radius-lg, 10px);
-  --zc-shadow:    var(--dsw-elevation-panel, none);
+  /* ---- 检定台配色：冷纸、墨、松、赭、砖 ----
+     只在纸张/墨线这一层建立识别度，状态色仍保留语义。
+     另有 --zc-bg / --zc-text 等旧名做兼容，其它文件继续引用旧名。 */
+  --zc-paper: #eceee9; --zc-card: #fafbf8; --zc-paper-2: #f4f6f1;
+  --zc-ink: #151a19; --zc-ink-2: #58625b;
+  --zc-rule: #d2d7cf; --zc-rule-2: #e2e6de;
+  --zc-teal: #0f6b6d; --zc-pine: #1c6b4a; --zc-amber: #8d5a12; --zc-brick: #9c3527;
+  --zc-term-bg: #121817; --zc-term-text: #dfe6df;
+  --zc-log-bg: #f6f4ed; --zc-log-ink: #2a3632; --zc-log-rule: #d9d5c7;
+  --zc-chrome: #e3e6dc; --zc-chrome-2: #d5d9cb; --zc-on-chrome: #1a1f18; --zc-oxide: #b8491b;
+  --zc-card-shadow: none;
+  /* 兼容层 */
+  --zc-bg: var(--zc-paper); --zc-panel-bg: var(--zc-card);
+  --zc-text: var(--dsw-alias-label-primary, var(--zc-ink, CanvasText)); --zc-text-2: var(--dsw-alias-label-secondary, var(--zc-ink-2, GrayText));
+  --zc-border: var(--zc-rule); --zc-border-2: var(--zc-rule-2);
+  --zc-surface: var(--zc-paper); --zc-surface-2: var(--zc-paper-2);
+  --zc-accent: var(--zc-teal, #0f6b6d); --zc-ok: var(--zc-pine, #1c6b4a);
+  --zc-warn: var(--zc-amber, #8d5a12); --zc-err: var(--zc-brick, #9c3527);
+  --zc-accent-soft: color-mix(in srgb, var(--zc-teal) 12%, transparent); --zc-ok-soft: color-mix(in srgb, var(--zc-pine) 12%, transparent);
+  --zc-warn-soft: color-mix(in srgb, var(--zc-amber) 13%, transparent); --zc-err-soft: color-mix(in srgb, var(--zc-brick) 12%, transparent);
+  /* 形状：近乎直角，靠线不靠影 */
+  --zc-radius:    2px;
+  --zc-radius-lg: 3px;
+  --zc-shadow:    none;
   --zc-transparent: transparent;
   /* 字号与间距 */
   --zc-fs-xs: 12px; --zc-fs-sm: 13px; --zc-fs-md: 14px; --zc-fs-lg: 16px; --zc-fs-xl: 20px;
   --zc-sp-1: 4px; --zc-sp-2: 8px; --zc-sp-3: 12px; --zc-sp-4: 16px; --zc-sp-5: 24px; --zc-sp-6: 32px;
-  --zc-mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
+  --zc-mono: ui-monospace, "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
   color: var(--zc-text);
   background: var(--zc-bg);
   font-size: var(--zc-fs-md);
   line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
 }
 @media (prefers-color-scheme: dark) {
-  [data-zc] { --zc-panel-bg: #1b1d22;
-              --zc-accent: var(--dsw-alias-state-business-primary, #6ea2ff);
-              --zc-ok: var(--dsw-alias-state-success-primary, #6fd09c);
-              --zc-warn: var(--dsw-alias-state-warning-primary, #e6b45e);
-              --zc-err: var(--dsw-alias-state-error-primary, #f08a80); }
+  [data-zc] {
+    --zc-paper: #0f1312; --zc-card: #161b19; --zc-paper-2: #1b201e;
+    --zc-ink: #e6e9e3; --zc-ink-2: #9aa59c;
+    --zc-rule: #2a312d; --zc-rule-2: #212723;
+    --zc-teal: #4fb3b5; --zc-pine: #57bd8c; --zc-amber: #d3a05a; --zc-brick: #d97767;
+    --zc-term-bg: #0a0e0d; --zc-term-text: #dfe6df;
+    --zc-log-bg: #131917; --zc-log-ink: #cfd8cf; --zc-log-rule: #2a3330;
+    --zc-chrome: #202420; --zc-chrome-2: #2a2f29; --zc-on-chrome: #e9ece2; --zc-oxide: #d9814b;
+    --zc-accent: var(--zc-teal, #4fb3b5); --zc-ok: var(--zc-pine, #57bd8c);
+    --zc-warn: var(--zc-amber, #d3a05a); --zc-err: var(--zc-brick, #d97767);
+  }
 }
 [data-zc] [class^="zc-"], [data-zc] [class*=" zc-"] { box-sizing: border-box; }
 [data-zc] [class^="zc-"]:focus-visible, [data-zc] [class*=" zc-"]:focus-visible {
@@ -482,7 +488,10 @@ function ensureStyles() {
     zcStylesInserted = true;
     return;
   }
-  const css = ZC_STYLES + (typeof ZC_LAYOUT_CSS === 'string' ? ZC_LAYOUT_CSS : '');
+  const css = ZC_STYLES + (typeof ZC_LAYOUT_CSS === 'string' ? ZC_LAYOUT_CSS : '')
+    + (typeof ZC_VISUAL_CSS === 'string' ? ZC_VISUAL_CSS : '')
+    + (typeof ZC_DETAIL_CSS === 'string' ? ZC_DETAIL_CSS : '')
+    + (typeof ZC_WORKBENCH_CSS === 'string' ? ZC_WORKBENCH_CSS : '');
   const style = document.createElement('style');
   style.setAttribute('data-zc-styles', '');
   style.textContent = css;

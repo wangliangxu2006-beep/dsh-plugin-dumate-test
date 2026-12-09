@@ -64,6 +64,12 @@ function reviewStatusOf(result) {
 function reviewResultCell(result) {
   const status = result && reviewTextOf(result.status) ? reviewTextOf(result.status) : "not_run";
   if (status === "running") return h(StatusChip, { status: "running" });
+  // 跳过要能区分“未选中本次运行 / 无有效步骤 / 用例已排除”，只显示“跳过”等于没解释。
+  if (status === "skipped") {
+    return h("div", { className: "zc-col", style: { gap: 2 } },
+      h(StatusChip, { status: "skipped" }),
+      h(SkipReasonMark, { result }));
+  }
   const manual = result && result.manualVerdict ? reviewTextOf(result.manualVerdict.status) : "";
   if (manual) {
     return h("div", { className: "zc-col", style: { gap: 0 } },
@@ -238,6 +244,7 @@ function ReviewPage(props) {
   const gateBlocked = Boolean(gate) && reviewTextOf(gate.state) === "blocked";
   const gateFailed = gate && gate.apitestSummary ? Number(gate.apitestSummary.failed) || 0 : 0;
   const runSummary = run && run.summary ? run.summary : null;
+  const skipInfo = skipReasonSummary(run);
   const failedIds = useMemo(() => {
     const results = run && run.results ? run.results : {};
     return Object.keys(results).filter(id => results[id] && results[id].status === "failed");
@@ -316,13 +323,15 @@ function ReviewPage(props) {
     genSteps: generateSteps,
   });
   const columns = [
-    { key: "id", title: "编号", width: 82 },
-    { key: "title", title: "标题", render: item => h("span", { title: item.title }, item.title || "—") },
-    { key: "page", title: "页面", width: 120, render: item => pageNameOf(pages, item.pageId) },
-    { key: "steps", title: "步骤", width: 74, render: item => `${formatNumber(reviewStepsOf(stepsMap, item.id).length)} 步` },
-    { key: "result", title: "结果", width: 190, render: item => reviewResultCell(reviewResultOf(run, item.id)) },
-    { key: "duration", title: "耗时", width: 90, align: "right", render: item => reviewDurationOf(reviewResultOf(run, item.id)) },
-    { key: "evidence", title: "证据", width: 130, render: item => reviewEvidenceOf(reviewResultOf(run, item.id)) },
+    { key: "id", title: "编号", width: 78 },
+    { key: "title", title: "标题", width: 246, render: item => h("span", { title: item.title }, item.title || "—") },
+    { key: "page", title: "页面", width: 96, render: item => pageNameOf(pages, item.pageId) },
+    { key: "steps", title: "步骤", width: 132, render: item => h("span", { className: "zc-row", style: { gap: 6, flexWrap: "nowrap" } },
+      h(StepStrip, { result: reviewResultOf(run, item.id) }),
+      h("span", { className: "zc-muted" }, `${formatNumber(reviewStepsOf(stepsMap, item.id).length)} 步`)) },
+    { key: "result", title: "结果", width: 168, render: item => reviewResultCell(reviewResultOf(run, item.id)) },
+    { key: "duration", title: "耗时", width: 78, align: "right", render: item => reviewDurationOf(reviewResultOf(run, item.id)) },
+    { key: "evidence", title: "证据", width: 122, render: item => reviewEvidenceOf(reviewResultOf(run, item.id)) },
   ];
   const detailProps = {
     open: Boolean(detailCaseId), projectId, runId: run && run.id ? run.id : "", caseId: detailCaseId,
@@ -334,6 +343,7 @@ function ReviewPage(props) {
     h("section", { className: "zc-col", "aria-label": "评审", "data-zc-id": "review.page" },
       h("div", { className: "zc-row", "data-zc-id": "review.header" },
         h("span", null, confirmedRevision > 0 ? `用例已定稿第 ${formatNumber(confirmedRevision)} 版` : "用例尚未定稿"),
+        h(AuthBadge, { run, zcId: "review.auth" }),
         h("span", { className: "zc-muted" }, `步骤已生成 ${formatNumber(validSteps)}/${formatNumber(included.length)}`),
         run
           ? h("span", { className: "zc-muted" }, `最近一次 ${formatTime(run.startedAt)}`)
@@ -375,17 +385,19 @@ function ReviewPage(props) {
             h("span", { className: "zc-muted" }, fix.hint)) : null)
         : null,
       runSummary
-        ? h("div", { className: "zc-row", "data-zc-id": "review.stats" },
-          h("span", null, `通过 ${formatNumber(runSummary.passed)}`),
-          h("span", null, `有条件通过 ${formatNumber(runSummary.conditional)}`),
-          h("span", null, `失败 ${formatNumber(runSummary.failed)}`),
-          h("span", null, `未执行 ${formatNumber(runSummary.not_run)}`),
-          h("span", null, `跳过 ${formatNumber(runSummary.skipped)}`),
-          h("span", { title: `${formatNumber(runSummary.passed)}/${formatNumber(runSummary.executed)} 已执行` },
-            `通过率 ${formatPassRate(runSummary.passRate)}`),
-          h("span", { className: "zc-muted" },
-            `（${formatNumber(runSummary.passed)}/${formatNumber(runSummary.executed)} 已执行）`))
+        ? h(StatStrip, { items: reviewStatItems(runSummary, run, "review.stats"), zcId: "review.stats" })
         : h("p", { className: "zc-muted" }, "还没有评审运行记录。"),
+      runSummary && skipInfo.total > 0
+        ? h(Notice, {
+          tone: "info", zcId: "review.skipTriage",
+          title: `跳过 ${formatNumber(skipInfo.total)} 条，原因已拆分`,
+        }, h(Fragment, null,
+          `未选中本次运行 ${formatNumber(skipInfo.unselected)} · 无有效步骤 ${formatNumber(skipInfo.noSteps)}`
+          + ` · 用例已排除 ${formatNumber(skipInfo.excluded)} · 未细分 ${formatNumber(skipInfo.legacy + skipInfo.unknown)}`,
+          skipInfo.legacy > 0
+            ? h("p", { className: "zc-muted" }, "这批运行记录把原因统一写成「未纳入评审」，分不出是没选中还是没步骤；等后端补上细分原因后这里会自动拆开。")
+            : null))
+        : null,
       run && runSummary && run.finishedAt && !executing
         ? h("p", { className: "zc-muted", "data-zc-id": "review.doneSummary" },
           `评审完成：通过 ${formatNumber(runSummary.passed)}，有条件通过 ${formatNumber(runSummary.conditional)}，`

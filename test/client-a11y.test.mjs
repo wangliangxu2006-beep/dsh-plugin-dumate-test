@@ -290,7 +290,7 @@ test('图片、录屏与报告预览都有替代文本或说明', () => {
   const detail = source('36-review-detail.js')
   assert.ok(detail.includes('alt: "用例步骤截图"'), '截图需要 alt="用例步骤截图"')
   assert.ok(detail.includes('"录屏"'), '录屏附近需要有说明文字')
-  assert.ok(detail.includes('"video"'), '结果页应能播放录屏')
+  assert.ok(detail.includes('EvidenceVideo'), '结果页应能播放录屏（走统一的录屏组件，含时长校正与下载）')
   const report = source('37-report.js')
   assert.ok(report.includes('title: "报告预览"'), '报告预览 iframe 需要 title="报告预览"')
   assert.ok(report.includes('srcDoc:'), '报告预览应使用 srcDoc 渲染')

@@ -407,47 +407,53 @@ window.__ModuleLoader__.load({
     // 设计令牌与全部基础组件样式（R9：仅本文件令牌定义允许字面颜色）。
     var ZC_STYLES = `
     [data-zc] {
-      /* 颜色：优先取宿主变量 */
-      --zc-bg:        var(--dsw-alias-bg-base, #ffffff);
-      --zc-panel-bg:  #ffffff;
-      --zc-term-bg:   #0f172a;
-      --zc-term-text: #e2e8f0;
-      --zc-card-shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
-      --zc-text:      var(--dsw-alias-label-primary, CanvasText);
-      --zc-text-2:    var(--dsw-alias-label-secondary, GrayText);
-      --zc-border:    var(--dsw-alias-border-l1, color-mix(in srgb, CanvasText 16%, Canvas));
-      --zc-border-2:  var(--dsw-alias-border-l3, color-mix(in srgb, CanvasText 9%, Canvas));
-      --zc-surface:   color-mix(in srgb, var(--zc-text) 3%, var(--zc-bg));
-      --zc-surface-2: color-mix(in srgb, var(--zc-text) 6%, var(--zc-bg));
-      --zc-accent:    var(--dsw-alias-state-business-primary, #2f6bd6);
-      --zc-ok:        var(--dsw-alias-state-success-primary, #23784a);
-      --zc-warn:      var(--dsw-alias-state-warning-primary, #8a5a00);
-      --zc-err:       var(--dsw-alias-state-error-primary, #b3261e);
-      /* 派生的浅底色：一律用 color-mix，不另写颜色 */
-      --zc-accent-soft: color-mix(in srgb, var(--zc-accent) 12%, transparent);
-      --zc-ok-soft:     color-mix(in srgb, var(--zc-ok) 12%, transparent);
-      --zc-warn-soft:   color-mix(in srgb, var(--zc-warn) 14%, transparent);
-      --zc-err-soft:    color-mix(in srgb, var(--zc-err) 12%, transparent);
-      /* 形状 */
-      --zc-radius:    var(--dsw-radius-md, 6px);
-      --zc-radius-lg: var(--dsw-radius-lg, 10px);
-      --zc-shadow:    var(--dsw-elevation-panel, none);
+      /* ---- 检定台配色：冷纸、墨、松、赭、砖 ----
+         只在纸张/墨线这一层建立识别度，状态色仍保留语义。
+         另有 --zc-bg / --zc-text 等旧名做兼容，其它文件继续引用旧名。 */
+      --zc-paper: #eceee9; --zc-card: #fafbf8; --zc-paper-2: #f4f6f1;
+      --zc-ink: #151a19; --zc-ink-2: #58625b;
+      --zc-rule: #d2d7cf; --zc-rule-2: #e2e6de;
+      --zc-teal: #0f6b6d; --zc-pine: #1c6b4a; --zc-amber: #8d5a12; --zc-brick: #9c3527;
+      --zc-term-bg: #121817; --zc-term-text: #dfe6df;
+      --zc-log-bg: #f6f4ed; --zc-log-ink: #2a3632; --zc-log-rule: #d9d5c7;
+      --zc-chrome: #e3e6dc; --zc-chrome-2: #d5d9cb; --zc-on-chrome: #1a1f18; --zc-oxide: #b8491b;
+      --zc-card-shadow: none;
+      /* 兼容层 */
+      --zc-bg: var(--zc-paper); --zc-panel-bg: var(--zc-card);
+      --zc-text: var(--dsw-alias-label-primary, var(--zc-ink, CanvasText)); --zc-text-2: var(--dsw-alias-label-secondary, var(--zc-ink-2, GrayText));
+      --zc-border: var(--zc-rule); --zc-border-2: var(--zc-rule-2);
+      --zc-surface: var(--zc-paper); --zc-surface-2: var(--zc-paper-2);
+      --zc-accent: var(--zc-teal, #0f6b6d); --zc-ok: var(--zc-pine, #1c6b4a);
+      --zc-warn: var(--zc-amber, #8d5a12); --zc-err: var(--zc-brick, #9c3527);
+      --zc-accent-soft: color-mix(in srgb, var(--zc-teal) 12%, transparent); --zc-ok-soft: color-mix(in srgb, var(--zc-pine) 12%, transparent);
+      --zc-warn-soft: color-mix(in srgb, var(--zc-amber) 13%, transparent); --zc-err-soft: color-mix(in srgb, var(--zc-brick) 12%, transparent);
+      /* 形状：近乎直角，靠线不靠影 */
+      --zc-radius:    2px;
+      --zc-radius-lg: 3px;
+      --zc-shadow:    none;
       --zc-transparent: transparent;
       /* 字号与间距 */
       --zc-fs-xs: 12px; --zc-fs-sm: 13px; --zc-fs-md: 14px; --zc-fs-lg: 16px; --zc-fs-xl: 20px;
       --zc-sp-1: 4px; --zc-sp-2: 8px; --zc-sp-3: 12px; --zc-sp-4: 16px; --zc-sp-5: 24px; --zc-sp-6: 32px;
-      --zc-mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
+      --zc-mono: ui-monospace, "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
       color: var(--zc-text);
       background: var(--zc-bg);
       font-size: var(--zc-fs-md);
       line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
     }
     @media (prefers-color-scheme: dark) {
-      [data-zc] { --zc-panel-bg: #1b1d22;
-                  --zc-accent: var(--dsw-alias-state-business-primary, #6ea2ff);
-                  --zc-ok: var(--dsw-alias-state-success-primary, #6fd09c);
-                  --zc-warn: var(--dsw-alias-state-warning-primary, #e6b45e);
-                  --zc-err: var(--dsw-alias-state-error-primary, #f08a80); }
+      [data-zc] {
+        --zc-paper: #0f1312; --zc-card: #161b19; --zc-paper-2: #1b201e;
+        --zc-ink: #e6e9e3; --zc-ink-2: #9aa59c;
+        --zc-rule: #2a312d; --zc-rule-2: #212723;
+        --zc-teal: #4fb3b5; --zc-pine: #57bd8c; --zc-amber: #d3a05a; --zc-brick: #d97767;
+        --zc-term-bg: #0a0e0d; --zc-term-text: #dfe6df;
+        --zc-log-bg: #131917; --zc-log-ink: #cfd8cf; --zc-log-rule: #2a3330;
+        --zc-chrome: #202420; --zc-chrome-2: #2a2f29; --zc-on-chrome: #e9ece2; --zc-oxide: #d9814b;
+        --zc-accent: var(--zc-teal, #4fb3b5); --zc-ok: var(--zc-pine, #57bd8c);
+        --zc-warn: var(--zc-amber, #d3a05a); --zc-err: var(--zc-brick, #d97767);
+      }
     }
     [data-zc] [class^="zc-"], [data-zc] [class*=" zc-"] { box-sizing: border-box; }
     [data-zc] [class^="zc-"]:focus-visible, [data-zc] [class*=" zc-"]:focus-visible {
@@ -888,7 +894,10 @@ window.__ModuleLoader__.load({
         zcStylesInserted = true;
         return;
       }
-      const css = ZC_STYLES + (typeof ZC_LAYOUT_CSS === 'string' ? ZC_LAYOUT_CSS : '');
+      const css = ZC_STYLES + (typeof ZC_LAYOUT_CSS === 'string' ? ZC_LAYOUT_CSS : '')
+        + (typeof ZC_VISUAL_CSS === 'string' ? ZC_VISUAL_CSS : '')
+        + (typeof ZC_DETAIL_CSS === 'string' ? ZC_DETAIL_CSS : '')
+        + (typeof ZC_WORKBENCH_CSS === 'string' ? ZC_WORKBENCH_CSS : '');
       const style = document.createElement('style');
       style.setAttribute('data-zc-styles', '');
       style.textContent = css;
@@ -1363,13 +1372,12 @@ window.__ModuleLoader__.load({
       opacity: 0.85;
     }
     .zc-task-log {
-      border-color: color-mix(in srgb, var(--zc-term-text) 16%, var(--zc-term-bg));
+      border-color: var(--zc-log-rule);
       border-radius: var(--zc-radius-lg);
       padding: var(--zc-sp-3);
-      background: var(--zc-term-bg);
-      color: var(--zc-term-text);
+      background: var(--zc-log-bg);
+      color: var(--zc-log-ink);
       line-height: 1.55;
-      box-shadow: inset 0 1px 4px color-mix(in srgb, var(--zc-text) 18%, transparent);
     }
     .zc-project-item__main {
       border-radius: var(--zc-radius);
@@ -1377,6 +1385,929 @@ window.__ModuleLoader__.load({
     }
     .zc-project-item--active .zc-project-item__main {
       box-shadow: var(--zc-card-shadow);
+    }
+    `;
+
+    // ---- 03-visual-styles.js ----
+    // 03 · 视觉层：检定台 / 台账。
+    // 语言：冷纸底 + 墨线 + 近乎直角 + 等宽数字 + 证据带；不靠阴影和圆角堆层次。
+    // 约束：只引用 01 的令牌与 color-mix 派生，不写字面颜色（R9）。
+    var ZC_VISUAL_CSS = `
+    [data-zc] {
+      --zc-hair: color-mix(in srgb, var(--zc-ink) 10%, transparent);
+      --zc-hair-2: color-mix(in srgb, var(--zc-ink) 6%, transparent);
+      --zc-grid: color-mix(in srgb, var(--zc-ink) 3%, transparent);
+      --zc-ring: 0 0 0 1px var(--zc-teal);
+      --zc-mono-sm: 10.5px;
+      --zc-track: 0.12em;
+    }
+
+    /* ---------- 1. 底：纸面与格线 ---------- */
+    [data-zc] .zc-app { background: var(--zc-paper); }
+    [data-zc] .zc-workspace {
+      padding: var(--zc-sp-5);
+      background-color: var(--zc-paper);
+      background-image:
+        repeating-linear-gradient(to bottom, transparent 0 31px, var(--zc-grid) 31px 32px),
+        repeating-linear-gradient(to right, transparent 0 31px, var(--zc-grid) 31px 32px);
+      background-size: 32px 32px;
+    }
+    [data-zc] .zc-workspace__title {
+      margin: 0;
+      font-size: 22px;
+      font-weight: 650;
+      letter-spacing: -0.01em;
+      line-height: 1.2;
+    }
+    [data-zc] .zc-workspace__desc { max-width: 60ch; color: var(--zc-ink-2); }
+
+    /* ---------- 2. 顶栏与侧栏 ---------- */
+    [data-zc] .zc-topbar {
+      min-height: 46px;
+      padding: 0 var(--zc-sp-5);
+      border-bottom: 1px solid var(--zc-hair);
+      background: var(--zc-card);
+      box-shadow: none;
+    }
+    [data-zc] .zc-topbar__brand { gap: var(--zc-sp-2); align-items: center; }
+    [data-zc] .zc-topbar__brand::before {
+      content: "";
+      width: 9px; height: 9px;
+      background: var(--zc-teal);
+      box-shadow: 3px 3px 0 color-mix(in srgb, var(--zc-teal) 30%, transparent);
+    }
+    [data-zc] .zc-topbar__title { font-size: var(--zc-fs-sm); font-weight: 650; letter-spacing: 0.06em; }
+    [data-zc] .zc-sidebar {
+      padding: var(--zc-sp-4) var(--zc-sp-3);
+      border-right: 1px solid var(--zc-hair);
+      background: var(--zc-card);
+    }
+    [data-zc] .zc-sidebar__title {
+      font-family: var(--zc-mono);
+      font-size: var(--zc-mono-sm);
+      letter-spacing: var(--zc-track);
+      text-transform: uppercase;
+      color: var(--zc-ink-2);
+    }
+    [data-zc] .zc-project-item__main {
+      padding: 8px 10px;
+      border-radius: 1px;
+      border-left: 2px solid transparent;
+      background: transparent;
+    }
+    [data-zc] .zc-project-item__main:hover { background: var(--zc-paper-2); }
+    [data-zc] .zc-project-item--active .zc-project-item__main {
+      border-left-color: var(--zc-teal);
+      background: var(--zc-paper-2);
+      box-shadow: none;
+    }
+    [data-zc] .zc-project-item__name { font-size: var(--zc-fs-sm); font-weight: 600; }
+    [data-zc] .zc-project-item__meta {
+      font-family: var(--zc-mono);
+      font-size: var(--zc-mono-sm);
+      letter-spacing: 0.02em;
+      color: var(--zc-ink-2);
+    }
+
+    /* ---------- 3. 步骤导航：刻度尺 ---------- */
+    [data-zc] .zc-stepnav {
+      gap: 0;
+      padding: 0 var(--zc-sp-4);
+      border-bottom: 1px solid var(--zc-hair);
+      background: var(--zc-card);
+    }
+    [data-zc] .zc-stepnav__item {
+      position: relative;
+      min-height: 46px;
+      padding: 0 14px;
+      gap: 8px;
+      border: 0;
+      border-radius: 0;
+      color: var(--zc-ink-2);
+      font-weight: 500;
+      box-shadow: none;
+    }
+    [data-zc] .zc-stepnav__item + .zc-stepnav__item::before {
+      content: "";
+      position: absolute;
+      left: 0; top: 50%;
+      width: 1px; height: 14px;
+      margin-top: -7px;
+      background: var(--zc-hair);
+    }
+    [data-zc] .zc-stepnav__item:hover { background: var(--zc-paper-2); color: var(--zc-ink); }
+    [data-zc] .zc-stepnav__num {
+      width: 20px; height: 20px;
+      border: 1px solid var(--zc-rule);
+      border-radius: 1px;
+      background: transparent;
+      color: var(--zc-ink-2);
+      font-family: var(--zc-mono);
+      font-size: 11px;
+      font-weight: 600;
+    }
+    [data-zc] .zc-stepnav__item--done { color: var(--zc-ink); border: 0; background: transparent; }
+    [data-zc] .zc-stepnav__item--done .zc-stepnav__num {
+      border-color: var(--zc-pine);
+      background: var(--zc-pine);
+      color: var(--zc-card);
+    }
+    [data-zc] .zc-stepnav__item--active {
+      color: var(--zc-ink);
+      font-weight: 650;
+      background: transparent;
+      border: 0;
+      box-shadow: none;
+    }
+    [data-zc] .zc-stepnav__item--active::after {
+      content: "";
+      position: absolute;
+      left: 12px; right: 12px; bottom: 0;
+      height: 2px;
+      background: var(--zc-teal);
+    }
+    [data-zc] .zc-stepnav__item--active .zc-stepnav__num {
+      border-color: var(--zc-teal);
+      color: var(--zc-teal);
+      background: color-mix(in srgb, var(--zc-teal) 12%, transparent);
+    }
+    [data-zc] .zc-stepnav__item--locked { opacity: 0.55; }
+    [data-zc] .zc-stepnav__item--locked .zc-stepnav__num { border-style: dashed; }
+    [data-zc] .zc-stepnav__item--optional { margin-left: 10px; border-left: 1px dashed var(--zc-rule); }
+    [data-zc] .zc-stepnav__optional {
+      padding: 0 5px;
+      border: 1px solid var(--zc-rule);
+      border-radius: 1px;
+      font-family: var(--zc-mono);
+      font-size: var(--zc-mono-sm);
+      letter-spacing: var(--zc-track);
+      line-height: 1.5;
+      color: var(--zc-ink-2);
+    }
+    /* 尺上只保留“非待开始”的状态字，避免五段文字挤成噪音 */
+    [data-zc] .zc-stepnav .zc-stage { border: 0; background: transparent; padding: 0; font-size: 10px; letter-spacing: 0.06em; opacity: 0.85; }
+    [data-zc] .zc-stepnav .zc-stage--todo,
+    [data-zc] .zc-stepnav .zc-stage--locked { display: none; }
+
+    /* ---------- 4. 卡片与分区：线代替影 ---------- */
+    [data-zc] .zc-card-section,
+    [data-zc] .zc-details,
+    [data-zc] .zc-req,
+    [data-zc] .zc-table-wrap {
+      border: 1px solid var(--zc-hair);
+      border-radius: 2px;
+      background: var(--zc-card);
+      box-shadow: none;
+    }
+    [data-zc] .zc-card-section { padding: var(--zc-sp-4); }
+    [data-zc] .zc-card-section__title {
+      margin: 0 0 var(--zc-sp-3);
+      font-size: var(--zc-fs-sm);
+      font-weight: 650;
+      letter-spacing: 0.02em;
+    }
+    [data-zc] .zc-section-head {
+      display: flex; align-items: center; gap: var(--zc-sp-3);
+      padding: 10px var(--zc-sp-4);
+      border-bottom: 1px solid var(--zc-hair);
+    }
+    [data-zc] .zc-section-head__title { margin: 0; font-size: var(--zc-fs-sm); font-weight: 650; }
+    [data-zc] .zc-section-head__sub { color: var(--zc-ink-2); font-size: var(--zc-fs-xs); }
+    [data-zc] .zc-hairline { height: 1px; border: 0; margin: var(--zc-sp-3) 0; background: var(--zc-hair); }
+
+    /* ---------- 5. 表格 + 证据带 ---------- */
+    [data-zc] .zc-table { font-size: var(--zc-fs-sm); }
+    [data-zc] .zc-table thead th {
+      padding: 8px var(--zc-sp-3);
+      border-bottom: 1px solid var(--zc-rule);
+      background: var(--zc-paper-2);
+      color: var(--zc-ink-2);
+      font-family: var(--zc-mono);
+      font-size: var(--zc-mono-sm);
+      font-weight: 500;
+      letter-spacing: var(--zc-track);
+      text-transform: uppercase;
+    }
+    [data-zc] .zc-table__cell {
+      padding: 9px var(--zc-sp-3);
+      border-bottom: 1px solid var(--zc-hair-2);
+    }
+    [data-zc] .zc-table tbody tr:nth-child(even) .zc-table__cell { background: transparent; }
+    [data-zc] .zc-table__row.zc-is-clickable:hover .zc-table__cell { background: var(--zc-paper-2); }
+    [data-zc] .zc-table__row.zc-is-selected .zc-table__cell {
+      background: color-mix(in srgb, var(--zc-teal) 7%, var(--zc-card));
+      box-shadow: inset 2px 0 0 var(--zc-teal);
+    }
+    [data-zc] .zc-table tbody tr:last-child .zc-table__cell { border-bottom: 0; }
+    [data-zc] .zc-table tbody td:first-child {
+      font-family: var(--zc-mono);
+      font-size: 12px;
+      letter-spacing: 0.02em;
+      color: var(--zc-ink-2);
+    }
+    [data-zc] .zc-strip { display: inline-flex; align-items: center; gap: 2px; vertical-align: middle; }
+    [data-zc] .zc-strip__bar {
+      display: block; width: 3px; height: 12px;
+      background: var(--zc-rule);
+      border-radius: 0;
+    }
+    [data-zc] .zc-strip__bar--ok { background: var(--zc-pine); }
+    [data-zc] .zc-strip__bar--relaxed { background: var(--zc-amber); }
+    [data-zc] .zc-strip__bar--failed { background: var(--zc-brick); }
+    [data-zc] .zc-strip__bar--not_run { background: var(--zc-rule); }
+    [data-zc] .zc-strip__more {
+      margin-left: 4px;
+      font-family: var(--zc-mono);
+      font-size: var(--zc-mono-sm);
+      color: var(--zc-ink-2);
+    }
+
+    /* ---------- 6. 按钮：墨色主按钮 ---------- */
+    [data-zc] .zc-btn {
+      min-height: 30px;
+      padding: 0 11px;
+      border: 1px solid var(--zc-rule);
+      border-radius: 2px;
+      background: transparent;
+      color: var(--zc-ink);
+      font-size: var(--zc-fs-sm);
+      font-weight: 500;
+      box-shadow: none;
+      transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+    }
+    [data-zc] .zc-btn:hover:not(:disabled) { background: var(--zc-paper-2); border-color: var(--zc-ink-2); }
+    [data-zc] .zc-btn:focus-visible { outline: 2px solid var(--zc-teal); outline-offset: 1px; box-shadow: none; }
+    [data-zc] .zc-btn:disabled { opacity: 0.45; }
+    [data-zc] .zc-btn--primary {
+      border-color: var(--zc-ink);
+      background: var(--zc-ink);
+      color: var(--zc-card);
+      font-weight: 600;
+      letter-spacing: 0.01em;
+    }
+    [data-zc] .zc-btn--primary:hover:not(:disabled) {
+      background: color-mix(in srgb, var(--zc-ink) 84%, var(--zc-teal));
+      border-color: color-mix(in srgb, var(--zc-ink) 84%, var(--zc-teal));
+    }
+    [data-zc] .zc-btn--primary:disabled { background: color-mix(in srgb, var(--zc-ink) 38%, var(--zc-paper)); border-color: transparent; }
+    [data-zc] .zc-btn--text { border-color: transparent; color: var(--zc-teal); }
+    [data-zc] .zc-btn--text:hover:not(:disabled) { background: color-mix(in srgb, var(--zc-teal) 9%, transparent); border-color: transparent; }
+    [data-zc] .zc-btn--danger { border-color: var(--zc-brick); background: var(--zc-brick); color: var(--zc-card); }
+    [data-zc] .zc-icon-btn { min-width: 26px; padding: 0 5px; }
+
+    /* ---------- 7. 表单 ---------- */
+    [data-zc] .zc-field { gap: 5px; }
+    [data-zc] .zc-field__label-text { font-size: var(--zc-fs-sm); font-weight: 600; letter-spacing: 0.01em; }
+    [data-zc] .zc-field__hint { font-size: var(--zc-fs-xs); line-height: 1.55; color: var(--zc-ink-2); }
+    [data-zc] .zc-input,
+    [data-zc] .zc-select {
+      min-height: 32px;
+      border: 1px solid var(--zc-rule);
+      border-radius: 2px;
+      background: var(--zc-card);
+      color: var(--zc-ink);
+      transition: border-color 0.12s ease, box-shadow 0.12s ease;
+    }
+    [data-zc] .zc-input:hover:not(:disabled),
+    [data-zc] .zc-select:hover:not(:disabled) { border-color: var(--zc-ink-2); }
+    [data-zc] .zc-input:focus-visible,
+    [data-zc] .zc-select:focus-visible {
+      outline: 2px solid var(--zc-teal);
+      outline-offset: 1px;
+      border-color: var(--zc-teal);
+      box-shadow: none;
+    }
+    [data-zc] .zc-input[aria-invalid="true"] { border-color: var(--zc-brick); background: color-mix(in srgb, var(--zc-brick) 4%, var(--zc-card)); }
+    [data-zc] .zc-check__input { accent-color: var(--zc-teal); }
+
+    /* ---------- 8. 印章与标记 ---------- */
+    [data-zc] .zc-chip {
+      gap: 5px;
+      padding: 1px 7px;
+      border: 1px solid currentColor;
+      border-radius: 1px;
+      background: transparent;
+      font-family: var(--zc-mono);
+      font-size: var(--zc-mono-sm);
+      letter-spacing: 0.06em;
+      line-height: 1.6;
+    }
+    [data-zc] .zc-chip--passed { color: var(--zc-pine); background: color-mix(in srgb, var(--zc-pine) 8%, transparent); }
+    [data-zc] .zc-chip--conditional { color: var(--zc-amber); background: color-mix(in srgb, var(--zc-amber) 9%, transparent); }
+    [data-zc] .zc-chip--failed { color: var(--zc-brick); background: color-mix(in srgb, var(--zc-brick) 9%, transparent); }
+    [data-zc] .zc-chip--skipped { color: var(--zc-ink-2); border-style: dashed; border-color: var(--zc-rule); background: transparent; }
+    [data-zc] .zc-chip--not_run { color: var(--zc-ink-2); background: transparent; border-color: transparent; }
+    [data-zc] .zc-chip--running { color: var(--zc-teal); background: transparent; border-color: var(--zc-teal); }
+    [data-zc] .zc-chip--blocked { color: var(--zc-brick); background: transparent; }
+    [data-zc] .zc-stage {
+      border: 1px solid transparent;
+      border-radius: 1px;
+      font-family: var(--zc-mono);
+      font-size: var(--zc-mono-sm);
+      letter-spacing: 0.06em;
+    }
+    [data-zc] .zc-stage--done { color: var(--zc-pine); background: color-mix(in srgb, var(--zc-pine) 8%, transparent); }
+    [data-zc] .zc-stage--in_progress { color: var(--zc-teal); background: color-mix(in srgb, var(--zc-teal) 8%, transparent); }
+    [data-zc] .zc-stage--stale { color: var(--zc-amber); background: color-mix(in srgb, var(--zc-amber) 9%, transparent); }
+    [data-zc] .zc-mark {
+      gap: 6px;
+      padding: 0 6px;
+      border: 1px solid var(--zc-rule);
+      border-radius: 1px;
+      background: transparent;
+      font-family: var(--zc-mono);
+      font-size: var(--zc-mono-sm);
+      letter-spacing: 0.04em;
+      line-height: 1.7;
+    }
+    [data-zc] .zc-mark::before {
+      content: "";
+      width: 5px; height: 5px;
+      border-radius: 0;
+      background: currentColor;
+      opacity: 0.9;
+    }
+    [data-zc] .zc-mark--ac { border-color: color-mix(in srgb, var(--zc-teal) 45%, transparent); color: var(--zc-teal); background: transparent; }
+    [data-zc] .zc-mark--dom { border-color: color-mix(in srgb, var(--zc-pine) 45%, transparent); color: var(--zc-pine); background: transparent; }
+    [data-zc] .zc-mark--heuristic { border-color: color-mix(in srgb, var(--zc-amber) 45%, transparent); color: var(--zc-amber); background: transparent; }
+    [data-zc] .zc-mark--none { border-style: dashed; color: var(--zc-ink-2); background: transparent; }
+    [data-zc] .zc-mark--none::before { opacity: 0.4; }
+    [data-zc] .zc-mark--ok { border-color: color-mix(in srgb, var(--zc-pine) 45%, transparent); color: var(--zc-pine); background: transparent; }
+    [data-zc] .zc-mark--err { border-color: color-mix(in srgb, var(--zc-brick) 45%, transparent); color: var(--zc-brick); background: transparent; }
+    [data-zc] .zc-mark--mute { border-style: dashed; color: var(--zc-ink-2); background: transparent; }
+    [data-zc] .zc-mark__hint { opacity: 0.7; }
+    [data-zc] .zc-authslot { display: inline-flex; align-items: center; gap: var(--zc-sp-1); }
+    [data-zc] .zc-casemeta { gap: var(--zc-sp-2); row-gap: var(--zc-sp-1); }
+
+    /* ---------- 9. 提示条 ---------- */
+    [data-zc] .zc-notice {
+      border: 1px solid var(--zc-hair);
+      border-left: 3px solid var(--zc-rule);
+      border-radius: 2px;
+      background: var(--zc-card);
+      padding: 10px 12px;
+    }
+    [data-zc] .zc-notice--info { border-left-color: var(--zc-teal); background: color-mix(in srgb, var(--zc-teal) 5%, var(--zc-card)); }
+    [data-zc] .zc-notice--warn { border-left-color: var(--zc-amber); background: color-mix(in srgb, var(--zc-amber) 6%, var(--zc-card)); }
+    [data-zc] .zc-notice--err { border-left-color: var(--zc-brick); background: color-mix(in srgb, var(--zc-brick) 5%, var(--zc-card)); }
+    [data-zc] .zc-notice--ok { border-left-color: var(--zc-pine); background: color-mix(in srgb, var(--zc-pine) 5%, var(--zc-card)); }
+    [data-zc] .zc-notice__title { font-size: var(--zc-fs-sm); font-weight: 650; }
+    `;
+
+    // ---- 04-visual-details.js ----
+    // 04 · 视觉层续：统计、空状态、需求区、报告与深色。与 03 同一套令牌，拆开只为守住 500 行上限。
+    var ZC_DETAIL_CSS = `
+    /* ---------- 10. 统计：数字是主角 ---------- */
+    [data-zc] .zc-statstrip {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(126px, 1fr));
+      gap: 0;
+      border: 1px solid var(--zc-hair);
+      border-radius: 2px;
+      background: var(--zc-card);
+      overflow: hidden;
+    }
+    [data-zc] .zc-stat {
+      position: static;
+      padding: 12px 14px 13px;
+      border: 0;
+      border-right: 1px solid var(--zc-hair);
+      border-radius: 0;
+      background: transparent;
+      box-shadow: none;
+      overflow: visible;
+    }
+    [data-zc] .zc-stat:last-child { border-right: 0; }
+    [data-zc] .zc-stat::before { content: none; }
+    [data-zc] .zc-stat__k {
+      font-family: var(--zc-mono);
+      font-size: var(--zc-mono-sm);
+      letter-spacing: var(--zc-track);
+      text-transform: uppercase;
+      color: var(--zc-ink-2);
+    }
+    [data-zc] .zc-stat__v {
+      margin-top: 4px;
+      font-family: var(--zc-mono);
+      font-size: 28px;
+      font-weight: 600;
+      letter-spacing: -0.03em;
+      line-height: 1.05;
+      font-variant-numeric: tabular-nums;
+      color: var(--zc-ink);
+    }
+    [data-zc] .zc-stat--ok .zc-stat__v { color: var(--zc-pine); }
+    [data-zc] .zc-stat--warn .zc-stat__v { color: var(--zc-amber); }
+    [data-zc] .zc-stat--err .zc-stat__v { color: var(--zc-brick); }
+    [data-zc] .zc-stat--accent .zc-stat__v { color: var(--zc-teal); }
+    [data-zc] .zc-stat__d { margin-top: 3px; color: var(--zc-ink-2); font-size: 11px; line-height: 1.4; }
+
+    /* ---------- 11. 空状态：准星 ---------- */
+    [data-zc] .zc-empty { gap: var(--zc-sp-2); padding: var(--zc-sp-6) var(--zc-sp-4); }
+    [data-zc] .zc-empty__art {
+      position: relative;
+      width: 56px; height: 56px;
+      margin-bottom: 6px;
+      border: 1px dashed var(--zc-rule);
+      border-radius: 0;
+      background:
+        linear-gradient(to right, transparent calc(50% - 0.5px), var(--zc-hair) 50%, transparent calc(50% + 0.5px)),
+        linear-gradient(to bottom, transparent calc(50% - 0.5px), var(--zc-hair) 50%, transparent calc(50% + 0.5px));
+    }
+    [data-zc] .zc-empty__art::before {
+      content: "";
+      position: absolute;
+      inset: 18px;
+      border: 1px solid color-mix(in srgb, var(--zc-teal) 50%, transparent);
+    }
+    [data-zc] .zc-empty__art::after {
+      content: "";
+      position: absolute;
+      left: 50%; top: 50%;
+      width: 3px; height: 3px;
+      margin: -1.5px 0 0 -1.5px;
+      background: var(--zc-teal);
+    }
+    [data-zc] .zc-empty__title { font-size: var(--zc-fs-md); font-weight: 650; }
+    [data-zc] .zc-empty__desc { max-width: 44ch; line-height: 1.65; color: var(--zc-ink-2); }
+
+    /* ---------- 12. 需求与 AC 区 ---------- */
+    [data-zc] .zc-req { overflow: hidden; }
+    [data-zc] .zc-req__head {
+      display: flex; align-items: center; gap: var(--zc-sp-3);
+      padding: 10px var(--zc-sp-4);
+      background: var(--zc-card);
+      border: 0;
+      width: -webkit-fill-available;
+      width: stretch;
+      color: var(--zc-ink);
+      font: inherit;
+      text-align: left;
+      cursor: pointer;
+    }
+    [data-zc] .zc-req__head:hover { background: var(--zc-paper-2); }
+    [data-zc] .zc-req__head:focus-visible { outline: 2px solid var(--zc-teal); outline-offset: -2px; }
+    [data-zc] .zc-req__icon {
+      display: grid; place-items: center;
+      width: 24px; height: 24px;
+      border: 1px solid color-mix(in srgb, var(--zc-teal) 55%, transparent);
+      border-radius: 1px;
+      background: transparent;
+      color: var(--zc-teal);
+      font-family: var(--zc-mono);
+      font-size: 10px;
+      letter-spacing: 0.04em;
+    }
+    [data-zc] .zc-req__title { font-size: var(--zc-fs-sm); font-weight: 650; }
+    [data-zc] .zc-req__sub { color: var(--zc-ink-2); font-size: var(--zc-fs-xs); }
+    [data-zc] .zc-req__caret { margin-left: auto; color: var(--zc-ink-2); font-family: var(--zc-mono); }
+    [data-zc] .zc-req--open .zc-req__caret { transform: rotate(90deg); }
+    [data-zc] .zc-req__body {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+      gap: var(--zc-sp-4);
+      padding: var(--zc-sp-4);
+      border-top: 1px solid var(--zc-hair);
+      background: var(--zc-paper-2);
+    }
+    [data-zc] .zc-req__body > .zc-col { min-width: 0; }
+    [data-zc] .zc-req__drop {
+      display: flex; align-items: center; justify-content: center;
+      padding: var(--zc-sp-4);
+      border: 1px dashed var(--zc-rule);
+      border-radius: 2px;
+      background: transparent;
+      color: var(--zc-ink-2);
+      font-size: var(--zc-fs-xs);
+      text-align: center;
+    }
+    [data-zc] .zc-req__textarea {
+      min-height: 92px; resize: vertical;
+      padding: var(--zc-sp-2) var(--zc-sp-3);
+      font-family: var(--zc-mono);
+      font-size: 11.5px;
+      line-height: 1.7;
+    }
+    [data-zc] .zc-req__list {
+      display: flex; flex-direction: column; gap: 0;
+      max-height: 236px; overflow: auto;
+      border: 1px solid var(--zc-hair);
+      border-radius: 2px;
+      background: var(--zc-card);
+    }
+    [data-zc] .zc-req__item {
+      display: flex; align-items: flex-start; gap: var(--zc-sp-2);
+      padding: 7px var(--zc-sp-3);
+      border-bottom: 1px solid var(--zc-hair-2);
+      font-size: var(--zc-fs-xs);
+    }
+    [data-zc] .zc-req__item:last-child { border-bottom: 0; }
+    [data-zc] .zc-req__item:hover { background: var(--zc-paper-2); }
+    [data-zc] .zc-req__id { flex: 0 0 auto; color: var(--zc-teal); font-family: var(--zc-mono); font-size: var(--zc-mono-sm); }
+    [data-zc] .zc-req__text { min-width: 0; color: var(--zc-ink); line-height: 1.6; }
+    [data-zc] .zc-req__badge {
+      padding: 0 6px;
+      border: 1px solid var(--zc-rule);
+      border-radius: 1px;
+      background: transparent;
+      color: var(--zc-ink-2);
+      font-family: var(--zc-mono);
+      font-size: var(--zc-mono-sm);
+      letter-spacing: 0.04em;
+      line-height: 1.7;
+    }
+
+    /* ---------- 13. 工具栏 / 报告行 / 预览 ---------- */
+    [data-zc] .zc-toolbar-filters {
+      gap: var(--zc-sp-2);
+      padding: 8px 0;
+      border-top: 1px solid var(--zc-hair);
+      border-bottom: 1px solid var(--zc-hair);
+    }
+    [data-zc] .zc-report-row {
+      display: flex; align-items: center; gap: var(--zc-sp-3);
+      padding: 9px 12px;
+      border: 1px solid var(--zc-hair);
+      border-radius: 2px;
+      background: var(--zc-card);
+      font-family: var(--zc-mono);
+      font-size: 12px;
+    }
+    [data-zc] .zc-report-row:hover { background: var(--zc-paper-2); }
+    [data-zc] .zc-report-preview,
+    [data-zc] iframe { border-radius: 2px; }
+    [data-zc] .zc-task-log {
+      border: 1px solid var(--zc-log-rule);
+      border-radius: 2px;
+      font-family: var(--zc-mono);
+      font-size: 11.5px;
+    }
+
+    /* ---------- 13.5 详情页签：做成“索引舌片”，不再是按钮组 ---------- */
+    [data-zc] [role="tablist"] { gap: 2px; border-bottom: 1px solid var(--zc-hair); }
+    [data-zc] [role="tablist"] .zc-btn {
+      min-height: 30px;
+      padding: 0 10px;
+      border: 0;
+      border-bottom: 2px solid transparent;
+      border-radius: 0;
+      background: transparent;
+      color: var(--zc-ink-2);
+      font-weight: 500;
+    }
+    [data-zc] [role="tablist"] .zc-btn:hover:not(:disabled) { background: var(--zc-paper-2); border-color: transparent; color: var(--zc-ink); }
+    [data-zc] [role="tablist"] .zc-btn--primary {
+      background: transparent;
+      border-bottom-color: var(--zc-teal);
+      color: var(--zc-ink);
+      font-weight: 650;
+    }
+    [data-zc] .zc-report-row .zc-btn { font-family: -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; font-size: 12px; }
+
+    /* ---------- 14. 窄屏 ---------- */
+    @media (max-width: 899px) {
+      [data-zc] .zc-workspace { padding: var(--zc-sp-3); }
+      [data-zc] .zc-stepnav { padding: 0 var(--zc-sp-2); }
+      [data-zc] .zc-stepnav__item { padding: 0 9px; }
+      [data-zc] .zc-req__body { grid-template-columns: minmax(0, 1fr); }
+      [data-zc] .zc-statstrip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      [data-zc] .zc-stat:nth-child(2n) { border-right: 0; }
+    }
+
+    /* ---------- 15. 深色：纸变墨，线变亮 ---------- */
+    @media (prefers-color-scheme: dark) {
+      [data-zc] .zc-workspace { background-image:
+        repeating-linear-gradient(to bottom, transparent 0 31px, color-mix(in srgb, var(--zc-ink) 2%, transparent) 31px 32px),
+        repeating-linear-gradient(to right, transparent 0 31px, color-mix(in srgb, var(--zc-ink) 2%, transparent) 31px 32px); }
+      [data-zc] .zc-btn--primary { background: var(--zc-teal); border-color: var(--zc-teal); color: var(--zc-term-bg); }
+      [data-zc] .zc-btn--primary:hover:not(:disabled) { background: color-mix(in srgb, var(--zc-teal) 85%, var(--zc-ink)); border-color: transparent; }
+      [data-zc] .zc-chip--passed,
+      [data-zc] .zc-chip--failed,
+      [data-zc] .zc-chip--conditional { background: transparent; }
+      [data-zc] .zc-table thead th { background: color-mix(in srgb, var(--zc-ink) 6%, var(--zc-card)); }
+    }
+    `;
+
+    // ---- 05-workbench-styles.js ----
+    // 05 · 工作站：把五个页面收进一个壳（模式轨 / 运行栏 / 证据区 / 状态条）。
+    // 只引用 01 的令牌与 color-mix；新的“铬色”三枚在 01 里定义。
+    var ZC_WORKBENCH_CSS = `
+    [data-zc] {
+      --zc-chrome-line: color-mix(in srgb, var(--zc-on-chrome) 12%, transparent);
+      --zc-chrome-line-2: color-mix(in srgb, var(--zc-on-chrome) 7%, transparent);
+      --zc-film-line: color-mix(in srgb, var(--zc-ink) 8%, transparent);
+    }
+
+    /* ---------- 1. 壳 ---------- */
+    [data-zc] .zc-app.zc-wb {
+      display: grid;
+      grid-template-columns: 84px minmax(0, 1fr);
+      grid-template-rows: auto minmax(0, 1fr) auto auto;
+      grid-template-areas: "rail run" "rail body" "rail task" "rail status";
+      height: -webkit-fill-available;
+      height: stretch;
+      min-height: 480px;
+      background: var(--zc-paper);
+    }
+    [data-zc] .zc-wb-rail {
+      grid-area: rail;
+      display: flex; flex-direction: column; align-items: stretch;
+      background: var(--zc-chrome);
+      border-right: 1px solid var(--zc-chrome-line);
+    }
+    [data-zc] .zc-wb-rail__brand {
+      height: 46px;
+      display: grid; place-items: center;
+      border-bottom: 1px solid var(--zc-chrome-line);
+      color: var(--zc-on-chrome);
+      font-family: var(--zc-mono); font-size: 11px; letter-spacing: .08em;
+    }
+    [data-zc] .zc-wb-rail__brand i { display: block; width: 9px; height: 9px; background: var(--zc-oxide); }
+    [data-zc] .zc-wb-rail__nav { display: flex; flex-direction: column; padding-top: 6px; }
+    [data-zc] .zc-wb-rail__item {
+      position: relative;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+      height: 58px; align-self: stretch; margin: 2px 8px;
+      border: 0; border-radius: 2px; background: transparent; cursor: pointer;
+      color: color-mix(in srgb, var(--zc-on-chrome) 70%, transparent);
+      font: inherit;
+      transition: background 0.12s ease, color 0.12s ease;
+    }
+    [data-zc] .zc-wb-rail__item:hover { background: var(--zc-chrome-2); color: var(--zc-on-chrome); }
+    [data-zc] .zc-wb-rail__label { font-size: 12.5px; font-weight: 500; letter-spacing: .04em; }
+    [data-zc] .zc-wb-rail__mark { width: 5px; height: 5px; border-radius: 50%; background: color-mix(in srgb, var(--zc-on-chrome) 35%, transparent); }
+    [data-zc] .zc-wb-rail__mark.done { background: var(--zc-pine); }
+    [data-zc] .zc-wb-rail__mark.stale { background: var(--zc-amber); }
+    /* 选中：反白成纸片，绝不靠一点点亮度差 */
+    [data-zc] .zc-wb-rail__item.on {
+      background: var(--zc-card); color: var(--zc-ink); font-weight: 650;
+      box-shadow: 0 1px 2px color-mix(in srgb, var(--zc-ink) 10%, transparent), inset 0 0 0 1px var(--zc-rule);
+    }
+    [data-zc] .zc-wb-rail__item.on::before {
+      content: ""; position: absolute; left: -8px; top: 12px; bottom: 12px; width: 3px; background: var(--zc-oxide);
+    }
+    [data-zc] .zc-wb-rail__item.on .zc-wb-rail__mark { background: var(--zc-oxide); }
+    [data-zc] .zc-wb-rail__foot { margin-top: auto; padding-bottom: 8px; }
+
+    /* ---------- 2. 运行栏 ---------- */
+    [data-zc] .zc-wb-run {
+      grid-area: run;
+      display: flex; align-items: center; gap: var(--zc-sp-3);
+      min-height: 46px; padding: 0 var(--zc-sp-4);
+      background: var(--zc-card);
+      border-bottom: 1px solid var(--zc-hair);
+    }
+    [data-zc] .zc-wb-run__proj {
+      display: inline-flex; align-items: center; gap: 8px;
+      border: 0; background: transparent; cursor: pointer; font: inherit;
+      color: var(--zc-ink); font-size: 13px; font-weight: 650; letter-spacing: .01em;
+      padding: 4px 6px; border-radius: 2px;
+    }
+    [data-zc] .zc-wb-run__proj:hover { background: var(--zc-paper-2); }
+    [data-zc] .zc-wb-run__proj b { font-weight: 650; }
+    [data-zc] .zc-wb-run__caret { color: var(--zc-ink-2); font-size: 10px; }
+    [data-zc] .zc-wb-run__sep { width: 1px; height: 18px; background: var(--zc-hair); }
+    [data-zc] .zc-wb-run__kick {
+      font-family: var(--zc-mono); font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: var(--zc-ink-2);
+    }
+    [data-zc] .zc-wb-run__stats { display: flex; align-items: center; gap: 12px; margin-left: auto; }
+    [data-zc] .zc-wb-run__stat { display: flex; align-items: baseline; gap: 4px; font-family: var(--zc-mono); font-size: 11px; color: var(--zc-ink-2); white-space: nowrap; }
+    [data-zc] .zc-wb-run__stat b { font-size: 13px; font-weight: 600; color: var(--zc-ink); }
+    [data-zc] .zc-wb-run__stat.ok b { color: var(--zc-pine); }
+    [data-zc] .zc-wb-run__stat.bad b { color: var(--zc-brick); }
+    [data-zc] .zc-wb-run__stat.warn b { color: var(--zc-amber); }
+    [data-zc] .zc-wb-run__actions { display: flex; align-items: center; gap: 6px; }
+
+    /* ---------- 3. 状态条 ---------- */
+    [data-zc] .zc-wb-status {
+      grid-area: status;
+      display: flex; align-items: center; gap: 14px;
+      min-height: 24px; padding: 0 var(--zc-sp-4);
+      background: var(--zc-chrome);
+      border-top: 1px solid var(--zc-chrome-line);
+      color: color-mix(in srgb, var(--zc-on-chrome) 62%, transparent);
+      font-family: var(--zc-mono); font-size: 10.5px; letter-spacing: .04em;
+    }
+    [data-zc] .zc-wb-status b { color: var(--zc-on-chrome); font-weight: 600; }
+    [data-zc] .zc-wb-status .sp { margin-left: auto; }
+    [data-zc] .zc-wb-status .dot { display: inline-block; width: 5px; height: 5px; margin-right: 5px; background: var(--zc-pine); vertical-align: 1px; }
+    [data-zc] .zc-wb-status .dot.bad { background: var(--zc-brick); }
+    [data-zc] .zc-wb-status .dot.mute { background: color-mix(in srgb, var(--zc-on-chrome) 40%, transparent); }
+    [data-zc] .zc-app.zc-wb > .zc-taskbar { grid-area: task; border-top: 1px solid var(--zc-hair); }
+
+    /* ---------- 4. 内容区 ---------- */
+    [data-zc] .zc-wb-body {
+      grid-area: body;
+      display: flex; flex-direction: column; min-height: 0; min-width: 0;
+      background: var(--zc-paper);
+    }
+    [data-zc] .zc-wb-body > .zc-workspace {
+      flex: 1; min-height: 0; padding: var(--zc-sp-4);
+      background-image: none;
+    }
+    [data-zc] .zc-wb-body .zc-workspace__head { align-items: center; padding-bottom: 10px; border-bottom: 1px solid var(--zc-hair); }
+    [data-zc] .zc-wb-body .zc-workspace__title { font-size: 17px; }
+    [data-zc] .zc-wb-body .zc-workspace__desc { margin-top: 2px; font-size: 12px; }
+    [data-zc] .zc-wb-body .zc-card-section,
+    [data-zc] .zc-wb-body .zc-table-wrap { border-radius: 2px; }
+    [data-zc] .zc-wb-body .zc-design-split {
+      grid-template-columns: 300px minmax(0, 1fr); gap: 0; flex: 1; min-height: 0;
+      border: 1px solid var(--zc-hair); border-radius: 2px; background: var(--zc-card);
+    }
+    [data-zc] .zc-wb-body .zc-design-split > * { min-height: 0; overflow: auto; }
+    [data-zc] .zc-wb-body .zc-design-split > * + * { border-left: 1px solid var(--zc-hair); }
+    /* 需求区在工作台里也是一条“带”，不是一张圆角卡 */
+    [data-zc] .zc-wb-body .zc-req {
+      border: 0; border-radius: 0; background: transparent;
+      border-bottom: 1px solid var(--zc-hair);
+    }
+    [data-zc] .zc-wb-body .zc-req__body { background: var(--zc-paper-2); }
+
+    /* ---------- 5. 评审工作站 ---------- */
+    [data-zc] .zc-rw {
+      display: grid;
+      grid-template-columns: 304px minmax(0, 1fr) 286px;
+      min-height: 0; align-self: stretch;
+      background: var(--zc-card);
+    }
+    [data-zc] .zc-rw__pane { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+    [data-zc] .zc-rw__pane + .zc-rw__pane { border-left: 1px solid var(--zc-hair); }
+    [data-zc] .zc-rw__head {
+      display: flex; align-items: center; gap: var(--zc-sp-2);
+      min-height: 38px; padding: 0 var(--zc-sp-3);
+      border-bottom: 1px solid var(--zc-hair);
+      background: var(--zc-paper-2);
+    }
+    [data-zc] .zc-rw__title { font-size: 12px; font-weight: 650; letter-spacing: .02em; }
+    [data-zc] .zc-rw__count { font-family: var(--zc-mono); font-size: 10.5px; color: var(--zc-ink-2); }
+    [data-zc] .zc-rw__chips { display: flex; gap: 4px; padding: 6px var(--zc-sp-3); border-bottom: 1px solid var(--zc-hair); flex-wrap: wrap; }
+    [data-zc] .zc-rw__chip {
+      border: 1px solid var(--zc-rule); background: transparent; cursor: pointer;
+      padding: 1px 7px; border-radius: 2px; font: inherit;
+      font-family: var(--zc-mono); font-size: 10.5px; color: var(--zc-ink-2);
+    }
+    [data-zc] .zc-rw__chip.on { border-color: var(--zc-ink); color: var(--zc-ink); background: var(--zc-paper-2); }
+    [data-zc] .zc-rw__list { flex: 1; overflow: auto; }
+    [data-zc] .zc-rw__row {
+      display: grid; grid-template-columns: 24px minmax(0, 1fr);
+      gap: 6px; align-items: center;
+      padding: 7px var(--zc-sp-3) 7px 8px;
+      border-bottom: 1px solid var(--zc-film-line);
+      border-left: 2px solid transparent;
+    }
+    [data-zc] .zc-rw__row.picked { background: color-mix(in srgb, var(--zc-oxide) 7%, var(--zc-card)); }
+    [data-zc] .zc-rw__open {
+      display: grid; grid-template-columns: 52px minmax(0, 1fr) 16px; gap: 8px; align-items: center;
+      min-width: 0; padding: 0; border: 0; background: transparent;
+      text-align: left; cursor: pointer; font: inherit; color: inherit;
+    }
+    [data-zc] .zc-rw__open:hover .ttl { color: var(--zc-teal); }
+    [data-zc] .zc-rw__check {
+      width: 17px; height: 17px; margin: 0 0 0 3px;
+      accent-color: var(--zc-teal); cursor: pointer; flex: none;
+    }
+    [data-zc] .zc-rw__check:hover { outline: 2px solid color-mix(in srgb, var(--zc-teal) 35%, transparent); outline-offset: 2px; }
+    [data-zc] .zc-rw__hint {
+      padding: 5px var(--zc-sp-3);
+      border-bottom: 1px solid var(--zc-hair);
+      background: color-mix(in srgb, var(--zc-amber) 6%, var(--zc-card));
+      color: var(--zc-ink-2); font-size: 11px;
+    }
+    [data-zc] .zc-rw__bulk {
+      display: flex; align-items: center; gap: 4px; flex-wrap: nowrap;
+      padding: 7px var(--zc-sp-3);
+      border-bottom: 1px solid var(--zc-hair);
+      background: color-mix(in srgb, var(--zc-oxide) 7%, var(--zc-card));
+    }
+    [data-zc] .zc-rw__bulk-n { margin-right: auto; font-family: var(--zc-mono); font-size: 11px; color: var(--zc-ink-2); white-space: nowrap; }
+    [data-zc] .zc-rw__bulk .zc-btn { padding: 0 7px; min-height: 26px; font-size: 12px; }
+    [data-zc] .zc-rw__row:hover { background: var(--zc-paper-2); }
+    [data-zc] .zc-rw__row.on { background: var(--zc-paper-2); border-left-color: var(--zc-teal); }
+    [data-zc] .zc-rw__row .id { font-family: var(--zc-mono); font-size: 10.5px; color: var(--zc-ink-2); }
+    [data-zc] .zc-rw__row .ttl { font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--zc-ink); }
+    [data-zc] .zc-rw__row .tape { grid-column: 2; display: flex; gap: 2px; margin-top: 3px; }
+    [data-zc] .zc-rw__row .tape i { width: 3px; height: 6px; background: var(--zc-rule); }
+    [data-zc] .zc-film__thumb img { display: block; width: -webkit-fill-available; width: stretch; height: 60px; object-fit: cover; }
+    [data-zc] .zc-rw__row .tape i.ok { background: var(--zc-pine); }
+    [data-zc] .zc-rw__row .tape i.relaxed { background: var(--zc-amber); }
+    [data-zc] .zc-rw__row .tape i.failed { background: var(--zc-brick); }
+    [data-zc] .zc-rw__mark { width: 8px; height: 8px; border: 1px solid var(--zc-rule); }
+    [data-zc] .zc-rw__mark.ok { border-color: var(--zc-pine); background: var(--zc-pine); }
+    [data-zc] .zc-rw__mark.failed { border-color: var(--zc-brick); background: var(--zc-brick); }
+    [data-zc] .zc-rw__mark.conditional { border-color: var(--zc-amber); background: var(--zc-amber); }
+    [data-zc] .zc-rw__mark.skipped { border-style: dashed; }
+
+    [data-zc] .zc-rw__film { flex: 1; overflow: auto; padding: var(--zc-sp-3) var(--zc-sp-4) 28px; background: var(--zc-card); }
+    [data-zc] .zc-rw__case-head { padding: 2px 0 10px; border-bottom: 1px solid var(--zc-hair); margin-bottom: 10px; }
+    [data-zc] .zc-rw__case-head .k { font-family: var(--zc-mono); font-size: 10px; letter-spacing: .12em; color: var(--zc-ink-2); }
+    [data-zc] .zc-rw__case-head h2 { margin: 4px 0 6px; font-size: 17px; font-weight: 650; letter-spacing: -0.01em; }
+    [data-zc] .zc-rw__case-head .m { display: flex; gap: 12px; font-size: 11.5px; color: var(--zc-ink-2); }
+    [data-zc] .zc-film { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+    [data-zc] .zc-film__row {
+      display: grid; grid-template-columns: 26px 132px minmax(0, 1fr) 74px;
+      gap: 10px; align-items: center;
+      padding: 6px; border: 1px solid var(--zc-film-line); border-radius: 2px; background: var(--zc-card);
+    }
+    [data-zc] .zc-film__row.failed { border-color: color-mix(in srgb, var(--zc-brick) 45%, transparent); background: color-mix(in srgb, var(--zc-brick) 4%, var(--zc-card)); }
+    [data-zc] .zc-film__row.not_run { opacity: .6; }
+    [data-zc] .zc-film__n { font-family: var(--zc-mono); font-size: 10.5px; color: var(--zc-ink-2); text-align: right; }
+    [data-zc] .zc-film__thumb {
+      height: 62px; border: 1px solid var(--zc-rule); border-radius: 1px;
+      background:
+        linear-gradient(180deg, color-mix(in srgb, var(--zc-ink) 4%, transparent), transparent 60%),
+        repeating-linear-gradient(135deg, color-mix(in srgb, var(--zc-ink) 5%, transparent) 0 6px, transparent 6px 12px);
+      display: grid; place-items: center;
+      font-family: var(--zc-mono); font-size: 9px; color: var(--zc-ink-2); letter-spacing: .06em;
+    }
+    [data-zc] .zc-film__op { font-family: var(--zc-mono); font-size: 11.5px; color: var(--zc-ink); }
+    [data-zc] .zc-film__op em { font-style: normal; color: var(--zc-teal); }
+    [data-zc] .zc-film__lab { font-size: 12px; color: var(--zc-ink-2); margin-top: 2px; }
+    [data-zc] .zc-film__err { margin-top: 4px; font-size: 11.5px; color: var(--zc-brick); }
+    [data-zc] .zc-film__ms { text-align: right; font-family: var(--zc-mono); font-size: 10.5px; color: var(--zc-ink-2); }
+
+    [data-zc] .zc-rw__side { background: var(--zc-card); }
+    [data-zc] .zc-rw__verdict { padding: var(--zc-sp-3); border-bottom: 1px solid var(--zc-hair); }
+    [data-zc] .zc-rw__verdict .v { font-size: 15px; font-weight: 650; }
+    [data-zc] .zc-rw__verdict .v.failed { color: var(--zc-brick); }
+    [data-zc] .zc-rw__verdict .v.passed { color: var(--zc-pine); }
+    [data-zc] .zc-rw__verdict .v.conditional { color: var(--zc-amber); }
+    [data-zc] .zc-rw__verdict .s { margin-top: 2px; font-size: 11px; color: var(--zc-ink-2); }
+    [data-zc] .zc-rw__facts { display: grid; grid-template-columns: 58px minmax(0, 1fr); gap: 6px 10px; padding: var(--zc-sp-3); font-size: 11.5px; }
+    [data-zc] .zc-rw__facts dt { color: var(--zc-ink-2); margin: 0; }
+    [data-zc] .zc-rw__facts dd { margin: 0; color: var(--zc-ink); word-break: break-all; }
+    [data-zc] .zc-rw__acts { margin-top: auto; padding: var(--zc-sp-3); display: grid; gap: 6px; border-top: 1px solid var(--zc-hair); }
+    [data-zc] .zc-rw__empty { display: grid; place-items: center; align-self: stretch; min-height: 120px; color: var(--zc-ink-2); font-size: 12px; text-align: center; padding: var(--zc-sp-5); }
+
+
+    /* ---------- 8. 项目切换浮层 / 运行编号 / 证据视频 ---------- */
+    [data-zc] .zc-wb-run__projwrap { position: relative; }
+    [data-zc] .zc-wb-run__proj {
+      display: inline-flex; align-items: center; gap: 8px;
+      min-height: 30px; padding: 3px 10px;
+      border: 1px solid transparent; border-radius: 2px;
+      background: transparent; cursor: pointer; font: inherit;
+      color: var(--zc-ink); font-size: 13px; font-weight: 650; letter-spacing: .01em;
+    }
+    [data-zc] .zc-wb-run__proj:hover { background: var(--zc-paper-2); border-color: var(--zc-rule); }
+    [data-zc] .zc-wb-run__proj[aria-expanded="true"] { background: var(--zc-paper-2); border-color: var(--zc-rule); }
+    [data-zc] .zc-wb-run__caret { font-size: 9px; color: var(--zc-ink-2); }
+    [data-zc] .zc-wb-run__menu {
+      position: absolute; top: 38px; left: 0; z-index: 1200; width: 306px;
+      padding: 4px; background: var(--zc-card);
+      border: 1px solid var(--zc-rule); border-radius: 3px;
+      box-shadow: 0 14px 30px -20px color-mix(in srgb, var(--zc-ink) 55%, transparent);
+      max-height: 340px; overflow: auto;
+    }
+    [data-zc] .zc-wb-run__mi {
+      display: flex; flex-direction: column; gap: 2px; width: -webkit-fill-available; width: stretch;
+      padding: 7px 9px; border: 0; border-radius: 2px; background: transparent;
+      text-align: left; cursor: pointer; font: inherit;
+    }
+    [data-zc] .zc-wb-run__mi:hover { background: var(--zc-paper-2); }
+    [data-zc] .zc-wb-run__mi.on { background: color-mix(in srgb, var(--zc-teal) 8%, var(--zc-card)); }
+    [data-zc] .zc-wb-run__mi .n { font-size: 12.5px; color: var(--zc-ink); }
+    [data-zc] .zc-wb-run__mi .m { font-family: var(--zc-mono); font-size: 10.5px; color: var(--zc-ink-2); }
+    [data-zc] .zc-wb-run__msep { height: 1px; margin: 4px 6px; background: var(--zc-hair); }
+    [data-zc] .zc-wb-run__run { display: inline-flex; align-items: baseline; gap: 6px; font-family: var(--zc-mono); font-size: 11px; color: var(--zc-ink-2); }
+    [data-zc] .zc-wb-run__run b { color: var(--zc-ink); font-weight: 500; }
+    [data-zc] .zc-rw__media { padding: 10px 12px; border-top: 1px solid var(--zc-hair); }
+    [data-zc] .zc-rw__media-h { font-size: 11.5px; font-weight: 650; margin-bottom: 6px; }
+    [data-zc] .zc-rw__video { display: block; width: -webkit-fill-available; width: stretch; max-height: 140px; background: var(--zc-term-bg); border: 1px solid var(--zc-rule); border-radius: 2px; }
+    [data-zc] .zc-rw__media-empty { padding: 10px; border: 1px dashed var(--zc-rule); border-radius: 2px; color: var(--zc-ink-2); font-size: 11.5px; text-align: center; }
+    [data-zc] .zc-vid { position: relative; display: flex; flex-direction: column; gap: 6px; }
+    [data-zc] .zc-vid__badge { position: absolute; top: 6px; right: 6px; padding: 1px 6px; font-family: var(--zc-mono); font-size: 10.5px; line-height: 1.6; color: var(--zc-card); background: color-mix(in srgb, var(--zc-ink) 72%, transparent); border-radius: 2px; pointer-events: none; }
+    [data-zc] .zc-vid__el { display: block; width: -webkit-fill-available; width: stretch; max-height: 140px; background: var(--zc-log-bg); border: 1px solid var(--zc-rule); border-radius: 2px; }
+    [data-zc] .zc-vid--tall .zc-vid__el { max-height: 320px; }
+    [data-zc] .zc-vid__bar { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-family: var(--zc-mono); font-size: 11px; color: var(--zc-ink-2); }
+    [data-zc] .zc-vid__dl { color: var(--zc-teal); text-decoration: none; border-bottom: 1px solid currentColor; white-space: nowrap; }
+
+    /* ---------- 6. 窄屏 ---------- */
+    @media (max-width: 1240px) {
+      /* 窄一点就收缩统计，优先保住“结论栏” */
+      [data-zc] .zc-wb-run__stat:nth-child(2), [data-zc] .zc-wb-run__stat:nth-child(4) { display: none; }
+      [data-zc] .zc-rw { grid-template-columns: 264px minmax(0, 1fr) 244px; }
+    }
+    @media (max-width: 1080px) {
+      [data-zc] .zc-rw { grid-template-columns: 232px minmax(0, 1fr) 220px; }
+      [data-zc] .zc-wb-run__stat:nth-child(5) { display: none; }
+      /* 证据行：窄屏去掉缩略图，文字占满，避免一字一行 */
+      [data-zc] .zc-film__row { grid-template-columns: 22px minmax(0, 1fr) 48px; }
+      [data-zc] .zc-film__thumb { display: none; }
+      [data-zc] .zc-wb-run__actions { flex: 0 0 auto; }
+      [data-zc] .zc-wb-run__actions .zc-btn { white-space: nowrap; }
+    }
+    @media (max-width: 899px) {
+      [data-zc] .zc-app.zc-wb { grid-template-columns: minmax(0, 1fr); grid-template-areas: "run" "body" "task" "status"; }
+      [data-zc] .zc-wb-rail { display: none; }
+      [data-zc] .zc-rw { grid-template-columns: minmax(0, 1fr); }
+      [data-zc] .zc-rw__pane.list { display: none; }
+    }
+
+    /* ---------- 7. 深色 ---------- */
+    @media (prefers-color-scheme: dark) {
+      [data-zc] .zc-wb-run { background: var(--zc-card); }
+      [data-zc] .zc-film__row { background: color-mix(in srgb, var(--zc-ink) 3%, var(--zc-card)); }
+      [data-zc] .zc-film__thumb { background-color: color-mix(in srgb, var(--zc-ink) 5%, transparent); }
     }
     `;
 
@@ -1795,10 +2726,11 @@ window.__ModuleLoader__.load({
     }
 
     function Empty(props) {
-      const { title = "暂无数据", description, action, zcId } = props || {};
+      const { title = "暂无数据", description, action, zcId, art = true } = props || {};
       return h(
         "div",
         { className: "zc-empty", role: "status", "data-zc-id": zcId },
+        art ? h("div", { className: "zc-empty__art", "aria-hidden": "true" }) : null,
         h("div", { className: "zc-empty__title" }, title),
         description ? h("p", { className: "zc-empty__desc" }, description) : null,
         action ? h("div", { className: "zc-empty__action" }, action) : null,
@@ -2410,7 +3342,7 @@ window.__ModuleLoader__.load({
           h(
             "td",
             { colSpan: Math.max(1, columnCount), role: "status", className: "zc-table__empty-cell" },
-            empty || h(Empty, { title: "暂无数据", description: "满足条件的数据会显示在这里。" }),
+            empty || h(Empty, { art: false, title: "暂无数据", description: "满足条件的数据会显示在这里。" }),
           ),
         );
       } else {
@@ -2490,6 +3422,271 @@ window.__ModuleLoader__.load({
       );
     }
 
+    // ---- 14-insight.js ----
+    // 14 · 只读洞察组件：统计卡、登录态徽章、用例依据、跳过原因。
+    // 全部为纯展示，不发起请求、不改动数据；后端字段缺失时给出“未知 / 未标注”，绝不猜。
+    function insightTextOf(value) { return typeof value === "string" ? value : ""; }
+
+    /** 统计卡：大号数字 + 小标签 + 一句说明；tone 只决定左侧色条。 */
+    function StatCard(props) {
+      const { label, value, detail, tone = "", zcId } = props || {};
+      const cls = ["zc-stat"];
+      if (tone) cls.push("zc-stat--" + tone);
+      return h("div", { className: cls.join(" "), "data-zc-id": zcId },
+        h("div", { className: "zc-stat__k" }, label),
+        h("div", { className: "zc-stat__v" }, value),
+        detail ? h("div", { className: "zc-stat__d" }, detail) : null);
+    }
+
+    function StatStrip(props) {
+      const { items, zcId } = props || {};
+      const list = Array.isArray(items) ? items.filter(Boolean) : [];
+      if (list.length === 0) return null;
+      return h("div", { className: "zc-statstrip", "data-zc-id": zcId },
+        list.map(item => h(StatCard, { key: item.key, ...item })));
+    }
+
+    /** 评审汇总 → 统计卡。跳过项附带拆分说明，避免“63 条跳过”无法解释。 */
+    function reviewStatItems(summary, run, zcIdPrefix) {
+      if (!summary) return [];
+      const prefix = zcIdPrefix || "stats";
+      const skip = skipReasonSummary(run);
+      const skipDetail = skip.total > 0
+        ? `未选中 ${formatNumber(skip.unselected)} · 无步骤 ${formatNumber(skip.noSteps)} · 已排除 ${formatNumber(skip.excluded)} · 未细分 ${formatNumber(skip.legacy + skip.unknown)}`
+        : "没有跳过的用例";
+      return [
+        { key: "passed", label: "通过", value: formatNumber(summary.passed), tone: "ok", zcId: prefix + ".passed" },
+        { key: "conditional", label: "有条件通过", value: formatNumber(summary.conditional), tone: "warn", zcId: prefix + ".conditional" },
+        { key: "failed", label: "失败", value: formatNumber(summary.failed), tone: "err", zcId: prefix + ".failed" },
+        { key: "notRun", label: "未执行", value: formatNumber(summary.not_run), tone: "", detail: "结果不能作为依据", zcId: prefix + ".notRun" },
+        { key: "skipped", label: "跳过", value: formatNumber(summary.skipped), tone: "", detail: skipDetail, zcId: prefix + ".skipped" },
+        {
+          key: "rate", label: "通过率", tone: "accent", zcId: prefix + ".rate",
+          value: typeof formatPassRate === "function" ? formatPassRate(summary.passRate) : "—",
+          detail: `${formatNumber(summary.passed)}/${formatNumber(summary.executed)} 已执行`,
+        },
+      ];
+    }
+
+    /**
+     * 本次登录状态：优先读 run.auth，其次 run.login；都没有就返回 unknown。
+     * 后端 run.json 目前没有该字段，所以这里是消费位——缺字段时界面显示“未知”，不报错。
+     */
+    function authStateOf(run) {
+      if (!run || typeof run !== "object") {
+        return { key: "unknown", label: "未知", detail: "本次没有运行记录，无法判断登录状态。" };
+      }
+      const raw = run.auth && typeof run.auth === "object" ? run.auth : (run.login && typeof run.login === "object" ? run.login : null);
+      if (!raw) {
+        return { key: "unknown", label: "未知", detail: "运行记录里还没有登录状态字段（等后端补充 run.auth 后自动显示）。" };
+      }
+      const state = insightTextOf(raw.state).toLowerCase();
+      const ok = raw.ok === true || state === "ok" || state === "success";
+      const failed = raw.ok === false || state === "failed" || state === "error";
+      const unused = raw.used === false || state === "unused" || state === "skipped";
+      const path = insightTextOf(raw.path) || insightTextOf(raw.loginPath);
+      const tail = path ? `登录地址 ${path}` : "";
+      if (ok) return { key: "ok", label: "已登录", detail: tail || "本次会话已建立登录态。" };
+      if (failed) return { key: "fail", label: "失败", detail: insightTextOf(raw.detail) || tail || "执行器没有记录失败原因。" };
+      if (unused) return { key: "mute", label: "未使用", detail: tail || "本次运行没有用到登录会话。" };
+      return { key: "unknown", label: "未知", detail: insightTextOf(raw.detail) || "字段存在但取值无法识别。" };
+    }
+
+    function AuthBadge(props) {
+      const { run, zcId } = props || {};
+      const state = authStateOf(run);
+      const hintKey = { ok: "ok", fail: "err" }[state.key] || "mute";
+      return h("span", {
+        className: "zc-authslot",
+        "data-zc-id": zcId || "review.auth",
+        title: state.detail,
+      },
+      h("span", { className: "zc-mark zc-mark--" + hintKey }, "登录态 · ", state.label));
+    }
+
+    /** 用例依据：ac / dom / heuristic / none；字段缺失一律 none，不假装合规。 */
+    function basisOf(caseItem) {
+      const raw = insightTextOf(caseItem && caseItem.basis).toLowerCase();
+      const acId = insightTextOf(caseItem && caseItem.sourceAc);
+      if (raw === "ac" || acId) return { key: "ac", label: acId ? acId : "AC 依据", title: "预期来自验收标准（AC）" };
+      if (raw === "dom" || raw === "scan") return { key: "dom", label: "页面扫描", title: "预期来自页面元素，不是需求文档" };
+      if (raw === "heuristic" || raw === "manual") return { key: "heuristic", label: "人工/经验", title: "人工补充或经验推断" };
+      return { key: "none", label: "未标注", title: "用例没有记录依据（后端还未写入 basis 字段）" };
+    }
+
+    function BasisBadge(props) {
+      const { caseItem, zcId, withSource } = props || {};
+      const basis = basisOf(caseItem && caseItem.caseItem ? caseItem.caseItem : caseItem);
+      const item = caseItem && caseItem.caseItem ? caseItem.caseItem : caseItem;
+      const acId = insightTextOf(item && item.sourceAc);
+      return h("span", { className: "zc-mark zc-mark--" + basis.key, title: basis.title, "data-zc-id": zcId || "case.basis" },
+        basis.label,
+        withSource && basis.key === "ac" && acId ? h("span", { className: "zc-mark__hint" }, "· 已引用") : null);
+    }
+
+    /**
+     * 证据带：把这条用例每一步的真实结果压成一列竖条（通过/放宽/失败/未执行）。
+     * 这是本界面唯一的数据可视化，信息来自 run.json 的 steps，不是装饰。
+     */
+    function StepStrip(props) {
+      const { result, zcId, limit = 16 } = props || {};
+      const steps = result && Array.isArray(result.steps) ? result.steps : [];
+      if (steps.length === 0) return h("span", { className: "zc-muted" }, "—");
+      const shown = steps.slice(0, limit);
+      const title = steps.map((step, index) => {
+        const status = insightTextOf(step && step.status) || "not_run";
+        return (index + 1) + ". " + (insightTextOf(step && step.label) || insightTextOf(step && step.op) || "—") + " · " + status;
+      }).join("\n");
+      return h("span", { className: "zc-strip", title, "data-zc-id": zcId || "review.steps.strip" },
+        shown.map((step, index) => h("i", {
+          key: "bar-" + index,
+          className: "zc-strip__bar zc-strip__bar--" + (insightTextOf(step && step.status) || "not_run"),
+        })),
+        steps.length > shown.length ? h("span", { className: "zc-strip__more" }, "+" + (steps.length - shown.length)) : null);
+    }
+
+    /**
+     * 任务失败原因：优先 error，其次最后一行日志。
+     * 有些失败（例如模型不可用）只写 logTail、error 为空，界面不能因此静默。
+     */
+    function taskFailureReason(task) {
+      if (!task || typeof task !== "object") return "";
+      const status = insightTextOf(task.status);
+      if (status !== "partial" && status !== "failed" && status !== "cancelled" && status !== "interrupted") return "";
+      const err = task.error;
+      if (typeof err === "string" && err.trim()) return err.trim();
+      if (err && typeof err === "object") {
+        const message = insightTextOf(err.message) || insightTextOf(err.hint);
+        if (message.trim()) return message.trim();
+      }
+      const tail = Array.isArray(task.logTail) ? task.logTail : [];
+      for (let index = tail.length - 1; index >= 0; index -= 1) {
+        const line = insightTextOf(tail[index]).replace(/^\[\d{2}:\d{2}:\d{2}\]\s*/, "").trim();
+        if (line) return line;
+      }
+      return "任务没有返回失败原因，请看任务日志。";
+    }
+
+    /** 用例级元信息行：登录态 + 依据 + 依据缺失提示，供详情抽屉与用例编辑器复用。 */
+    function CaseMetaRow(props) {
+      const { run, caseItem, zcId } = props || {};
+      const basis = basisOf(caseItem);
+      return h("div", { className: "zc-row zc-casemeta", "data-zc-id": zcId || "case.meta" },
+        h(AuthBadge, { run, zcId: "case.meta.auth" }),
+        h(BasisBadge, { caseItem }),
+        basis.key === "none"
+          ? h("span", { className: "zc-muted", style: { fontSize: "var(--zc-fs-xs)" } }, "依据字段未写入，不做推断")
+          : null);
+    }
+
+    /**
+     * 跳过原因三板：未选中本次运行 / 无有效步骤 / 用例已排除。
+     * 后端目前把三者都写成“未纳入评审”，这里按 reason 文本分类；
+     * 分不开的标“原因未记录”，宁可显示未知，也不编造。
+     */
+    function skipReasonOf(result) {
+      if (!result || insightTextOf(result.status) !== "skipped") return null;
+      const reason = insightTextOf(result.reason);
+      if (/未选中|未选择|本次运行|not.?selected/i.test(reason)) return { key: "unselected", label: "未选中本次运行" };
+      if (/步骤|step/i.test(reason)) return { key: "noSteps", label: "无有效步骤" };
+      if (/排除|excluded|不参与/i.test(reason)) return { key: "excluded", label: "用例已排除" };
+      // 后端旧版本统一写“未纳入评审”，分不出是没选中还是没步骤；如实标成未细分，不替它猜。
+      if (/未纳入评审/.test(reason)) return { key: "legacy", label: "未细分（旧文案）", raw: reason };
+      return { key: "unknown", label: "原因未记录", raw: reason };
+    }
+
+    function skipReasonSummary(run) {
+      const results = run && run.results && typeof run.results === "object" ? run.results : {};
+      const summary = { total: 0, unselected: 0, noSteps: 0, excluded: 0, legacy: 0, unknown: 0 };
+      Object.keys(results).forEach(id => {
+        const info = skipReasonOf(results[id]);
+        if (!info) return;
+        summary.total += 1;
+        summary[info.key] += 1;
+      });
+      return summary;
+    }
+
+    function SkipReasonMark(props) {
+      const { result, zcId } = props || {};
+      const info = skipReasonOf(result);
+      if (!info) return null;
+      const tone = info.key === "unknown" || info.key === "legacy" ? "none" : "mute";
+      return h("span", {
+        className: "zc-mark zc-mark--" + tone, title: info.raw || info.label, "data-zc-id": zcId || "review.skipReason",
+      }, info.label);
+    }
+
+    // ---- 15-video.js ----
+    // 录屏播放器：Playwright 录出的 webm 没有 Duration 元素，
+    // 浏览器只显示 0:00，进度条也拖不动。读完元数据后先 seek 到文件靠后的位置，
+    // 让浏览器把真实时长算出来，再把播放头放回开头；算不出来就如实说明，不编时长。
+    /** 播放器角标：把总长直接标在画面上，避免只看到原生控件的 0:00。 */
+    function videoClock(seconds) {
+      const total = Math.max(0, Math.round(Number(seconds) || 0));
+      const minutes = Math.floor(total / 60);
+      const rest = total % 60;
+      return minutes + ":" + (rest < 10 ? "0" + rest : String(rest));
+    }
+
+    function EvidenceVideo(props) {
+      const { src, zcId, downloadName, className } = props || {};
+      const ref = useRef(null);
+      const [seconds, setSeconds] = useState(null);
+      const [failed, setFailed] = useState(false);
+      useEffect(() => {
+        const el = ref.current;
+        if (!el || !src) return undefined;
+        let stopped = false;
+        const accept = total => {
+          if (stopped) return false;
+          if (!Number.isFinite(total) || total <= 0) return false;
+          setSeconds(total);
+          return true;
+        };
+        const onDuration = () => {
+          if (!accept(el.duration)) return;
+          el.removeEventListener("durationchange", onDuration);
+          try { el.currentTime = 0; } catch (error) { setFailed(true); }
+        };
+        const start = () => {
+          if (stopped) return;
+          if (accept(el.duration)) return;
+          el.addEventListener("durationchange", onDuration);
+          try { el.currentTime = 1e7; } catch (error) { setFailed(true); }
+        };
+        const onFail = () => { if (!stopped) setFailed(true); };
+        if (el.readyState >= 1) start();
+        else el.addEventListener("loadedmetadata", start, { once: true });
+        el.addEventListener("error", onFail);
+        return () => {
+          stopped = true;
+          el.removeEventListener("loadedmetadata", start);
+          el.removeEventListener("durationchange", onDuration);
+          el.removeEventListener("error", onFail);
+        };
+      }, [src]);
+      // 尺寸同时写在元素上：即使外部样式没跟上，视频也不会撑破结论栏。
+      const tall = typeof className === "string" && className.indexOf("zc-vid--tall") >= 0;
+      const boxStyle = { position: "relative", display: "flex", flexDirection: "column", gap: "6px", minWidth: 0 };
+      const videoStyle = {
+        display: "block", width: "-webkit-fill-available", maxHeight: tall ? "320px" : "140px",
+        objectFit: "contain", background: "var(--zc-log-bg)", border: "1px solid var(--zc-rule)", borderRadius: "2px",
+      };
+      const length = seconds !== null
+        ? "录屏 · " + formatDuration(seconds * 1000)
+        : (failed ? "录屏 · 浏览器读不出时长，可下载后观看" : "录屏 · 正在读取时长");
+      return h("div", { className: "zc-vid" + (className ? " " + className : ""), style: boxStyle, "data-zc-id": zcId || "evidence.video" },
+        h("video", {
+          ref, className: "zc-vid__el", controls: true, preload: "metadata", src, style: videoStyle,
+          onError: () => setFailed(true),
+        }),
+        seconds !== null ? h("span", { className: "zc-vid__badge", "aria-hidden": "true" }, videoClock(seconds)) : null,
+        h("div", { className: "zc-vid__bar" },
+          h("span", { className: "zc-vid__len" }, length),
+          h("a", { className: "zc-vid__dl", href: src, download: downloadName || "evidence.webm" }, "下载录屏")));
+    }
+
     // ---- 20-shell.js ----
     // T27 外壳：顶栏、项目列表、步骤导航、内容区、欢迎页与对话框挂载。
     // 源文件共享同一 factory 作用域，不写 import/export。
@@ -2500,9 +3697,10 @@ window.__ModuleLoader__.load({
     function stepPageOf(stepKey) {
       return typeof STEP_PAGES[stepKey] === "function" ? STEP_PAGES[stepKey] : null;
     }
+    // 接口测试是旁路：排在主流程之后，并常驻“可选”标记，避免被当成必经步骤。
     const STEPS = [{ key: "config", label: "配置" }, { key: "design", label: "用例" },
-      { key: "apitest", label: "接口", optional: true }, { key: "review", label: "评审" },
-      { key: "report", label: "报告" }];
+      { key: "review", label: "评审" }, { key: "report", label: "报告" },
+      { key: "apitest", label: "接口", optional: true }];
     const STEP_DESCRIPTIONS = Object.freeze({
       config: "填写被测系统的信息，保存后可以测试连接。", design: "扫描页面、生成并定稿测试用例。",
       apitest: "扫描后端接口并发送请求验证。", review: "在真实浏览器里执行用例并录制证据。",
@@ -2553,8 +3751,10 @@ window.__ModuleLoader__.load({
     function stageSummaryText(project) {
       let text = "全部完成";
       let found = false;
+      // 可选步骤不参与“当前最需要关注”的判断，否则项目列表会长期显示“接口 待开始”。
+      const steps = STEPS.filter(step => !step.optional);
       for (const target of ["stale", "in_progress", "todo"]) {
-        for (const step of STEPS) {
+        for (const step of steps) {
           if (stageStatusOf(project, step.key) !== target) continue;
           text = `${step.label} ${STAGE_LABELS[target]}`;
           found = true;
@@ -2562,7 +3762,7 @@ window.__ModuleLoader__.load({
         }
         if (found) break;
       }
-      if (!found && STEPS.every(step => stageStatusOf(project, step.key) === "locked")) text = "配置 待开始";
+      if (!found && steps.every(step => stageStatusOf(project, step.key) === "locked")) text = "配置 待开始";
       const rateSource = (project && project.lastReport) || (project && project.lastReview);
       if (rateSource) text = `${text} · 通过率 ${formatPassRate(rateSource.passRate)}`;
       return text;
@@ -2694,9 +3894,10 @@ window.__ModuleLoader__.load({
           const status = project ? stageStatusOf(project, step.key) : "todo";
           const active = step.key === currentStep;
           const mod = status === "done" ? " zc-stepnav__item--done" : (status === "locked" ? " zc-stepnav__item--locked" : "");
+          const opt = step.optional ? " zc-stepnav__item--optional" : "";
           return h("button", {
             key: step.key, type: "button",
-            className: `zc-stepnav__item${active ? " zc-stepnav__item--active" : ""}${mod}`,
+            className: `zc-stepnav__item${active ? " zc-stepnav__item--active" : ""}${mod}${opt}`,
             "data-zc-id": `nav.step.${step.key}`, "aria-current": active ? "step" : undefined,
             onClick: () => onSelect(step.key),
           },
@@ -2969,10 +4170,22 @@ window.__ModuleLoader__.load({
           h("main", { className: "zc-main" }, h(WelcomePage, { onNew: openNewProject, onCheckRuntime: () => openSettings("runtime") })), dialogView, h(ToastViewport));
       }
       const step = stepOf(currentStep) || STEPS[0];
-      return h("div", { className: appCls }, topbar, h(LegacyBanner, { legacy: boot.legacy, onImported: () => loadBootstrap({ showLoading: false }), onDismiss: () => loadBootstrap({ showLoading: false }) }),
-        narrow ? null : h(ProjectList, { projects: boot.projects, currentId: currentProjectId, tasks: boot.tasks, narrow, onSelect: selectProject, onNew: openNewProject, onDelete: requestDelete, onRename: requestRename }),
-        h("main", { className: "zc-main" }, h(StepNav, { project, currentStep: step.key, onSelect: selectStep }), h(Workspace, { project, step, refreshToken, onNavigateStep: selectStep, onOpenSettings: openSettings, onRefreshProject: onTaskSettled, openTask, ctx })),
-        taskbar, dialogView, h(ToastViewport));
+      // 工作站外壳：左侧模式轨 + 顶部运行栏 + 内容区 + 底部状态条。
+      // 窄屏保留 StepNav 作为模式切换（模式轨隐藏），项目列表收进运行栏。
+      return h("div", { className: `${appCls} zc-wb` },
+        h(AppRail, { project, currentStep: step.key, onSelect: selectStep, onOpenSettings: openSettings }),
+        h(RunBar, {
+          project, projects: boot.projects, runtime: boot.runtime, updateInfo,
+          onNavigateStep: selectStep, onNewProject: openNewProject, onOpenUpdate: () => setDialog({ type: "pluginUpdate", payload: {} }),
+          onSelectProject: id => { if (id === "__new__") openNewProject(); else selectProject(id); },
+        }),
+        h("div", { className: "zc-wb-body" },
+          h(LegacyBanner, { legacy: boot.legacy, onImported: () => loadBootstrap({ showLoading: false }), onDismiss: () => loadBootstrap({ showLoading: false }) }),
+          narrow ? h(StepNav, { project, currentStep: step.key, onSelect: selectStep }) : null,
+          h(Workspace, { project, step, refreshToken, onNavigateStep: selectStep, onOpenSettings: openSettings, onRefreshProject: onTaskSettled, openTask, ctx })),
+        taskbar,
+        h(WorkbenchStatusBar, { project, step, runtime: boot.runtime }),
+        dialogView, h(ToastViewport));
     }
 
     // ---- 21-taskbar.js ----
@@ -3191,6 +4404,374 @@ window.__ModuleLoader__.load({
           open: logOpen, task, taskId: task.id, stopping, onStop: stop, onClose: () => setLogOpen(false),
         }),
       );
+    }
+
+    // ---- 22-workbench-chrome.js ----
+    // 22 · 工作站外壳：模式轨 / 运行栏 / 状态条 + 运行快照（供各页发布）。
+    // 全部中文；项目切换用自定义面板，不用原生下拉。
+    var zcRunSnap = { runId: "", executed: 0, total: 0, passed: 0, failed: 0, conditional: 0, skipped: 0, passRate: null, auth: null, at: "" };
+    var zcRunSnapListeners = [];
+
+    function publishRunSnap(patch) {
+      zcRunSnap = { ...zcRunSnap, ...patch };
+      zcRunSnapListeners.slice().forEach(listener => listener(zcRunSnap));
+    }
+
+    function useRunSnap() {
+      const [snap, setSnap] = useState(zcRunSnap);
+      useEffect(() => {
+        zcRunSnapListeners.push(setSnap);
+        setSnap(zcRunSnap);
+        return () => { zcRunSnapListeners = zcRunSnapListeners.filter(item => item !== setSnap); };
+      }, []);
+      return snap;
+    }
+
+    /** 左侧模式轨：只有中文标签 + 一个状态点；选中反白成纸片。 */
+    function AppRail(props) {
+      const { project, currentStep, onSelect, onOpenSettings } = props || {};
+      return h("aside", { className: "zc-wb-rail", "aria-label": "工作模式" },
+        h("div", { className: "zc-wb-rail__brand", title: "智测工坊" }, h("i", { "aria-hidden": "true" })),
+        h("nav", { className: "zc-wb-rail__nav" }, STEPS.map(step => {
+          const status = project ? stageStatusOf(project, step.key) : "todo";
+          const cls = ["zc-wb-rail__item"];
+          if (step.key === currentStep) cls.push("on");
+          const markCls = ["zc-wb-rail__mark"];
+          if (status === "done") markCls.push("done");
+          if (status === "stale") markCls.push("stale");
+          return h("button", {
+            key: step.key, type: "button", className: cls.join(" "),
+            "data-zc-id": "nav.step." + step.key,
+            "aria-current": step.key === currentStep ? "page" : undefined,
+            title: step.label + " · " + (STAGE_LABELS[status] || status),
+            onClick: () => onSelect(step.key),
+          },
+          h("span", { className: "zc-wb-rail__label" }, step.label),
+          h("span", { className: markCls.join(" "), "aria-hidden": "true" }));
+        })),
+        h("div", { className: "zc-wb-rail__foot" },
+          h("button", {
+            type: "button", className: "zc-wb-rail__item", "data-zc-id": "top.settings",
+            title: "设置", onClick: () => { if (typeof onOpenSettings === "function") onOpenSettings("models"); },
+          },
+          h("span", { className: "zc-wb-rail__label" }, "设置"))));
+    }
+
+    /** 项目切换：按钮 + 浮层，点击空白处关闭。 */
+    function ProjectSwitcher(props) {
+      const { project, projects, onSelectProject, onNewProject } = props || {};
+      const [open, setOpen] = useState(false);
+      useEffect(() => {
+        if (!open) return undefined;
+        const close = () => setOpen(false);
+        document.addEventListener("click", close);
+        return () => document.removeEventListener("click", close);
+      }, [open]);
+      return h("div", { className: "zc-wb-run__projwrap" },
+        h("button", {
+          type: "button", className: "zc-wb-run__proj", "data-zc-id": "top.projectMenu",
+          "aria-haspopup": "menu", "aria-expanded": open ? "true" : "false",
+          onClick: event => { event.stopPropagation(); setOpen(value => !value); },
+        },
+        h("span", null, project ? (project.name || "未命名项目") : "选择项目"),
+        h("span", { className: "zc-wb-run__caret", "aria-hidden": "true" }, open ? "▲" : "▼")),
+        open
+          ? h("div", { className: "zc-wb-run__menu", role: "menu" },
+            (projects || []).map(item => h("button", {
+              key: item.id, type: "button", role: "menuitem",
+              className: "zc-wb-run__mi" + (project && item.id === project.id ? " on" : ""),
+              "data-zc-id": "nav.project." + item.id,
+              onClick: event => { event.stopPropagation(); setOpen(false); onSelectProject(item.id); },
+            },
+            h("span", { className: "n" }, item.name || "未命名项目"),
+            h("span", { className: "m" }, stageSummaryText(item)))),
+            h("div", { className: "zc-wb-run__msep" }),
+            h("button", {
+              type: "button", role: "menuitem", className: "zc-wb-run__mi", "data-zc-id": "nav.newProject",
+              onClick: event => { event.stopPropagation(); setOpen(false); onNewProject(); },
+            }, h("span", { className: "n" }, "＋ 新建项目")))
+          : null);
+    }
+
+    function RunBar(props) {
+      const { project, projects, runtime, updateInfo, onSelectProject, onNewProject, onOpenUpdate } = props || {};
+      const snap = useRunSnap();
+      const ready = runtime && runtime.ready === true;
+      const rate = snap.passRate === null || snap.passRate === undefined ? null : snap.passRate;
+      return h("header", { className: "zc-wb-run" },
+        h(ProjectSwitcher, { project, projects, onSelectProject, onNewProject }),
+        h("span", { className: "zc-wb-run__sep" }),
+        h("span", { className: "zc-wb-run__run" },
+          h("span", { className: "zc-wb-run__kick" }, "运行"),
+          h("b", null, snap.runId ? snap.runId.replace(/^r_/, "").replace(/_/g, " ") : "尚未运行")),
+        snap.total === 0
+          ? h("div", { className: "zc-wb-run__stats" }, h("span", { className: "zc-wb-run__stat" }, "先定稿用例，再开始评审"))
+          : h("div", { className: "zc-wb-run__stats" },
+            h("span", { className: "zc-wb-run__stat ok" }, "通过 ", h("b", null, formatNumber(snap.passed))),
+            h("span", { className: "zc-wb-run__stat warn" }, "有条件 ", h("b", null, formatNumber(snap.conditional))),
+            h("span", { className: "zc-wb-run__stat bad" }, "失败 ", h("b", null, formatNumber(snap.failed))),
+            h("span", { className: "zc-wb-run__stat" }, "跳过 ", h("b", null, formatNumber(snap.skipped))),
+            h("span", { className: "zc-wb-run__stat" }, "已执行 ", h("b", null, formatNumber(snap.executed) + " / " + formatNumber(snap.total))),
+            h("span", { className: "zc-wb-run__stat " + (rate !== null && rate < 0.8 ? "bad" : "ok") },
+              "通过率 ", h("b", null, typeof formatPassRate === "function" ? formatPassRate(rate) : "—"))),
+        h("div", { className: "zc-wb-run__actions" },
+          h(Button, {
+            zcId: "top.update", onClick: onOpenUpdate, title: "检查插件更新",
+            className: updateInfo && updateInfo.hasUpdate ? "zc-btn--primary" : "",
+          }, updateInfo && updateInfo.hasUpdate ? "有新版本 " + (updateInfo.remoteShort || "") : "检查更新"),
+          h(Button, { zcId: "top.runtime", className: ready ? "" : "zc-runtime--warn" }, ready ? "环境就绪" : "环境未就绪")));
+    }
+
+    function WorkbenchStatusBar(props) {
+      const { project, step, runtime } = props || {};
+      const snap = useRunSnap();
+      const auth = snap.auth;
+      const authLabel = auth && auth.ok === true ? "已登录" : (auth && auth.ok === false ? "登录失败" : "登录状态未知");
+      const authTone = auth && auth.ok === true ? "" : (auth && auth.ok === false ? "bad" : "mute");
+      return h("footer", { className: "zc-wb-status", "data-zc-id": "workbench.status" },
+        h("span", null, step ? step.label : "—"),
+        h("span", null, project ? h("b", null, project.name || project.id) : "未选择项目"),
+        h("span", null, "已执行 ", h("b", null, formatNumber(snap.executed) + " / " + formatNumber(snap.total))),
+        h("span", { className: "sp" }),
+        h("span", null, h("i", { className: "dot " + authTone }), authLabel),
+        h("span", null, h("i", { className: "dot " + (runtime && runtime.ready === true ? "" : "bad") }),
+          runtime && runtime.ready === true ? "运行环境就绪" : "运行环境未就绪"),
+        h("span", null, "工作站"));
+    }
+
+    // ---- 29-requirements.js ----
+    // 29 · 需求与验收标准（AC）区：挂在「用例」页顶部，可折叠，不是第 6 个步骤。
+    // 后端尚未提供 requirements.* action，因此这里只做「浏览器本地草稿」：
+    //   1) 不伪造 AC，不把本地解析结果说成模型切分；
+    //   2) 字段与后续接口契约对齐，接口接入后只需替换 submit 分支；
+    //   3) 读不到 / 写不进 localStorage 时降级为本次会话内存，并在界面说明。
+    // 预留契约（未实现）：requirements.get {projectId} → {sourceName, sourceText, acs[], confirmed, confirmedAt}
+    //                   requirements.save {projectId, sourceName, sourceText, acs[]}
+    //                   requirements.confirm {projectId, acIds[]}
+    var REQUIREMENTS_ACTIONS = { get: null, save: null, confirm: null };
+    var ZC_REQ_STORAGE_PREFIX = "zc.requirements.";
+    var ZC_REQ_MAX_ACS = 200;
+    var ZC_REQ_MAX_TEXT = 200000;
+
+    function reqStorageKey(projectId) { return ZC_REQ_STORAGE_PREFIX + String(projectId || "local"); }
+
+    function reqEmptyDraft() {
+      return { sourceName: "", sourceText: "", acs: [], checked: {}, confirmed: false, confirmedAt: "" };
+    }
+
+    function reqReadDraft(projectId) {
+      const key = reqStorageKey(projectId);
+      try {
+        if (typeof window === "undefined" || !window.localStorage) return reqEmptyDraft();
+        const raw = window.localStorage.getItem(key);
+        if (!raw) return reqEmptyDraft();
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== "object") return reqEmptyDraft();
+        return {
+          sourceName: insightTextOf(parsed.sourceName),
+          sourceText: insightTextOf(parsed.sourceText).slice(0, ZC_REQ_MAX_TEXT),
+          acs: Array.isArray(parsed.acs) ? parsed.acs.filter(item => item && insightTextOf(item.text)) : [],
+          checked: parsed.checked && typeof parsed.checked === "object" ? parsed.checked : {},
+          confirmed: parsed.confirmed === true,
+          confirmedAt: insightTextOf(parsed.confirmedAt),
+        };
+      } catch (error) {
+        console.warn("[zhice] 读取需求草稿失败，本次按空草稿处理：", error);
+        return reqEmptyDraft();
+      }
+    }
+
+    function reqWriteDraft(projectId, draft) {
+      try {
+        if (typeof window === "undefined" || !window.localStorage) return false;
+        window.localStorage.setItem(reqStorageKey(projectId), JSON.stringify({
+          sourceName: draft.sourceName, sourceText: draft.sourceText.slice(0, ZC_REQ_MAX_TEXT),
+          acs: draft.acs, checked: draft.checked, confirmed: draft.confirmed, confirmedAt: draft.confirmedAt,
+        }));
+        return true;
+      } catch (error) {
+        console.warn("[zhice] 保存需求草稿失败（可能是浏览器存储已满）：", error);
+        return false;
+      }
+    }
+
+    /**
+     * 本地切分：只按行/空行与列表符号做结构切分，不改写文字。
+     * 这样界面可以诚实地说“本地切分”，而不是冒充模型理解。
+     */
+    function reqSplitAcs(text) {
+      const source = insightTextOf(text).replace(/\r\n?/g, "\n");
+      if (!source.trim()) return [];
+      const lines = source.split("\n");
+      const bullet = /^\s*(?:[-*•]|\d{1,3}[.)、]|AC[-\s]?\d{1,3}[:：.]?)\s*(.+)$/i;
+      const picked = [];
+      let inFence = false;
+      lines.forEach(line => {
+        const trimmed = line.trim();
+        if (trimmed.startsWith("```")) { inFence = !inFence; return; }
+        if (inFence || !trimmed) return;
+        if (/^#{1,6}\s/.test(trimmed)) return;
+        const match = bullet.exec(trimmed);
+        if (match && match[1]) { picked.push(match[1].trim()); return; }
+        if (/^(需求|验收|AC|Given|When|Then)/i.test(trimmed)) picked.push(trimmed);
+      });
+      let items = picked;
+      if (items.length === 0) {
+        items = source.split(/\n\s*\n/).map(part => part.replace(/\s+/g, " ").trim())
+          .filter(part => part.length >= 6 && !/^#{1,6}\s/.test(part));
+      }
+      return items.slice(0, ZC_REQ_MAX_ACS).map((text, index) => ({
+        id: "AC-" + String(index + 1).padStart(2, "0"),
+        text: text.length > 500 ? text.slice(0, 500) + "…" : text,
+      }));
+    }
+
+    function RequirementsPanel(props) {
+      const { project } = props || {};
+      const projectId = project && project.id ? project.id : "";
+      const [open, setOpen] = useState(false);
+      const [draft, setDraft] = useState(() => reqReadDraft(projectId));
+      const [pasted, setPasted] = useState("");
+      const [notice, setNotice] = useState("");
+      const fileRef = useRef(null);
+
+      useEffect(() => {
+        setDraft(reqReadDraft(projectId));
+        setPasted("");
+        setNotice("");
+      }, [projectId]);
+
+      const acs = Array.isArray(draft.acs) ? draft.acs : [];
+      const checkedCount = acs.filter(item => draft.checked[item.id] === true).length;
+      const confirmed = draft.confirmed === true && checkedCount > 0;
+      const commit = next => {
+        setDraft(next);
+        const saved = reqWriteDraft(projectId, next);
+        if (!saved) setNotice("浏览器本地存储不可用，本次改动只在当前页面有效。");
+        return saved;
+      };
+      const applyText = (text, sourceName) => {
+        const trimmed = insightTextOf(text).trim();
+        if (!trimmed) { setNotice("先把需求内容粘贴或导入，再点解析。"); return; }
+        const list = reqSplitAcs(trimmed);
+        if (list.length === 0) { setNotice("没有识别到可切分的条目，检查是否每行一条，或用空行分段。"); return; }
+        const checked = {};
+        list.forEach(item => { checked[item.id] = true; });
+        setNotice("已本地切分为 " + formatNumber(list.length) + " 条，未调用模型，请逐条核对。");
+        commit({ ...draft, sourceName: sourceName || draft.sourceName, sourceText: trimmed.slice(0, ZC_REQ_MAX_TEXT), acs: list, checked, confirmed: false, confirmedAt: "" });
+      };
+      const onPickFile = event => {
+        const file = event && event.target && event.target.files ? event.target.files[0] : null;
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onerror = () => setNotice("文件读取失败，可以改用粘贴。");
+        reader.onload = () => applyText(String(reader.result || ""), file.name);
+        reader.readAsText(file);
+        if (event.target) event.target.value = "";
+      };
+      const toggle = id => commit({ ...draft, checked: { ...draft.checked, [id]: !(draft.checked[id] === true) }, confirmed: false, confirmedAt: "" });
+      const toggleAll = next => {
+        const checked = {};
+        acs.forEach(item => { checked[item.id] = next; });
+        commit({ ...draft, checked, confirmed: false, confirmedAt: "" });
+      };
+      const confirm = () => {
+        if (checkedCount === 0) { setNotice("至少要勾选 1 条 AC 才能确认。"); return; }
+        const at = new Date().toISOString();
+        commit({ ...draft, confirmed: true, confirmedAt: at });
+        setNotice("已在本机确认 " + formatNumber(checkedCount) + " 条 AC；写入项目数据要等后端 requirements.* 接口接入。");
+      };
+      const clear = () => {
+        commit(reqEmptyDraft());
+        setPasted("");
+        setNotice("已清空本地草稿。");
+      };
+
+      const summary = acs.length === 0
+        ? "还没有导入需求；用例预期将缺少依据"
+        : (confirmed
+          ? "已确认 " + formatNumber(checkedCount) + " / " + formatNumber(acs.length) + " 条 AC"
+          : "已切分 " + formatNumber(acs.length) + " 条，待勾选确认");
+      const badge = draft.confirmed && checkedCount > 0 ? "已确认（本地）" : (acs.length > 0 ? "未确认" : "空");
+
+      return h("section", { className: "zc-req" + (open ? " zc-req--open" : ""), "data-zc-id": "design.requirements" },
+        h("button", {
+          type: "button", className: "zc-req__head", "data-zc-id": "design.requirements.toggle",
+          "aria-expanded": open ? "true" : "false", onClick: () => setOpen(value => !value),
+        },
+        h("span", { className: "zc-req__icon", "aria-hidden": "true" }, "AC"),
+        h("span", { className: "zc-col", style: { gap: 0 } },
+          h("span", { className: "zc-req__title" }, "需求与验收标准"),
+          h("span", { className: "zc-req__sub" }, summary)),
+        h("span", { className: "zc-spacer" }),
+        h("span", { className: "zc-req__badge" }, badge),
+        h("span", { className: "zc-req__badge" }, "本地草稿"),
+        h("span", { className: "zc-req__caret", "aria-hidden": "true" }, "›")),
+        open
+          ? h("div", { className: "zc-req__body" },
+            h("div", { className: "zc-col", "data-zc-id": "design.requirements.source" },
+              h("p", { className: "zc-field__hint" }, "导入 PRD / 用户故事（.md、.txt），或直接粘贴验收标准。解析只在本机按行切分，不调用模型。"),
+              h("div", { className: "zc-row" },
+                h(Button, { zcId: "design.requirements.upload", onClick: () => { if (fileRef.current) fileRef.current.click(); } }, "选择文件…"),
+                h("input", {
+                  type: "file", accept: ".md,.markdown,.txt,text/plain", ref: fileRef,
+                  style: { display: "none" }, onChange: onPickFile, "data-zc-id": "design.requirements.file",
+                }),
+                draft.sourceName ? h("span", { className: "zc-muted zc-truncate" }, draft.sourceName) : null,
+                h("span", { className: "zc-spacer" }),
+                h(Button, { variant: "text", zcId: "design.requirements.clear", onClick: clear }, "清空")),
+              h("textarea", {
+                className: "zc-input zc-req__textarea", value: pasted, "data-zc-id": "design.requirements.paste",
+                placeholder: "例：\n- AC-1 使用有效邮箱与密码可登录，登录后进入账户页\n- AC-2 登录失败时提示错误并停留在登录页",
+                "aria-label": "粘贴验收标准",
+                onChange: event => setPasted(event.target.value),
+              }),
+              h("div", { className: "zc-row" },
+                h(Button, {
+                  variant: "primary", zcId: "design.requirements.parse",
+                  disabled: !pasted.trim(), disabledReason: "先粘贴需求内容。",
+                  onClick: () => applyText(pasted, draft.sourceName),
+                }, "解析为 AC 清单"),
+                h("span", { className: "zc-muted", style: { fontSize: "var(--zc-fs-xs)" } },
+                  "切分规则：列表项 / AC 开头 / 空行分段")),
+              notice ? h("p", { className: "zc-field__hint", "data-zc-id": "design.requirements.notice" }, notice) : null),
+            h("div", { className: "zc-col", "data-zc-id": "design.requirements.acs" },
+              h("div", { className: "zc-row" },
+                h("span", { className: "zc-section-head__title" }, "AC 清单"),
+                h("span", { className: "zc-muted", style: { fontSize: "var(--zc-fs-xs)" } },
+                  formatNumber(checkedCount) + " / " + formatNumber(acs.length)),
+                h("span", { className: "zc-spacer" }),
+                h(Button, { variant: "text", zcId: "design.requirements.all", onClick: () => toggleAll(true), disabled: acs.length === 0, disabledReason: "还没有 AC。" }, "全选"),
+                h(Button, { variant: "text", zcId: "design.requirements.none", onClick: () => toggleAll(false), disabled: acs.length === 0, disabledReason: "还没有 AC。" }, "全不选")),
+              acs.length === 0
+                ? h("div", { className: "zc-req__drop" }, "导入或粘贴后会在这里列出 AC，每条都可单独勾选")
+                : h("div", { className: "zc-req__list", role: "group", "aria-label": "AC 清单" },
+                  acs.map(item => h("label", { key: item.id, className: "zc-req__item", "data-zc-id": "design.requirements.ac" },
+                    h("input", {
+                      type: "checkbox", className: "zc-check__input", checked: draft.checked[item.id] === true,
+                      onChange: () => toggle(item.id), "aria-label": "确认 " + item.id,
+                    }),
+                    h("span", { className: "zc-req__id" }, item.id),
+                    h("span", { className: "zc-req__text" }, item.text)))),
+              h("div", { className: "zc-row" },
+                h(Button, {
+                  variant: "primary", zcId: "design.requirements.confirm", onClick: confirm,
+                  disabled: checkedCount === 0, disabledReason: "至少勾选 1 条 AC。",
+                }, confirmed ? "重新确认" : "确认所选 AC"),
+                h(Button, {
+                  zcId: "design.requirements.copy", disabled: acs.length === 0, disabledReason: "还没有 AC。",
+                  onClick: () => {
+                    const text = acs.filter(item => draft.checked[item.id] === true).map(item => item.id + " " + item.text).join("\n");
+                    if (typeof navigator !== "undefined" && navigator.clipboard) {
+                      navigator.clipboard.writeText(text).then(() => setNotice("已复制到剪贴板。"))
+                        .catch(error => { console.warn("[zhice] 复制失败：", error); setNotice("复制失败，可以手动选中复制。"); });
+                    } else setNotice("当前环境不支持剪贴板，可以手动选中复制。");
+                  },
+                }, "复制已选")),
+              confirmed
+                ? h("p", { className: "zc-field__hint" }, "确认时间 " + formatTime(draft.confirmedAt) + "；该确认只存在本机浏览器，不会写入项目数据。")
+                : null))
+          : null);
     }
 
     // ---- 30-config.js ----
@@ -3706,7 +5287,8 @@ window.__ModuleLoader__.load({
     var EMPTY_DESIGN_CASES = { version: 0, confirmedVersion: 0, cases: [] };
     var EMPTY_DESIGN_FILTERS = { query: "", pageId: "", priority: "", origin: "" };
     var PAGE_SOURCE_LABELS = Object.freeze({ router: "路由配置", controller: "后端控制器", guess: "推测路由，请核对", manual: "手动" });
-    var DESIGN_PANEL_STYLE = Object.freeze({ display: "flex", flexDirection: "column", gap: "var(--zc-sp-2)", minWidth: 0, padding: "var(--zc-sp-3)", border: "1px solid var(--zc-border)", borderRadius: "var(--zc-radius)", background: "var(--zc-surface)" });
+    // 工作台里两栏是“窗格”，不是卡片：不要边框、圆角与底色，由外壳给分隔线。
+    var DESIGN_PANEL_STYLE = Object.freeze({ display: "flex", flexDirection: "column", gap: "var(--zc-sp-2)", minWidth: 0, padding: "var(--zc-sp-3)", border: "0", borderRadius: "0", background: "transparent", overflow: "auto" });
     var DESIGN_ROW_STYLE = Object.freeze({ display: "flex", flexDirection: "column", gap: "var(--zc-sp-1)", padding: "var(--zc-sp-2) 0", borderBottom: "1px solid var(--zc-border)" });
 
     function publishDesignState(patch) {
@@ -4131,7 +5713,7 @@ window.__ModuleLoader__.load({
         project, pages, casesFile, selectedPageIds, caseSelection, setCaseSelection, filters, setFilters,
         onReload: load, onOpenEditor: openEditor, openTask, ctx, error: error || generateHook.error,
         generateOpen, onOpenGenerate: openGenerate, onCloseGenerate: () => setGenerateOpen(false),
-        onGenerateStarted: startGenerate, generateTask, generateError: taskErrorOf(generateTask, "用例生成失败。"),
+        onGenerateStarted: startGenerate, generateTask, generateError: taskErrorOf(generateTask, "") || taskFailureReason(generateTask),
         scanning, pageCount: pages.length, onConfirmDesign: confirmDesign, onNavigateStep,
       };
 
@@ -4191,6 +5773,18 @@ window.__ModuleLoader__.load({
         variant: "primary", zcId: main.zcId, disabled: Boolean(main.disabled),
         disabledReason: main.disabledReason, onClick: main.disabled ? undefined : main.onClick,
       }, main.label);
+    };
+
+    // ---- 31a-design-req.js ----
+    // 31a · 把「需求与验收标准」区挂到「用例」页顶部：只包一层，不改 31 本体。
+    // 需求不是第 6 个步骤，也不做模式开关——它在用例页内，随项目切换自动重置。
+    var zcDesignPageBase = typeof STEP_PAGES.design === "function" ? STEP_PAGES.design : null;
+
+    STEP_PAGES.design = function DesignPageWithRequirements(props) {
+      const project = props && props.project ? props.project : null;
+      return h(Fragment, null,
+        h(RequirementsPanel, { project }),
+        zcDesignPageBase ? h(zcDesignPageBase, props) : null);
     };
 
     // ---- 32-design-cases.js ----
@@ -4623,7 +6217,7 @@ window.__ModuleLoader__.load({
             },
           }, "导出 CSV")),
         filterRow,
-        generateError ? h(ErrorBox, { error: generateError, zcId: "design.generate.error" }) : null,
+        generateError ? h(Notice, { tone: "err", title: "这次生成没有完成", zcId: "design.generate.error" }, generateError) : null,
         actionError ? h(ErrorBox, { error: actionError, zcId: "design.cases.error" }) : null,
         generating
           ? h(Notice, { tone: "info", title: "正在生成用例", zcId: "design.generating" },
@@ -5034,6 +6628,7 @@ window.__ModuleLoader__.load({
             zcId: "design.caseEditor.included",
             onChange: checked => patchForm({ included: checked }),
           }, "纳入评审")),
+        h(CaseMetaRow, { caseItem, zcId: "design.caseEditor.basis" }),
         h("p", { className: "zc-muted", "data-zc-id": "design.caseEditor.origin" }, originText),
         h(ConfirmDialog, {
           open: closeConfirm,
@@ -5523,7 +7118,7 @@ window.__ModuleLoader__.load({
             columns, rows: visible, rowKey: "id", selectable: true, selectedIds,
             onSelectChange: setSelectedIds, onRowClick: item => setDrawerId(item.id), loading: tableLoading,
             empty: endpoints.length === 0
-              ? h(Empty, { title: "没有识别到接口", description: "目前支持 Spring、Express/Koa、Flask/FastAPI、Django、Gin 的常见写法。确认源码目录后点「重新扫描」再试。" })
+              ? h(Empty, { title: "这次扫描没有识别到接口", description: "常见原因：源码目录里没有服务端路由文件，或后端不是 Spring、Express/Koa、Flask/FastAPI、Django、Gin（例如 Laravel、Rails、.NET 目前识别不了）。这类项目可以直接跳过接口步骤。" })
               : h(Empty, { title: "没有匹配的接口", description: "调整搜索或筛选条件后再看。" }),
             zcId: "api.table",
           }))),
@@ -5710,6 +7305,12 @@ window.__ModuleLoader__.load({
     function reviewResultCell(result) {
       const status = result && reviewTextOf(result.status) ? reviewTextOf(result.status) : "not_run";
       if (status === "running") return h(StatusChip, { status: "running" });
+      // 跳过要能区分“未选中本次运行 / 无有效步骤 / 用例已排除”，只显示“跳过”等于没解释。
+      if (status === "skipped") {
+        return h("div", { className: "zc-col", style: { gap: 2 } },
+          h(StatusChip, { status: "skipped" }),
+          h(SkipReasonMark, { result }));
+      }
       const manual = result && result.manualVerdict ? reviewTextOf(result.manualVerdict.status) : "";
       if (manual) {
         return h("div", { className: "zc-col", style: { gap: 0 } },
@@ -5884,6 +7485,7 @@ window.__ModuleLoader__.load({
       const gateBlocked = Boolean(gate) && reviewTextOf(gate.state) === "blocked";
       const gateFailed = gate && gate.apitestSummary ? Number(gate.apitestSummary.failed) || 0 : 0;
       const runSummary = run && run.summary ? run.summary : null;
+      const skipInfo = skipReasonSummary(run);
       const failedIds = useMemo(() => {
         const results = run && run.results ? run.results : {};
         return Object.keys(results).filter(id => results[id] && results[id].status === "failed");
@@ -5962,13 +7564,15 @@ window.__ModuleLoader__.load({
         genSteps: generateSteps,
       });
       const columns = [
-        { key: "id", title: "编号", width: 82 },
-        { key: "title", title: "标题", render: item => h("span", { title: item.title }, item.title || "—") },
-        { key: "page", title: "页面", width: 120, render: item => pageNameOf(pages, item.pageId) },
-        { key: "steps", title: "步骤", width: 74, render: item => `${formatNumber(reviewStepsOf(stepsMap, item.id).length)} 步` },
-        { key: "result", title: "结果", width: 190, render: item => reviewResultCell(reviewResultOf(run, item.id)) },
-        { key: "duration", title: "耗时", width: 90, align: "right", render: item => reviewDurationOf(reviewResultOf(run, item.id)) },
-        { key: "evidence", title: "证据", width: 130, render: item => reviewEvidenceOf(reviewResultOf(run, item.id)) },
+        { key: "id", title: "编号", width: 78 },
+        { key: "title", title: "标题", width: 246, render: item => h("span", { title: item.title }, item.title || "—") },
+        { key: "page", title: "页面", width: 96, render: item => pageNameOf(pages, item.pageId) },
+        { key: "steps", title: "步骤", width: 132, render: item => h("span", { className: "zc-row", style: { gap: 6, flexWrap: "nowrap" } },
+          h(StepStrip, { result: reviewResultOf(run, item.id) }),
+          h("span", { className: "zc-muted" }, `${formatNumber(reviewStepsOf(stepsMap, item.id).length)} 步`)) },
+        { key: "result", title: "结果", width: 168, render: item => reviewResultCell(reviewResultOf(run, item.id)) },
+        { key: "duration", title: "耗时", width: 78, align: "right", render: item => reviewDurationOf(reviewResultOf(run, item.id)) },
+        { key: "evidence", title: "证据", width: 122, render: item => reviewEvidenceOf(reviewResultOf(run, item.id)) },
       ];
       const detailProps = {
         open: Boolean(detailCaseId), projectId, runId: run && run.id ? run.id : "", caseId: detailCaseId,
@@ -5980,6 +7584,7 @@ window.__ModuleLoader__.load({
         h("section", { className: "zc-col", "aria-label": "评审", "data-zc-id": "review.page" },
           h("div", { className: "zc-row", "data-zc-id": "review.header" },
             h("span", null, confirmedRevision > 0 ? `用例已定稿第 ${formatNumber(confirmedRevision)} 版` : "用例尚未定稿"),
+            h(AuthBadge, { run, zcId: "review.auth" }),
             h("span", { className: "zc-muted" }, `步骤已生成 ${formatNumber(validSteps)}/${formatNumber(included.length)}`),
             run
               ? h("span", { className: "zc-muted" }, `最近一次 ${formatTime(run.startedAt)}`)
@@ -6021,17 +7626,19 @@ window.__ModuleLoader__.load({
                 h("span", { className: "zc-muted" }, fix.hint)) : null)
             : null,
           runSummary
-            ? h("div", { className: "zc-row", "data-zc-id": "review.stats" },
-              h("span", null, `通过 ${formatNumber(runSummary.passed)}`),
-              h("span", null, `有条件通过 ${formatNumber(runSummary.conditional)}`),
-              h("span", null, `失败 ${formatNumber(runSummary.failed)}`),
-              h("span", null, `未执行 ${formatNumber(runSummary.not_run)}`),
-              h("span", null, `跳过 ${formatNumber(runSummary.skipped)}`),
-              h("span", { title: `${formatNumber(runSummary.passed)}/${formatNumber(runSummary.executed)} 已执行` },
-                `通过率 ${formatPassRate(runSummary.passRate)}`),
-              h("span", { className: "zc-muted" },
-                `（${formatNumber(runSummary.passed)}/${formatNumber(runSummary.executed)} 已执行）`))
+            ? h(StatStrip, { items: reviewStatItems(runSummary, run, "review.stats"), zcId: "review.stats" })
             : h("p", { className: "zc-muted" }, "还没有评审运行记录。"),
+          runSummary && skipInfo.total > 0
+            ? h(Notice, {
+              tone: "info", zcId: "review.skipTriage",
+              title: `跳过 ${formatNumber(skipInfo.total)} 条，原因已拆分`,
+            }, h(Fragment, null,
+              `未选中本次运行 ${formatNumber(skipInfo.unselected)} · 无有效步骤 ${formatNumber(skipInfo.noSteps)}`
+              + ` · 用例已排除 ${formatNumber(skipInfo.excluded)} · 未细分 ${formatNumber(skipInfo.legacy + skipInfo.unknown)}`,
+              skipInfo.legacy > 0
+                ? h("p", { className: "zc-muted" }, "这批运行记录把原因统一写成「未纳入评审」，分不出是没选中还是没步骤；等后端补上细分原因后这里会自动拆开。")
+                : null))
+            : null,
           run && runSummary && run.finishedAt && !executing
             ? h("p", { className: "zc-muted", "data-zc-id": "review.doneSummary" },
               `评审完成：通过 ${formatNumber(runSummary.passed)}，有条件通过 ${formatNumber(runSummary.conditional)}，`
@@ -6123,6 +7730,347 @@ window.__ModuleLoader__.load({
       }, main.label);
     };
 
+    // ---- 35b-review-workbench.js ----
+    // 35b · 评审工作站：列表 / 证据胶片 / 上下文 三栏，取代“表格 + 抽屉”。
+    // 数据仍走 review.getRun / review.getSteps / design.updateCases / gate.get；
+    // 结论只来自 run.results，缺字段一律显示未知，不做推断。
+    var RW_FILTERS = Object.freeze([
+      { key: "", label: "全部" },
+      { key: "failed", label: "失败" },
+      { key: "conditional", label: "有条件" },
+      { key: "skipped", label: "跳过" },
+      { key: "passed", label: "通过" },
+    ]);
+
+    function rwStatusOf(result) { return result ? reviewStatusOf(result) : "not_run"; }
+
+    function ReviewWorkbench(props) {
+      const { project, refreshToken, openTask, onNavigateStep, onOpenSettings } = props || {};
+      const projectId = project && project.id ? project.id : "";
+      const [casesFile, setCasesFile] = useState({ cases: [], version: 0, confirmedVersion: 0 });
+      const [pages, setPages] = useState([]);
+      const [stepsFile, setStepsFile] = useState({ items: {} });
+      const [gate, setGate] = useState(null);
+      const [run, setRun] = useState(null);
+      const [loading, setLoading] = useState(false);
+      const [error, setError] = useState(null);
+      const [filter, setFilter] = useState("");
+      const [selectedId, setSelectedId] = useState("");
+      const [picked, setPicked] = useState([]);
+      const [busy, setBusy] = useState(false);
+      const [runTaskId, setRunTaskId] = useState("");
+      const [genTaskId, setGenTaskId] = useState("");
+      const [verdictOpen, setVerdictOpen] = useState(false);
+      const [defectOpen, setDefectOpen] = useState(false);
+      const runDoneRef = useRef("");
+      const genDoneRef = useRef("");
+
+      const load = useCallback(async () => {
+        if (!projectId) return;
+        setLoading(true);
+        try {
+          const [casesData, pagesData, stepsData, gateData, bootData] = await Promise.all([
+            api("design.updateCases", { projectId, ops: [] }),
+            api("design.updatePages", { projectId, ops: [] }),
+            api("review.getSteps", { projectId }),
+            api("gate.get", { projectId }).catch(gateError => { console.warn("[zhice] 读取门禁失败，按未启用处理：", gateError); return null; }),
+            api("project.get", { projectId }).catch(projectError => { console.warn("[zhice] 读取项目详情失败，按空处理：", projectError); return null; }),
+          ]);
+          let runData = null;
+          try { runData = await api("review.getRun", { projectId }); }
+          catch (runError) { if (!(isZcApiError(runError) && runError.code === "NOT_FOUND")) throw runError; }
+          setCasesFile(casesData || { cases: [] });
+          setPages(pagesData && Array.isArray(pagesData.pages) ? pagesData.pages : []);
+          setStepsFile(stepsData && stepsData.items ? stepsData : { items: {} });
+          setGate(gateData || null);
+          setRun(runData && runData.id ? runData : null);
+          const summary = runData && runData.summary ? runData.summary : null;
+          publishRunSnap({
+            runId: runData ? runData.id : "",
+            executed: summary ? Number(summary.executed) || 0 : 0,
+            total: Array.isArray(casesData && casesData.cases) ? casesData.cases.filter(c => c && c.included === true).length : 0,
+            passed: summary ? Number(summary.passed) || 0 : 0,
+            failed: summary ? Number(summary.failed) || 0 : 0,
+            conditional: summary ? Number(summary.conditional) || 0 : 0,
+            skipped: summary ? Number(summary.skipped) || 0 : 0,
+            passRate: summary && Number.isFinite(summary.passRate) ? summary.passRate : null,
+            auth: runData && runData.auth ? runData.auth : null,
+          });
+          setError(null);
+        } catch (requestError) {
+          setError(requestError);
+        } finally {
+          setLoading(false);
+        }
+      }, [projectId]);
+
+      useEffect(() => { setSelectedId(""); setFilter(""); setPicked([]); }, [projectId]);
+      useEffect(() => { load(); }, [load, refreshToken]);
+      useEffect(() => {
+        if (!run || run.status !== "running") return undefined;
+        const timer = setTimeout(() => { load(); }, 2500);
+        return () => clearTimeout(timer);
+      }, [run, load]);
+
+      // 任务结束就自己刷新：新运行编号、统计、证据都要立刻反映到界面
+      useTask(runTaskId, {
+        onUpdate: current => {
+          if (!current) return;
+          if (!isTaskTerminal(current.status)) { load(); return; }
+          if (runDoneRef.current === current.id) return;
+          runDoneRef.current = current.id;
+          if (current.error || current.status !== "succeeded") showToast(taskErrorOf(current, "") || taskFailureReason(current) || "评审执行失败。", { tone: "err" });
+          else showToast("评审已完成，统计已更新。", { tone: "ok" });
+          load();
+        },
+      });
+      useTask(genTaskId, {
+        onUpdate: current => {
+          if (!current || !isTaskTerminal(current.status) || genDoneRef.current === current.id) return;
+          genDoneRef.current = current.id;
+          if (current.error || current.status !== "succeeded") showToast(taskErrorOf(current, "") || taskFailureReason(current) || "生成执行步骤失败。", { tone: "err" });
+          else showToast("执行步骤已更新。", { tone: "ok" });
+          load();
+        },
+      });
+
+      const cases = Array.isArray(casesFile.cases) ? casesFile.cases.filter(item => item && item.included === true) : [];
+      const stepsMap = stepsFile && stepsFile.items ? stepsFile.items : {};
+      const runId = run && run.id ? run.id : "";
+      const rows = cases.filter(item => (filter ? rwStatusOf(reviewResultOf(run, item.id)) === filter : true));
+      const allPicked = rows.length > 0 && rows.every(item => picked.indexOf(item.id) >= 0);
+      const selected = rows.find(item => item.id === selectedId) || rows[0] || null;
+      const selectedResult = selected ? reviewResultOf(run, selected.id) : null;
+      const selectedSteps = selected ? reviewStepsOf(stepsMap, selected.id) : [];
+      const resultSteps = selectedResult && Array.isArray(selectedResult.steps) ? selectedResult.steps : [];
+      const executedIds = cases.filter(item => reviewHasValidSteps(stepsMap, item.id)).map(item => item.id);
+      const gateBlocked = Boolean(gate) && gate.state === "blocked";
+
+      useEffect(() => {
+        REVIEW_ACTIONS.run = async () => {
+          if (executedIds.length === 0) { showToast("没有可执行的用例：先生成执行步骤。", { tone: "warn" }); return; }
+          setBusy(true);
+          try {
+            const task = await api("review.run", { projectId, caseIds: executedIds });
+            if (task && task.taskId) { setRunTaskId(String(task.taskId)); if (typeof openTask === "function") openTask(task.taskId); }
+          } catch (requestError) { showToast(apiErrorMessage(requestError), { tone: "err" }); }
+          finally { setBusy(false); }
+        };
+        REVIEW_ACTIONS.genSteps = async () => {
+          setBusy(true);
+          try {
+            const missing = cases.filter(item => !reviewHasValidSteps(stepsMap, item.id)).map(item => item.id);
+            const task = await api("review.generateSteps", missing.length > 0 ? { projectId, caseIds: missing } : { projectId });
+            if (task && task.taskId) { setGenTaskId(String(task.taskId)); if (typeof openTask === "function") openTask(task.taskId); }
+          } catch (requestError) { showToast(apiErrorMessage(requestError), { tone: "err" }); }
+          finally { setBusy(false); }
+        };
+        return () => { REVIEW_ACTIONS.run = null; REVIEW_ACTIONS.genSteps = null; };
+      }, [projectId, cases, stepsMap, executedIds, openTask]);
+
+      useEffect(() => {
+        publishReviewState({
+          version: Number(casesFile.version) || 0,
+          confirmedVersion: Number(casesFile.confirmedVersion) || 0,
+          stepValid: executedIds.length, stepTotal: cases.length,
+          confirmed: Number(casesFile.confirmedVersion) > 0 && Number(casesFile.confirmedVersion) === Number(casesFile.version),
+          noIncluded: cases.length === 0, noSteps: cases.length > 0 && executedIds.length === 0,
+          gateBlocked, gateReason: gate ? String(gate.reason || "") : "",
+          runtimeReady: true, running: busy, busy, hasRun: Boolean(run), selectedCount: 0,
+        });
+      }, [casesFile, cases.length, executedIds.length, gateBlocked, gate, busy, run]);
+
+      const togglePick = (id, extend) => setPicked(previous => {
+        if (!extend || previous.length === 0) {
+          return previous.indexOf(id) >= 0 ? previous.filter(item => item !== id) : previous.concat(id);
+        }
+        // Shift 连选：从最后一次勾选到当前行整段选中
+        const ids = rows.map(item => item.id);
+        const from = ids.indexOf(previous[previous.length - 1]);
+        const to = ids.indexOf(id);
+        if (from < 0 || to < 0) return previous.concat(id);
+        const [start, end] = from <= to ? [from, to] : [to, from];
+        const range = ids.slice(start, end + 1);
+        const next = previous.slice();
+        range.forEach(item => { if (next.indexOf(item) < 0) next.push(item); });
+        return next;
+      });
+      const togglePickAll = () => setPicked(allPicked ? [] : rows.map(item => item.id));
+
+      const generatePicked = async () => {
+        if (picked.length === 0) return;
+        setBusy(true);
+        try {
+          const task = await api("review.generateSteps", { projectId, caseIds: picked });
+          if (task && task.taskId) {
+            setGenTaskId(String(task.taskId));
+            if (typeof openTask === "function") openTask(task.taskId);
+            showToast("已开始为 " + formatNumber(picked.length) + " 条用例重新生成步骤", { tone: "ok" });
+          }
+        } catch (requestError) { showToast(apiErrorMessage(requestError), { tone: "err" }); }
+        finally { setBusy(false); }
+      };
+      const rerunPicked = async () => {
+        if (picked.length === 0) return;
+        setBusy(true);
+        try {
+          const task = await api("review.run", { projectId, caseIds: picked });
+          if (task && task.taskId && typeof openTask === "function") openTask(task.taskId);
+        } catch (requestError) { showToast(apiErrorMessage(requestError), { tone: "err" }); }
+        finally { setBusy(false); }
+      };
+
+      const rerun = async () => {
+        if (!selected) return;
+        setBusy(true);
+        try {
+          const task = await api("review.run", { projectId, caseIds: [selected.id] });
+          if (task && task.taskId && typeof openTask === "function") openTask(task.taskId);
+        } catch (requestError) { showToast(apiErrorMessage(requestError), { tone: "err" }); }
+        finally { setBusy(false); }
+      };
+
+      if (!projectId) return h(Empty, { title: "还没有选择项目", description: "从左上角选择或新建一个项目。" });
+      if (error) return h(ErrorBox, { error, onRetry: () => load(), zcId: "review.error" });
+
+      const filmRows = resultSteps.length > 0
+        ? resultSteps
+        : selectedSteps.map((step, index) => ({ index: index + 1, op: step.op, label: step.label, status: "not_run", ms: 0 }));
+
+      return h("section", { className: "zc-rw", "data-zc-id": "review.page", "aria-label": "评审工作站" },
+        h("div", { className: "zc-rw__pane list" },
+          h("div", { className: "zc-rw__head" },
+            h("input", {
+              type: "checkbox", className: "zc-rw__check", "data-zc-id": "review.pickAll",
+              checked: allPicked ? true : false, ref: element => { if (element) element.indeterminate = picked.length > 0 && !allPicked; },
+              "aria-label": "全选当前列表", onChange: togglePickAll,
+            }),
+            h("span", { className: "zc-rw__title" }, "用例"),
+            h("span", { className: "zc-rw__count" }, formatNumber(rows.length) + " / " + formatNumber(cases.length)),
+            h("span", { className: "zc-spacer" }),
+            h("span", { className: "zc-rw__count" }, picked.length > 0 ? "已选 " + formatNumber(picked.length) : (loading ? "载入中…" : (run ? "已跑 " + formatNumber(Number(run.summary && run.summary.executed) || 0) : "未运行")))),
+          picked.length === 0
+            ? h("div", { className: "zc-rw__hint", "data-zc-id": "review.pickHint" }, "勾选每行最左边的方框，可批量「重新生成步骤」或「重跑」；点标题只是查看。")
+            : null,
+          picked.length > 0
+            ? h("div", { className: "zc-rw__bulk", "data-zc-id": "review.bulk" },
+              h("span", { className: "zc-rw__bulk-n" }, "已选 " + formatNumber(picked.length) + " 条"),
+              h(Button, { zcId: "review.genPicked", onClick: generatePicked, disabled: busy, disabledReason: "正在处理其它操作。", title: "为所选用例重新生成执行步骤" }, "重新生成"),
+              h(Button, { zcId: "review.runPicked", onClick: rerunPicked, disabled: busy, disabledReason: "正在处理其它操作。", title: "只重跑所选用例" }, "重跑"),
+              h(Button, { variant: "text", zcId: "review.clearPicked", onClick: () => setPicked([]), title: "清空勾选" }, "清空"))
+            : null,
+          h("div", { className: "zc-rw__chips" }, RW_FILTERS.map(item => h("button", {
+            key: item.key, type: "button", className: "zc-rw__chip" + (filter === item.key ? " on" : ""),
+            "data-zc-id": "review.filter." + (item.key || "all"), onClick: () => setFilter(item.key),
+          }, item.label))),
+          h("div", { className: "zc-rw__list" }, rows.length === 0
+            ? h("div", { className: "zc-rw__empty" }, "没有符合条件的用例")
+            : rows.map(item => {
+              const result = reviewResultOf(run, item.id);
+              const status = rwStatusOf(result);
+              const checked = picked.indexOf(item.id) >= 0;
+              return h("div", {
+                key: item.id, className: "zc-rw__row" + (selected && selected.id === item.id ? " on" : "")
+                  + (checked ? " picked" : ""),
+                "data-zc-id": "review.caseRow.row." + item.id,
+              },
+              h("input", {
+                type: "checkbox", className: "zc-rw__check", checked,
+                "aria-label": "选择用例 " + item.id,
+                "data-zc-id": "review.pick." + item.id,
+                onClick: event => event.stopPropagation(),
+                onChange: event => togglePick(item.id, event.nativeEvent ? event.nativeEvent.shiftKey : false),
+              }),
+              h("button", {
+                type: "button", className: "zc-rw__open",
+                onClick: () => setSelectedId(item.id),
+                onKeyDown: event => { if (event.key === "Enter") setSelectedId(item.id); },
+              },
+              h("span", { className: "id" }, item.id),
+              h("span", { className: "ttl", title: item.title }, item.title || "—"),
+              h("span", { className: "zc-rw__mark " + status, title: STATUS_LABELS[status] || status })),
+              h(StepStrip, { result }));
+            }))),
+
+        h("div", { className: "zc-rw__pane film" },
+          selected
+            ? h(Fragment, null,
+              h("div", { className: "zc-rw__head" },
+                h("span", { className: "zc-rw__title" }, "证据"),
+                h("span", { className: "zc-rw__count" }, formatNumber(filmRows.length) + " 步"),
+                h("span", { className: "zc-spacer" }),
+                h(AuthBadge, { run, zcId: "review.auth" })),
+              h("div", { className: "zc-rw__film" },
+                h("div", { className: "zc-rw__case-head", "data-zc-id": "review.caseHead" },
+                  h("div", { className: "k" }, "用例 " + selected.id + " · " + (STATUS_LABELS[rwStatusOf(selectedResult)] || "未执行")),
+                  h("h2", null, selected.title || "未命名用例"),
+                  h("div", { className: "m" },
+                    h("span", null, pageNameOf(pages, selected.pageId)),
+                    h("span", null, "定稿 v" + formatNumber(Number(casesFile.confirmedVersion) || 0)),
+                    h("span", null, selectedResult ? formatTime(run && run.startedAt) : "还没有执行结果"))),
+                h("ol", { className: "zc-film" }, filmRows.map((step, index) => {
+                  const status = step.status || "not_run";
+                  const shot = step.screenshot || "";
+                  return h("li", { key: "film-" + index, className: "zc-film__row " + status, "data-zc-id": "review.film.step" },
+                    h("span", { className: "zc-film__n" }, String(index + 1).padStart(2, "0")),
+                    h("span", { className: "zc-film__thumb" }, shot
+                      ? h("img", {
+                        src: downloadUrl({ download: "evidence", projectId, runId, path: shot }),
+                        alt: "第 " + (index + 1) + " 步截图", loading: "lazy",
+                        onError: event => { event.currentTarget.style.visibility = "hidden"; },
+                      })
+                      : "无截图"),
+                    h("span", null,
+                      h("div", { className: "zc-film__op" }, h("em", null, step.op || "—"),
+                        step.path ? " " + step.path : "", step.selector ? " " + step.selector : "", step.text ? " " + step.text : "", step.url ? " " + step.url : ""),
+                      h("div", { className: "zc-film__lab" }, step.label || "—"),
+                      step.error ? h("div", { className: "zc-film__err" }, step.error) : null),
+                    h("span", { className: "zc-film__ms" }, Number(step.ms) > 0 ? formatDuration(step.ms) : "—"));
+                }))))
+            : h("div", { className: "zc-rw__empty" }, "左侧选一条用例，这里显示每一步的截图与判定")),
+
+        h("div", { className: "zc-rw__pane side" },
+          h("div", { className: "zc-rw__head" }, h("span", { className: "zc-rw__title" }, "结论")),
+          selected
+            ? h(Fragment, null,
+              h("div", { className: "zc-rw__verdict" },
+                h("div", { className: "v " + rwStatusOf(selectedResult) }, STATUS_LABELS[rwStatusOf(selectedResult)] || "未执行"),
+                h("div", { className: "s" }, selectedResult && selectedResult.error ? selectedResult.error : "结论来自本次运行记录，不推断。")),
+              h("dl", { className: "zc-rw__facts" },
+                h("dt", null, "用例"), h("dd", null, selected.id),
+                h("dt", null, "页面"), h("dd", null, pageNameOf(pages, selected.pageId)),
+                h("dt", null, "依据"), h("dd", null, h(BasisBadge, { caseItem: selected, zcId: "review.basis" })),
+                h("dt", null, "证据"), h("dd", null, selectedResult ? (resultSteps.length + " 图" + (selectedResult.video ? " · 录屏" : "")) : "—"),
+                h("dt", null, "耗时"), h("dd", null, selectedResult ? formatDuration(selectedResult.durationMs) : "—"),
+                h("dt", null, "运行"), h("dd", null, runId || "—")),
+              h("div", { className: "zc-rw__media" },
+                h("div", { className: "zc-rw__media-h" }, "录屏"),
+                selectedResult && selectedResult.video
+                  ? h(EvidenceVideo, {
+                    zcId: "review.video",
+                    src: downloadUrl({ download: "evidence", projectId, runId, path: selectedResult.video }),
+                    downloadName: (selected.id || "case") + "-" + runId + ".webm",
+                  })
+                  : h("div", { className: "zc-rw__media-empty" }, selectedResult ? "这条没有录屏" : "选中用例后显示录屏")),
+              h("div", { className: "zc-rw__acts" },
+                h(Button, { zcId: "review.detail.rerun", onClick: rerun, disabled: busy, disabledReason: "正在处理其它操作。" }, "重跑这一条"),
+                h(Button, { zcId: "review.detail.verdict", onClick: () => setVerdictOpen(true), disabled: !selectedResult, disabledReason: "这一条还没有执行结果。" }, "改判…"),
+                h(Button, { zcId: "review.detail.defect", onClick: () => setDefectOpen(true), disabled: !selectedResult || rwStatusOf(selectedResult) !== "failed", disabledReason: "只有失败的用例可以推送缺陷。" }, "推送缺陷…")))
+            : h("div", { className: "zc-rw__empty" }, "未选择用例")),
+
+        h(ManualVerdictDialog, {
+          open: verdictOpen, projectId, runId, caseId: selected ? selected.id : "",
+          onClose: () => setVerdictOpen(false),
+          onSaved: () => { setVerdictOpen(false); load(); showToast("已改判", { tone: "ok" }); },
+        }),
+        h(DefectDialog, {
+          open: defectOpen, projectId, runId, caseId: selected ? selected.id : "",
+          onClose: () => setDefectOpen(false), onPushed: () => { setDefectOpen(false); showToast("已推送缺陷", { tone: "ok" }); },
+        }));
+    }
+
+    STEP_PAGES.review = ReviewWorkbench;
+
     // ---- 36-review-detail.js ----
     // T28 第四步：S4 评审详情抽屉（结果 / 执行步骤 / 日志）。
     // 运行结果来自 review.getRun，步骤定义来自 review.getSteps；截图、录像、日志走 GET download=evidence。
@@ -6166,7 +8114,7 @@ window.__ModuleLoader__.load({
       return (Array.isArray(steps) ? steps : []).map(step => ({
         op: reviewDetailTextOf(step && step.op) || "click",
         target: reviewStepTargetOf(step), value: reviewStepValueOf(step),
-        label: reviewDetailTextOf(step && step.label),
+        label: reviewDetailTextOf(step && step.label), source: reviewDetailTextOf(step && step.source),
       }));
     }
 
@@ -6300,9 +8248,10 @@ window.__ModuleLoader__.load({
           })),
         h("h3", null, "录屏"),
         reviewDetailTextOf(result.video)
-          ? h("video", {
-            controls: true, src: downloadUrl({ download: "evidence", projectId, runId, path: result.video }),
-            style: { width: "-webkit-fill-available", maxHeight: "320px" },
+          ? h(EvidenceVideo, {
+            zcId: "review.detail.video", className: "zc-vid--tall",
+            src: downloadUrl({ download: "evidence", projectId, runId, path: result.video }),
+            downloadName: "video.webm",
           })
           : h("p", { className: "zc-muted" }, "无录像"),
         baseStatus === "conditional"
@@ -6358,7 +8307,8 @@ window.__ModuleLoader__.load({
                 cell("op", h("span", { className: "zc-mono" }, row.op || "—")),
                 cell("target", h("span", { className: "zc-mono" }, row.target || "—")),
                 cell("value", h("span", { className: "zc-mono" }, row.value || "—")),
-                cell("label", row.label || "—"),
+                cell("label", h(Fragment, null, row.label || "—",
+                  row.source ? h("span", { className: "zc-muted" }, ` · 出处 ${row.source}`) : null)),
               ]))))
           : null,
         h("div", { className: "zc-row" },
@@ -6577,6 +8527,7 @@ window.__ModuleLoader__.load({
               ? h("p", { className: "zc-muted", "data-zc-id": "review.detail.manual" },
                 `人工改判：${STATUS_LABELS[manual.status] || manual.status}（原：${STATUS_LABELS[baseStatus] || baseStatus}）`)
               : null,
+            h(CaseMetaRow, { run, caseItem, zcId: "review.detail.meta" }),
             loadError ? h(ErrorBox, { error: loadError, onRetry: () => load(), zcId: "review.detail.error" }) : null,
             actionError ? h(ErrorBox, { error: actionError, zcId: "review.detail.actionError" }) : null,
             h("div", { className: "zc-row", role: "tablist", "aria-label": "用例详情页签", "data-zc-id": "review.detail.tabs" },
@@ -6768,7 +8719,8 @@ window.__ModuleLoader__.load({
 
       const selected = useMemo(() => reports.find(item => item.id === selectedId) || null, [reports, selectedId]);
       useEffect(() => {
-        if (!selected) { setPreview({ html: "", loading: false, error: null }); return undefined; }
+        // 只在弹窗打开时才取报告 HTML：列表页不再内嵌预览，避免整页滚动。
+        if (!selected || !previewModalOpen) { setPreview({ html: "", loading: false, error: null }); return undefined; }
         let cancelled = false;
         setPreview({ html: "", loading: true, error: null });
         fetch(downloadUrl({ download: "report", projectId, reportId: selected.id, format: "html" }))
@@ -6782,7 +8734,7 @@ window.__ModuleLoader__.load({
           .then(html => { if (!cancelled) setPreview({ html, loading: false, error: null }); })
           .catch(requestError => { if (!cancelled) setPreview({ html: "", loading: false, error: requestError }); });
         return () => { cancelled = true; };
-      }, [projectId, selected, previewToken]);
+      }, [projectId, selected, previewToken, previewModalOpen]);
 
       useEffect(() => {
         publishReportState({
@@ -6848,7 +8800,7 @@ window.__ModuleLoader__.load({
         [preview.html],
       );
       const generateDisabledReason = !latestRun ? "至少有一次评审运行后才能生成报告。" : (loading ? "正在读取报告列表，请稍候。" : "");
-      const rows = reports.map(report => h("div", { key: report.id, className: "zc-row", "data-zc-id": "report.row" },
+      const rows = reports.map(report => h("div", { key: report.id, className: "zc-row zc-report-row", "data-zc-id": "report.row" },
         h("span", null, formatTime(report.generatedAt)),
         h("span", { className: "zc-muted" }, `基于评审 ${report.runId || "—"}`),
         h("span", null, `通过率 ${formatPassRate(report.passRate)}`),
@@ -6872,6 +8824,14 @@ window.__ModuleLoader__.load({
               h(Notice, { tone: "info", title: "正在生成报告…" }, "报告生成在后台进行，可以继续查看已有报告；完成后列表自动刷新。"),
               taskProgress ? h(ProgressBar, { done: taskProgress.done, total: taskProgress.total, label: "生成进度" }) : null)
             : null,
+          latestRun && latestRun.summary
+            ? h(StatStrip, { items: reviewStatItems(latestRun.summary, latestRun, "report.stats"), zcId: "report.stats" })
+            : null,
+          latestRun
+            ? h("div", { className: "zc-row", "data-zc-id": "report.authRow" },
+              h(AuthBadge, { run: latestRun, zcId: "report.auth", showHint: true }),
+              h("span", { className: "zc-muted" }, `基于评审 ${latestRun.id || "—"}`))
+            : null,
           error ? h(ErrorBox, { error, onRetry: () => load(), zcId: "report.error" }) : null,
           actionError ? h(ErrorBox, { error: actionError, zcId: "report.actionError" }) : null,
           loading && reports.length === 0 ? h("p", { className: "zc-muted" }, "正在读取报告列表…") : null,
@@ -6882,28 +8842,13 @@ window.__ModuleLoader__.load({
             })
             : null,
           reports.length > 0 ? h("div", { className: "zc-col", "data-zc-id": "report.list" }, rows) : null,
-          selected
-            ? h("div", { className: "zc-col", "data-zc-id": "report.preview" },
-              h("h3", null, `预览 · ${formatTime(selected.generatedAt)}`),
-              preview.loading ? h("p", { className: "zc-muted" }, "正在读取报告预览…") : null,
-              preview.error
-                ? h(ErrorBox, {
-                  error: preview.error, onRetry: () => setPreviewToken(value => value + 1),
-                  zcId: "report.preview.error",
-                })
-                : null,
-              !preview.loading && !preview.error
-                ? h("iframe", {
-                  sandbox: "", srcDoc: safePreviewHtml, title: "报告预览", className: "zc-report-preview",
-                  style: { width: "-webkit-fill-available", height: "560px", border: "1px solid var(--zc-border-2)", background: "var(--zc-surface)" },
-                })
-                : null,
-              h("div", { className: "zc-row" },
-                h(Button, {
-                  zcId: "report.export", onClick: () => setExportOpen(true),
-                  disabled: reports.length === 0, disabledReason: "还没有生成报告。",
-                }, "导出到源码目录 / 提交 Git…")))
-            : (reports.length > 0 ? h("p", { className: "zc-muted" }, "选择一份报告查看预览。") : null)),
+          reports.length > 0
+            ? h("div", { className: "zc-row", "data-zc-id": "report.exportRow" },
+              h(Button, {
+                zcId: "report.export", onClick: () => setExportOpen(true),
+                disabled: reports.length === 0, disabledReason: "还没有生成报告。",
+              }, "导出到源码目录 / 提交 Git…"))
+            : null),
         h(ReportGenerateDialog, {
           open: generateOpen, latestRun, models, loading: generateLoading, error: genError, busy,
           withAi, onWithAi: setWithAi, onClose: () => { setGenerateOpen(false); setGenError(null); }, onGenerate: startGenerate,
@@ -6922,10 +8867,12 @@ window.__ModuleLoader__.load({
         },
         preview.loading ? h("p", { className: "zc-muted" }, "正在读取报告预览…") : null,
         preview.error ? h(ErrorBox, { error: preview.error, onRetry: () => setPreviewToken(v => v + 1) }) : null,
-        !preview.loading && !preview.error ? h("iframe", {
-          sandbox: "", srcDoc: safePreviewHtml, title: "报告弹窗预览",
-          style: { width: "-webkit-fill-available", height: "70vh", border: "1px solid var(--zc-border-2)", background: "var(--zc-surface)" },
-        }) : null));
+        !preview.loading && !preview.error
+          ? h("iframe", {
+            sandbox: "", srcDoc: safePreviewHtml, title: "报告预览",
+            style: { width: "-webkit-fill-available", height: "70vh", border: "1px solid var(--zc-border-2)", background: "var(--zc-surface)" },
+          })
+          : null));
     }
 
     STEP_PAGES.report = ReportPage;

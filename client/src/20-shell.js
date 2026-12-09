@@ -7,9 +7,10 @@ var STEP_ACTIONS = {};
 function stepPageOf(stepKey) {
   return typeof STEP_PAGES[stepKey] === "function" ? STEP_PAGES[stepKey] : null;
 }
+// 接口测试是旁路：排在主流程之后，并常驻“可选”标记，避免被当成必经步骤。
 const STEPS = [{ key: "config", label: "配置" }, { key: "design", label: "用例" },
-  { key: "apitest", label: "接口", optional: true }, { key: "review", label: "评审" },
-  { key: "report", label: "报告" }];
+  { key: "review", label: "评审" }, { key: "report", label: "报告" },
+  { key: "apitest", label: "接口", optional: true }];
 const STEP_DESCRIPTIONS = Object.freeze({
   config: "填写被测系统的信息，保存后可以测试连接。", design: "扫描页面、生成并定稿测试用例。",
   apitest: "扫描后端接口并发送请求验证。", review: "在真实浏览器里执行用例并录制证据。",
@@ -60,8 +61,10 @@ function stageStatusOf(project, key) {
 function stageSummaryText(project) {
   let text = "全部完成";
   let found = false;
+  // 可选步骤不参与“当前最需要关注”的判断，否则项目列表会长期显示“接口 待开始”。
+  const steps = STEPS.filter(step => !step.optional);
   for (const target of ["stale", "in_progress", "todo"]) {
-    for (const step of STEPS) {
+    for (const step of steps) {
       if (stageStatusOf(project, step.key) !== target) continue;
       text = `${step.label} ${STAGE_LABELS[target]}`;
       found = true;
@@ -69,7 +72,7 @@ function stageSummaryText(project) {
     }
     if (found) break;
   }
-  if (!found && STEPS.every(step => stageStatusOf(project, step.key) === "locked")) text = "配置 待开始";
+  if (!found && steps.every(step => stageStatusOf(project, step.key) === "locked")) text = "配置 待开始";
   const rateSource = (project && project.lastReport) || (project && project.lastReview);
   if (rateSource) text = `${text} · 通过率 ${formatPassRate(rateSource.passRate)}`;
   return text;
@@ -201,9 +204,10 @@ function StepNav(props) {
       const status = project ? stageStatusOf(project, step.key) : "todo";
       const active = step.key === currentStep;
       const mod = status === "done" ? " zc-stepnav__item--done" : (status === "locked" ? " zc-stepnav__item--locked" : "");
+      const opt = step.optional ? " zc-stepnav__item--optional" : "";
       return h("button", {
         key: step.key, type: "button",
-        className: `zc-stepnav__item${active ? " zc-stepnav__item--active" : ""}${mod}`,
+        className: `zc-stepnav__item${active ? " zc-stepnav__item--active" : ""}${mod}${opt}`,
         "data-zc-id": `nav.step.${step.key}`, "aria-current": active ? "step" : undefined,
         onClick: () => onSelect(step.key),
       },
@@ -476,8 +480,20 @@ function App(props) {
       h("main", { className: "zc-main" }, h(WelcomePage, { onNew: openNewProject, onCheckRuntime: () => openSettings("runtime") })), dialogView, h(ToastViewport));
   }
   const step = stepOf(currentStep) || STEPS[0];
-  return h("div", { className: appCls }, topbar, h(LegacyBanner, { legacy: boot.legacy, onImported: () => loadBootstrap({ showLoading: false }), onDismiss: () => loadBootstrap({ showLoading: false }) }),
-    narrow ? null : h(ProjectList, { projects: boot.projects, currentId: currentProjectId, tasks: boot.tasks, narrow, onSelect: selectProject, onNew: openNewProject, onDelete: requestDelete, onRename: requestRename }),
-    h("main", { className: "zc-main" }, h(StepNav, { project, currentStep: step.key, onSelect: selectStep }), h(Workspace, { project, step, refreshToken, onNavigateStep: selectStep, onOpenSettings: openSettings, onRefreshProject: onTaskSettled, openTask, ctx })),
-    taskbar, dialogView, h(ToastViewport));
+  // 工作站外壳：左侧模式轨 + 顶部运行栏 + 内容区 + 底部状态条。
+  // 窄屏保留 StepNav 作为模式切换（模式轨隐藏），项目列表收进运行栏。
+  return h("div", { className: `${appCls} zc-wb` },
+    h(AppRail, { project, currentStep: step.key, onSelect: selectStep, onOpenSettings: openSettings }),
+    h(RunBar, {
+      project, projects: boot.projects, runtime: boot.runtime, updateInfo,
+      onNavigateStep: selectStep, onNewProject: openNewProject, onOpenUpdate: () => setDialog({ type: "pluginUpdate", payload: {} }),
+      onSelectProject: id => { if (id === "__new__") openNewProject(); else selectProject(id); },
+    }),
+    h("div", { className: "zc-wb-body" },
+      h(LegacyBanner, { legacy: boot.legacy, onImported: () => loadBootstrap({ showLoading: false }), onDismiss: () => loadBootstrap({ showLoading: false }) }),
+      narrow ? h(StepNav, { project, currentStep: step.key, onSelect: selectStep }) : null,
+      h(Workspace, { project, step, refreshToken, onNavigateStep: selectStep, onOpenSettings: openSettings, onRefreshProject: onTaskSettled, openTask, ctx })),
+    taskbar,
+    h(WorkbenchStatusBar, { project, step, runtime: boot.runtime }),
+    dialogView, h(ToastViewport));
 }

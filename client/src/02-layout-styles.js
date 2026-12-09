@@ -464,13 +464,12 @@ var ZC_LAYOUT_CSS = `
   opacity: 0.85;
 }
 .zc-task-log {
-  border-color: color-mix(in srgb, var(--zc-term-text) 16%, var(--zc-term-bg));
+  border-color: var(--zc-log-rule);
   border-radius: var(--zc-radius-lg);
   padding: var(--zc-sp-3);
-  background: var(--zc-term-bg);
-  color: var(--zc-term-text);
+  background: var(--zc-log-bg);
+  color: var(--zc-log-ink);
   line-height: 1.55;
-  box-shadow: inset 0 1px 4px color-mix(in srgb, var(--zc-text) 18%, transparent);
 }
 .zc-project-item__main {
   border-radius: var(--zc-radius);

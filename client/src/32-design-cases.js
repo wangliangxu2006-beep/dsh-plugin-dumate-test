@@ -427,7 +427,7 @@ function CasesPanel(props) {
         },
       }, "导出 CSV")),
     filterRow,
-    generateError ? h(ErrorBox, { error: generateError, zcId: "design.generate.error" }) : null,
+    generateError ? h(Notice, { tone: "err", title: "这次生成没有完成", zcId: "design.generate.error" }, generateError) : null,
     actionError ? h(ErrorBox, { error: actionError, zcId: "design.cases.error" }) : null,
     generating
       ? h(Notice, { tone: "info", title: "正在生成用例", zcId: "design.generating" },

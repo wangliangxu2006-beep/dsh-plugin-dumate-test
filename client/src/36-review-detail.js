@@ -40,7 +40,7 @@ function reviewEditRowsOf(steps) {
   return (Array.isArray(steps) ? steps : []).map(step => ({
     op: reviewDetailTextOf(step && step.op) || "click",
     target: reviewStepTargetOf(step), value: reviewStepValueOf(step),
-    label: reviewDetailTextOf(step && step.label),
+    label: reviewDetailTextOf(step && step.label), source: reviewDetailTextOf(step && step.source),
   }));
 }
 
@@ -174,9 +174,10 @@ function ReviewResultPane(props) {
       })),
     h("h3", null, "录屏"),
     reviewDetailTextOf(result.video)
-      ? h("video", {
-        controls: true, src: downloadUrl({ download: "evidence", projectId, runId, path: result.video }),
-        style: { width: "-webkit-fill-available", maxHeight: "320px" },
+      ? h(EvidenceVideo, {
+        zcId: "review.detail.video", className: "zc-vid--tall",
+        src: downloadUrl({ download: "evidence", projectId, runId, path: result.video }),
+        downloadName: "video.webm",
       })
       : h("p", { className: "zc-muted" }, "无录像"),
     baseStatus === "conditional"
@@ -232,7 +233,8 @@ function ReviewStepsPane(props) {
             cell("op", h("span", { className: "zc-mono" }, row.op || "—")),
             cell("target", h("span", { className: "zc-mono" }, row.target || "—")),
             cell("value", h("span", { className: "zc-mono" }, row.value || "—")),
-            cell("label", row.label || "—"),
+            cell("label", h(Fragment, null, row.label || "—",
+              row.source ? h("span", { className: "zc-muted" }, ` · 出处 ${row.source}`) : null)),
           ]))))
       : null,
     h("div", { className: "zc-row" },
@@ -451,6 +453,7 @@ function ReviewDetailDrawer(props) {
           ? h("p", { className: "zc-muted", "data-zc-id": "review.detail.manual" },
             `人工改判：${STATUS_LABELS[manual.status] || manual.status}（原：${STATUS_LABELS[baseStatus] || baseStatus}）`)
           : null,
+        h(CaseMetaRow, { run, caseItem, zcId: "review.detail.meta" }),
         loadError ? h(ErrorBox, { error: loadError, onRetry: () => load(), zcId: "review.detail.error" }) : null,
         actionError ? h(ErrorBox, { error: actionError, zcId: "review.detail.actionError" }) : null,
         h("div", { className: "zc-row", role: "tablist", "aria-label": "用例详情页签", "data-zc-id": "review.detail.tabs" },

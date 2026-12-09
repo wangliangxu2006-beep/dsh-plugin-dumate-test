@@ -460,7 +460,7 @@ function ApiTestPage(props) {
         columns, rows: visible, rowKey: "id", selectable: true, selectedIds,
         onSelectChange: setSelectedIds, onRowClick: item => setDrawerId(item.id), loading: tableLoading,
         empty: endpoints.length === 0
-          ? h(Empty, { title: "没有识别到接口", description: "目前支持 Spring、Express/Koa、Flask/FastAPI、Django、Gin 的常见写法。确认源码目录后点「重新扫描」再试。" })
+          ? h(Empty, { title: "这次扫描没有识别到接口", description: "常见原因：源码目录里没有服务端路由文件，或后端不是 Spring、Express/Koa、Flask/FastAPI、Django、Gin（例如 Laravel、Rails、.NET 目前识别不了）。这类项目可以直接跳过接口步骤。" })
           : h(Empty, { title: "没有匹配的接口", description: "调整搜索或筛选条件后再看。" }),
         zcId: "api.table",
       }))),
