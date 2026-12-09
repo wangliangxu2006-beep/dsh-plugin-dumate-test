@@ -14,6 +14,7 @@ import { summarizeWithManual } from '../review/verdict.mjs'
 import { readJson, writeJson } from '../store/json-file.mjs'
 import { getProject } from '../store/projects.mjs'
 import { readCases, readDesignPages } from '../store/stages.mjs'
+import { requirementCoverageOf } from './coverage.mjs'
 import { renderReportHtml } from './html.mjs'
 import { MAX_INLINE_EVIDENCE_BYTES, collectInlineEvidence } from './media.mjs'
 import { buildReportAnalysisPrompt } from './prompts.mjs'
@@ -408,6 +409,7 @@ export async function buildReport({ projectId, runId, withAi = false, deps = {} 
 
   const date = nowDateOf(context)
   const reportId = newReportId(projectId, date)
+  const requirementCoverage = await requirementCoverageOf(projectId, casesFile?.cases, { log })
   const report = {
     schemaVersion: REPORT_SCHEMA_VERSION,
     id: reportId,
@@ -435,6 +437,7 @@ export async function buildReport({ projectId, runId, withAi = false, deps = {} 
     apitestSummary,
     gate,
     ruleConclusion,
+    requirementCoverage,
     ai,
   }
   if (aiError) report.aiError = aiError
@@ -468,6 +471,9 @@ export function readReportSummary(report, fallbackId = '') {
     executed: numOf(raw.executed),
     failed: numOf(raw.failed),
     withAi: report?.withAi === true,
+    requirementCoverage: report?.requirementCoverage
+      ? { sourceName: textOf(report.requirementCoverage.sourceName), total: numOf(report.requirementCoverage.total), covered: numOf(report.requirementCoverage.covered) }
+      : null,
   }
 }
 

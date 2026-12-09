@@ -8910,6 +8910,12 @@ window.__ModuleLoader__.load({
               h(AuthBadge, { run: latestRun, zcId: "report.auth", showHint: true }),
               h("span", { className: "zc-muted" }, `基于评审 ${latestRun.id || "—"}`))
             : null,
+          reports[0] && reports[0].requirementCoverage
+            ? h("div", { className: "zc-row", "data-zc-id": "report.coverage" },
+              h("span", { className: "zc-muted" },
+                `需求覆盖 ${formatNumber(reports[0].requirementCoverage.covered)} / ${formatNumber(reports[0].requirementCoverage.total)}`),
+              h("span", { className: "zc-muted" }, reports[0].requirementCoverage.sourceName || "未命名需求"))
+            : null,
           error ? h(ErrorBox, { error, onRetry: () => load(), zcId: "report.error" }) : null,
           actionError ? h(ErrorBox, { error: actionError, zcId: "report.actionError" }) : null,
           loading && reports.length === 0 ? h("p", { className: "zc-muted" }, "正在读取报告列表…") : null,

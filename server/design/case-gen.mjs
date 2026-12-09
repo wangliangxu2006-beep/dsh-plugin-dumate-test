@@ -116,6 +116,19 @@ function toTextList(value, max) {
  * 校验并归一模型给出的用例：字段缺失、标题长度不合规、清洗后为空的条目丢弃。
  * 返回的用例 id 为空字符串，编号由调用方分配。
  */
+/** 只保留本轮勾选过的验收标准编号，最多 5 个，防止模型编造。 */
+function acIdsOf(raw, allowed) {
+  const keep = new Set(Array.isArray(allowed) ? allowed : [])
+  const out = []
+  for (const item of (Array.isArray(raw) ? raw : [])) {
+    const id = typeof item === 'string' ? item.trim() : ''
+    if (!id || !keep.has(id) || out.includes(id)) continue
+    out.push(id)
+    if (out.length >= 5) break
+  }
+  return out
+}
+
 export function normalizeGeneratedCases(rawList, options = {}) {
   const pageId = typeof options.pageId === 'string' ? options.pageId : ''
   const origin = ['model', 'rule', 'manual', 'import'].includes(options.origin) ? options.origin : 'model'
@@ -145,6 +158,7 @@ export function normalizeGeneratedCases(rawList, options = {}) {
       negative: rawItem.negative === true,
       origin,
       originDetail: { mode, model, at },
+      acIds: acIdsOf(rawItem.acIds, options.acIds),
       edited: false,
       included: origin !== 'rule',
     })
@@ -412,6 +426,7 @@ export async function generateCases(options = {}) {
             mode,
             model,
             at: pageStartedAt,
+            acIds: acs.map(item => item.id),
           })
           if (normalized.length === 0) throw new Error('模型返回的用例字段不完整，本页没有生成用例。')
         }
