@@ -12,6 +12,7 @@ import { projectFile, resolveStateDir } from '../paths.mjs'
 import { readJson, updateJson } from '../store/json-file.mjs'
 import { getProject } from '../store/projects.mjs'
 import { buildCaseDeepPrompt, buildCaseFastPrompt } from './prompts.mjs'
+import { checkedAcsOf } from './requirements.mjs'
 
 // 解析实现已迁到 models/call.mjs；这里保留同名导出，供原有用例复用（单一实现）。
 export { parseJsonReply }
@@ -348,6 +349,8 @@ export async function generateCases(options = {}) {
   }
 
   const templateHeaders = await readTemplateHeaders(projectId, log)
+  // 勾选的验收标准是出题依据：有就约束模型，没有就退回按页面归纳。
+  const acs = await checkedAcsOf(projectId, { log })
   const casesFile = projectFile(projectId, 'design', 'cases.json')
   let failed = 0
   let done = 0
@@ -376,6 +379,7 @@ export async function generateCases(options = {}) {
             count: countPerPage,
             focus,
             templateHeaders,
+            acs,
             username: project.target?.login?.username,
           }
           let text = ''

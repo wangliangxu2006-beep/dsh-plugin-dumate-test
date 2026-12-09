@@ -52,11 +52,15 @@ function sourceText(sourceExcerpt) {
 }
 
 /** A1 与 A2 共用的账号、关注点、模板说明。 */
-function sharedContext({ project, focus, templateHeaders, username }) {
+function sharedContext({ project, focus, templateHeaders, username, acs }) {
+  const list = Array.isArray(acs) ? acs : []
   return [
     `测试账号：${accountText(project, username)}`,
     `用户关注点：${focusText(focus)}`,
     `模板列：${templateText(templateHeaders)}`,
+    list.length > 0
+      ? `验收标准（出题依据，每条用例至少对应一条，在 acIds 里写编号）：${list.map(item => `${item.id} ${item.text}`).join('；')}`
+      : '验收标准：本次没有导入，按页面实际控件与业务分支归纳。',
   ]
 }
 
@@ -68,7 +72,8 @@ const OUTPUT_REQUIREMENTS = [
   '3. 预期结果只写可以观察到的现象：页面跳转、元素出现或消失、列表变化、出现错误提示、停留在当前页。不要写具体的提示文案原文。',
   '4. 列表、统计类预期不要假设已有数据的具体内容。',
   '5. 只返回 JSON 数组，不要其他文字。每个元素：',
-  '{"title":"…","priority":"P0|P1|P2","category":"功能|校验|边界|权限|异常","precondition":"…","steps":["…","…"],"expected":["…"],"negative":true|false}',
+  '{"title":"…","priority":"P0|P1|P2","category":"功能|校验|边界|权限|异常","precondition":"…","steps":["…","…"],"expected":["…"],"negative":true|false,"acIds":["AC-01"]}',
+  '6. acIds 写这条用例依据的验收标准编号；导入过验收标准时不能留空，一条都没有对应就写 []。',
 ]
 
 /**
@@ -83,7 +88,7 @@ function countRequirementLine(line, count) {
   return line.replace('{count}', String(total))
 }
 
-export function buildCaseFastPrompt({ page, project, count, focus, templateHeaders, sourceExcerpt, username } = {}) {
+export function buildCaseFastPrompt({ page, project, count, focus, templateHeaders, sourceExcerpt, username, acs } = {}) {
   const name = pageNameOf(page)
   const route = routeOf(page)
   const lines = [
@@ -94,7 +99,7 @@ export function buildCaseFastPrompt({ page, project, count, focus, templateHeade
     `页面上的按钮：${listText(page?.controls?.buttons)}`,
     `页面上的输入框：${listText(page?.controls?.inputs)}`,
     `相关接口：${listText(page?.apis)}`,
-    ...sharedContext({ project, focus, templateHeaders, username }),
+    ...sharedContext({ project, focus, templateHeaders, username, acs }),
     '页面源码片段（仅供理解业务，不要把代码、选择器写进用例）：',
     sourceText(sourceExcerpt),
     '',
@@ -107,7 +112,7 @@ export function buildCaseFastPrompt({ page, project, count, focus, templateHeade
  * A2 深度生成用例提示词（case_deep，宿主只读会话）。
  * 账号、关注点、模板说明与 A1 相同；输出要求与 A1 相同，另要求 evidence 字段。
  */
-export function buildCaseDeepPrompt({ page, project, count, focus, templateHeaders, username } = {}) {
+export function buildCaseDeepPrompt({ page, project, count, focus, templateHeaders, username, acs } = {}) {
   const name = pageNameOf(page)
   const route = routeOf(page)
   const taskGoal = count === 0
@@ -120,7 +125,7 @@ export function buildCaseDeepPrompt({ page, project, count, focus, templateHeade
     taskGoal,
     '请先用工具找到这个页面的前端文件、它调用的接口、以及后端对应的处理逻辑（校验规则、权限判断、状态流转），再根据真实逻辑写用例。最多调用工具 12 次。',
     '',
-    ...sharedContext({ project, focus, templateHeaders, username }),
+    ...sharedContext({ project, focus, templateHeaders, username, acs }),
     '',
   ]
   for (const line of OUTPUT_REQUIREMENTS) {

@@ -4600,7 +4600,8 @@ window.__ModuleLoader__.load({
      * 这样界面可以诚实地说“本地切分”，而不是冒充模型理解。
      */
     function reqSplitAcs(text) {
-      const source = insightTextOf(text).replace(/\r\n?/g, "\n");
+      // 不能用 insightTextOf：它会压平换行，导致多段需求只切出一条。
+      const source = String(text == null ? "" : text).replace(/\r\n?/g, "\n");
       if (!source.trim()) return [];
       const lines = source.split("\n");
       const bullet = /^\s*(?:[-*•]|\d{1,3}[.)、]|AC[-\s]?\d{1,3}[:：.]?)\s*(.+)$/i;
@@ -4636,22 +4637,43 @@ window.__ModuleLoader__.load({
       const fileRef = useRef(null);
 
       useEffect(() => {
+        let alive = true;
         setDraft(reqReadDraft(projectId));
         setPasted("");
         setNotice("");
+        if (!projectId || typeof api !== "function") return () => { alive = false; };
+        // 项目里已经存过就覆盖本地草稿；读不到就继续用本地，界面不报错。
+        api("requirements.get", { projectId }).then(data => {
+          if (!alive || !data || !Array.isArray(data.acs) || data.acs.length === 0) return;
+          const checked = {};
+          data.acs.forEach(item => { checked[item.id] = item.checked !== false; });
+          setDraft({ sourceName: data.sourceName || "", sourceText: data.sourceText || "", acs: data.acs, checked, confirmed: false, confirmedAt: "" });
+        }).catch(error => { console.warn("[zhice] 读取项目需求失败，改用本地草稿：", error); });
+        return () => { alive = false; };
       }, [projectId]);
 
       const acs = Array.isArray(draft.acs) ? draft.acs : [];
       const checkedCount = acs.filter(item => draft.checked[item.id] === true).length;
       const confirmed = draft.confirmed === true && checkedCount > 0;
+      // 写项目优先、本地兜底：远端失败也保住本机草稿，不丢用户输入。
+      const pushRemote = next => {
+        if (!projectId || typeof api !== "function") return;
+        const list = (Array.isArray(next.acs) ? next.acs : []).map(item => ({ id: item.id, text: item.text, checked: next.checked[item.id] === true }));
+        api("requirements.save", { projectId, sourceName: next.sourceName, sourceText: next.sourceText, acs: list })
+          .catch(error => {
+            console.warn("[zhice] 写入项目需求失败，已保留本地草稿：", error);
+            setNotice("已存在本机，但写入项目失败；换设备或换浏览器看不到这份需求。");
+          });
+      };
       const commit = next => {
         setDraft(next);
         const saved = reqWriteDraft(projectId, next);
         if (!saved) setNotice("浏览器本地存储不可用，本次改动只在当前页面有效。");
+        pushRemote(next);
         return saved;
       };
       const applyText = (text, sourceName) => {
-        const trimmed = insightTextOf(text).trim();
+        const trimmed = String(text == null ? "" : text).replace(/\r\n?/g, "\n").trim();
         if (!trimmed) { setNotice("先把需求内容粘贴或导入，再点解析。"); return; }
         const list = reqSplitAcs(trimmed);
         if (list.length === 0) { setNotice("没有识别到可切分的条目，检查是否每行一条，或用空行分段。"); return; }
@@ -4679,7 +4701,7 @@ window.__ModuleLoader__.load({
         if (checkedCount === 0) { setNotice("至少要勾选 1 条 AC 才能确认。"); return; }
         const at = new Date().toISOString();
         commit({ ...draft, confirmed: true, confirmedAt: at });
-        setNotice("已在本机确认 " + formatNumber(checkedCount) + " 条 AC；写入项目数据要等后端 requirements.* 接口接入。");
+        setNotice("已确认 " + formatNumber(checkedCount) + " 条 AC，生成用例时会作为出题依据。");
       };
       const clear = () => {
         commit(reqEmptyDraft());
