@@ -136,6 +136,8 @@ export function normalizeGeneratedCases(rawList, options = {}) {
   const mode = typeof options.mode === 'string' ? options.mode : ''
   const model = typeof options.model === 'string' ? options.model : ''
   const at = typeof options.at === 'string' && options.at ? options.at : new Date().toISOString()
+  // 模型可以指定 pageRoute：让「登录用例属于 /auth」这种事落到正确页面，而不是挂到当前页。
+  const routeMap = options.routeToPageId instanceof Map ? options.routeToPageId : null
   const list = Array.isArray(rawList) ? rawList.slice(0, 15) : []
   const result = []
   for (const rawItem of list) {
@@ -147,9 +149,11 @@ export function normalizeGeneratedCases(rawList, options = {}) {
     const expected = toTextList(rawItem.expected, 8)
     if (steps.length === 0 || expected.length === 0) continue
     const priorityText = String(rawItem.priority || '').toUpperCase()
+    const statedRoute = typeof rawItem.pageRoute === 'string' ? rawItem.pageRoute.trim() : ''
+    const statedPageId = routeMap && statedRoute ? routeMap.get(statedRoute) || '' : ''
     result.push({
       id: '',
-      pageId,
+      pageId: statedPageId || pageId,
       title,
       priority: PRIORITIES.has(priorityText) ? priorityText : 'P1',
       category: CATEGORIES.has(rawItem.category) ? rawItem.category : '功能',
@@ -431,6 +435,7 @@ export async function generateCases(options = {}) {
             model,
             at: pageStartedAt,
             acIds: acs.map(item => item.id),
+            routeToPageId: new Map(selected.map(item => [String(item.route || '/'), item.id])),
           })
           if (normalized.length === 0) throw new Error('模型返回的用例字段不完整，本页没有生成用例。')
         }

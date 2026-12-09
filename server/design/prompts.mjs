@@ -59,7 +59,7 @@ function sharedContext({ project, focus, templateHeaders, username, acs }) {
     `用户关注点：${focusText(focus)}`,
     `模板列：${templateText(templateHeaders)}`,
     list.length > 0
-      ? `验收标准（出题依据，每条用例至少对应一条，在 acIds 里写编号）：${list.map(item => `${item.id} ${item.text}`).join('；')}`
+      ? `验收标准（出题依据）：${list.map(item => `${item.id} ${item.text}`).join('；')}。只为与本页相关的验收标准出题：某条需求不属于本页（例如登录表单不在本页）就不要硬写，本页一条都对应不上时返回空数组 []。每条用例在 acIds 里写编号。`
       : '验收标准：本次没有导入，按页面实际控件与业务分支归纳。',
   ]
 }
@@ -72,8 +72,9 @@ const OUTPUT_REQUIREMENTS = [
   '3. 预期结果只写可以观察到的现象：页面跳转、元素出现或消失、列表变化、出现错误提示、停留在当前页。不要写具体的提示文案原文。',
   '4. 列表、统计类预期不要假设已有数据的具体内容。',
   '5. 只返回 JSON 数组，不要其他文字。每个元素：',
-  '{"title":"…","priority":"P0|P1|P2","category":"功能|校验|边界|权限|异常","precondition":"…","steps":["…","…"],"expected":["…"],"negative":true|false,"acIds":["AC-01"]}',
+  '{"title":"…","priority":"P0|P1|P2","category":"功能|校验|边界|权限|异常","precondition":"…","steps":["…","…"],"expected":["…"],"negative":true|false,"acIds":["AC-01"],"pageRoute":"/auth"}',
   '6. acIds 写这条用例依据的验收标准编号；导入过验收标准时不能留空，一条都没有对应就写 []。',
+  '7. 如果这条用例其实属于另一个页面（例如登录用例属于 /auth，而当前页面是 /admin），把那个页面的路由写进 pageRoute；留在本页就写当前路由。',
 ]
 
 /**
