@@ -84,6 +84,29 @@ function ProjectSwitcher(props) {
       : null);
 }
 
+/** 出题模式开关：源码出题 / PRD 出题，两套用例互不覆盖。 */
+function BasisSwitch(props) {
+  const { project } = props || {};
+  const [mode, setMode] = useState(null);
+  const projectId = project && project.id ? project.id : "";
+  useEffect(() => {
+    let alive = true;
+    if (!projectId || typeof api !== "function") return () => { alive = false; };
+    api("basis.get", { projectId }).then(data => {
+      if (alive) setMode(data && data.mode === "prd" ? "prd" : "code");
+    }).catch(error => { console.warn("[zhice] 读取出题模式失败：", error); });
+    return () => { alive = false; };
+  }, [projectId]);
+  const toggle = () => {
+    if (!projectId || typeof api !== "function") return;
+    const next = mode === "prd" ? "code" : "prd";
+    api("basis.set", { projectId, mode: next }).then(() => { window.location.reload(); })
+      .catch(error => { console.warn("[zhice] 切换出题模式失败：", error); });
+  };
+  const label = mode === null ? "模式…" : (mode === "prd" ? "PRD 出题" : "源码出题");
+  return h(Button, { zcId: "top.basis", onClick: toggle, title: "切换出题模式：两套用例分开存，互不覆盖" }, label);
+}
+
 function RunBar(props) {
   const { project, projects, runtime, updateInfo, onSelectProject, onNewProject, onOpenUpdate } = props || {};
   const snap = useRunSnap();
@@ -106,6 +129,7 @@ function RunBar(props) {
         h("span", { className: "zc-wb-run__stat " + (rate !== null && rate < 0.8 ? "bad" : "ok") },
           "通过率 ", h("b", null, typeof formatPassRate === "function" ? formatPassRate(rate) : "—"))),
     h("div", { className: "zc-wb-run__actions" },
+      h(BasisSwitch, { project }),
       h(Button, {
         zcId: "top.update", onClick: onOpenUpdate, title: "检查插件更新",
         className: updateInfo && updateInfo.hasUpdate ? "zc-btn--primary" : "",

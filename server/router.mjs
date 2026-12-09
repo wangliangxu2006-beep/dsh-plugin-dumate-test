@@ -11,6 +11,7 @@ import { designGenerateHandler } from './design/case-gen.mjs'
 import { casesHandlers } from './design/cases.mjs'
 import { casesDownload } from './design/export.mjs'
 import { requirementsHandlers } from './design/requirements.mjs'
+import { basisHandlers } from './store/basis.mjs'
 import { templateHandlers } from './design/template.mjs'
 import { designHandlers } from './design/page-scan.mjs'
 import { loginHandlers } from './login/probe.mjs'
@@ -269,6 +270,7 @@ export function createRouter(deps = {}) {
   Object.assign(routes, gateHandlers({ log: deps.log }))
   Object.assign(routes, designHandlers({ queueOf, log: deps.log }))
   Object.assign(routes, requirementsHandlers({ log: deps.log }))
+  Object.assign(routes, basisHandlers({ log: deps.log }))
   Object.assign(routes, casesHandlers({ log: deps.log }))
   Object.assign(routes, templateHandlers({ log: deps.log }))
   Object.assign(routes, designGenerateHandler({

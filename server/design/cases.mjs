@@ -5,6 +5,7 @@ import { AppError } from '../errors.mjs'
 import { log as defaultLog } from '../log.mjs'
 import { projectFile } from '../paths.mjs'
 import { readJson, updateJson } from '../store/json-file.mjs'
+import { casesFileNameOf, readBasis } from '../store/basis.mjs'
 import { getProject } from '../store/projects.mjs'
 
 const SCHEMA_VERSION = 2
@@ -36,8 +37,8 @@ function projectNotFound() {
   return new AppError('NOT_FOUND', '项目不存在。', '请刷新项目列表后重试。')
 }
 
-function casesFileOf(projectId) {
-  return projectFile(projectId, 'design', 'cases.json')
+function casesFileOf(projectId, mode) {
+  return projectFile(projectId, 'design', casesFileNameOf(mode))
 }
 
 function isPlainObject(value) {
@@ -345,9 +346,20 @@ function applyOps(base, ops) {
 }
 
 /** 读取 cases.json；文件不存在或损坏时返回初始空结构。 */
+/** 当前项目用哪套用例。读不到就按源码模式，老项目行为不变。 */
+async function modeOf(projectId, options = {}) {
+  try {
+    return (await readBasis(projectId, { log: options.log })).mode
+  } catch (error) {
+    if (options.log && typeof options.log.warn === 'function') options.log.warn('design', '读取出题模式失败，按源码模式处理', { error: String(error && error.message ? error.message : error) })
+    return 'code'
+  }
+}
+
 export async function readCases(projectId, options = {}) {
   const log = options.log ?? defaultLog
-  return normalizeCasesFile(await readJson(casesFileOf(projectId), null, { log }))
+  const mode = await modeOf(projectId, { log })
+  return normalizeCasesFile(await readJson(casesFileOf(projectId, mode), null, { log }))
 }
 
 /**
@@ -369,7 +381,8 @@ export async function updateCases(projectId, ops, options = {}) {
       cases: current.cases,
     }
   }
-  const saved = await updateJson(casesFileOf(projectId), null, state => {
+  const mode = await modeOf(projectId, { log })
+  const saved = await updateJson(casesFileOf(projectId, mode), null, state => {
     const base = normalizeCasesFile(state)
     const result = applyOps(base, ops)
     if (!result.changed) return base
@@ -391,7 +404,8 @@ export async function confirmCases(projectId, options = {}) {
   const log = options.log ?? defaultLog
   const project = await getProject(projectId)
   if (!project) throw projectNotFound()
-  const saved = await updateJson(casesFileOf(projectId), null, state => {
+  const mode = await modeOf(projectId, { log })
+  const saved = await updateJson(casesFileOf(projectId, mode), null, state => {
     const base = normalizeCasesFile(state)
     const included = base.cases.filter(item => isPlainObject(item) && item.included === true)
     if (included.length === 0) {
