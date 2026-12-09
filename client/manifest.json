@@ -17,6 +17,7 @@
     "21-taskbar.js",
     "22-workbench-chrome.js",
     "29-requirements.js",
+    "30a-config-setup.js",
     "30-config.js",
     "31-design-pages.js",
     "31a-design-req.js",

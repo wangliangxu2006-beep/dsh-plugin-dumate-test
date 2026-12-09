@@ -732,6 +732,18 @@ def _run_case(payload):
                 else:
                     log("自动登录：未提供账号或密码，跳过")
 
+            # 开场动作：登录之后、执行用例之前，先把页面带到目标状态（例如把商品加入购物车）。
+            # 失败只记日志不中断，免得一条前置动作把整条用例判成失败。
+            setup_actions = payload.get("setup") or []
+            if isinstance(setup_actions, list) and setup_actions:
+                for setup_index, setup_action in enumerate(setup_actions, start=1):
+                    if not isinstance(setup_action, dict):
+                        continue
+                    try:
+                        _run_step(page, ctx, setup_action)
+                    except Exception as exc:
+                        log("开场动作 %d 失败：%s" % (setup_index, _brief(exc)))
+
             stopped = False
             for index, raw_step in enumerate(steps, start=1):
                 step = raw_step if isinstance(raw_step, dict) else {}

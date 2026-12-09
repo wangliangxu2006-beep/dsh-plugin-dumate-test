@@ -186,7 +186,7 @@ function failAllRoutes(routes, detail) {
 }
 function probePayloadOf(project, routes) {
   return {
-    baseUrl: textOf(project?.target?.frontendUrl), loginPath: textOf(project?.target?.login?.path),
+    baseUrl: textOf(project?.target?.frontendUrl), loginPath: textOf(project?.target?.login?.path), setup: Array.isArray(project?.target?.setup) ? project.target.setup : [],
     loginBaseUrl: textOf(project?.target?.backendUrl) || textOf(project?.target?.frontendUrl),
     username: textOf(project?.target?.login?.username), password: '', routes,
   }

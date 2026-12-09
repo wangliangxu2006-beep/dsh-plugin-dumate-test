@@ -37,7 +37,7 @@ const STAGE_STATUSES = ['locked', 'todo', 'in_progress', 'done', 'stale']
 const GATE_VALUES = ['off', 'warn', 'strict']
 const LOGIN_SOURCES = ['manual', 'probe', 'scan']
 const UPDATE_TOP_KEYS = new Set(['name', 'target', 'password', 'policy'])
-const UPDATE_TARGET_KEYS = new Set(['frontendUrl', 'backendUrl', 'login'])
+const UPDATE_TARGET_KEYS = new Set(['frontendUrl', 'backendUrl', 'login', 'setup'])
 const UPDATE_LOGIN_KEYS = new Set(['username', 'path', 'mode'])
 
 function describeError(error) {
@@ -110,7 +110,7 @@ function normalizeTarget(raw) {
     ? { at: textOf(login.lastCheck.at), ok: login.lastCheck.ok === true, detail: textOf(login.lastCheck.detail) }
     : null
   return {
-    frontendUrl: textOf(target.frontendUrl),
+    frontendUrl: textOf(target.frontendUrl), setup: Array.isArray(target.setup) ? target.setup.slice(0, 12) : [],
     backendUrl: textOf(target.backendUrl),
     login: {
       username: textOf(login.username),
@@ -450,7 +450,7 @@ export async function updateProject(id, patch) {
         || login.username !== base.target.login.username
         || login.path !== base.target.login.path
         || login.mode !== base.target.login.mode
-      target = { frontendUrl, backendUrl, login }
+      target = { frontendUrl, backendUrl, login, setup: 'setup' in targetPatch ? (Array.isArray(targetPatch.setup) ? targetPatch.setup.slice(0, 12) : []) : base.target.setup }
     }
     if (newPassword !== null) target = { ...target, login: { ...target.login, hasPassword: newPassword.length > 0 } }
     const stages = { ...base.stages, review: { ...base.stages.review } }

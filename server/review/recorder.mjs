@@ -57,6 +57,7 @@ export function buildRecorderPayload({ project, caseDef, steps, evidenceDir, pas
       isLoginCase: /login|登录/i.test(textOf(caseDef?.title)),
       steps: Array.isArray(steps) ? steps : [],
     },
+    setup: Array.isArray(target.setup) ? target.setup : [],
     timeouts: { ...RECORDER_TIMEOUTS },
     video: true,
   }

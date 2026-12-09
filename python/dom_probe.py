@@ -26,7 +26,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 
 try:
-    from recorder import _login_probe_path, _origin_of, _try_auto_login
+    from recorder import _login_probe_path, _origin_of, _run_step, _try_auto_login
 except Exception:  # pragma: no cover - fallback keeps the script standalone
     from urllib.parse import urlparse
 
@@ -45,6 +45,9 @@ except Exception:  # pragma: no cover - fallback keeps the script standalone
 
     def _try_auto_login(*args, **kwargs):
         return False
+
+    def _run_step(page, ctx, step):
+        raise RuntimeError("recorder 不可用，无法执行开场动作")
 
 
 COLLECT_JS = r"""
@@ -329,6 +332,21 @@ def main():
                     out["loginDetail"] = "已登录" if logged else "自动登录未成功（未提供账号或登录失败）"
                 else:
                     out["loginDetail"] = "未提供账号密码，未登录"
+                # 开场动作：先登录、再按配置把页面带到目标状态，然后才抓元素。
+                setup_actions = payload.get("setup") or []
+                if isinstance(setup_actions, list) and setup_actions:
+                    step_ctx = {
+                        "password": password, "elementMs": 4000, "actionMs": 8000,
+                        "base_url": base_url, "negative": False, "navigationMs": 15000,
+                    }
+                    for setup_index, setup_action in enumerate(setup_actions, start=1):
+                        if not isinstance(setup_action, dict):
+                            continue
+                        try:
+                            _run_step(page, step_ctx, setup_action)
+                        except Exception as exc:
+                            out["loginDetail"] = "%s；开场动作 %d 失败：%s" % (
+                                out.get("loginDetail") or "", setup_index, str(exc)[:120])
                 out["routes"] = _probe_routes(page, origin, routes)
             finally:
                 try:

@@ -38,7 +38,7 @@ function configValuesFrom(initial) {
     uploadPercent: 0, uploadBusy: false, uploadError: "",
     frontendUrl: target.frontendUrl || "", backendUrl: target.backendUrl || "",
     username: login.username || "", password: "",
-    loginPath: login.path || "", loginMode: login.mode === "form" ? "form" : "json",
+    setupText: setupTextOf(target.setup), loginPath: login.path || "", loginMode: login.mode === "form" ? "form" : "json",
     loginSource: login.source || "manual", gate: policy.gate || "warn",
     caseMode: policy.caseMode === "deep" ? "deep" : "fast",
     reviewTimeoutSec: String(typeof policy.reviewTimeoutSec === "number" ? policy.reviewTimeoutSec : 60),
@@ -106,7 +106,7 @@ function configPayload(values, mode) {
     name: values.name.trim(),
     target: {
       frontendUrl, backendUrl,
-      login: { username: values.username.trim(), path: values.loginPath.trim(), mode: values.loginMode },
+      login: { username: values.username.trim(), path: values.loginPath.trim(), mode: values.loginMode }, setup: setupActionsOfText(values.setupText),
     },
     policy: {
       gate: values.gate, caseMode: values.caseMode,
@@ -393,6 +393,7 @@ function ProjectForm({ initial, mode, onSubmit, onCancel, formRef, ctx, onTestCo
         h("details", { className: "zc-details" },
           h("summary", { className: "zc-details__summary" }, "高级选项（登录接口、门禁与超时策略）"),
           h("div", { className: "zc-stack" },
+            h(SetupEditor, { value: values.setupText, onChange: next => update({ setupText: next }) }),
             h("div", { className: "zc-grid-2" },
               h(Field, { label: "登录接口", hint: `来源：${LOGIN_SOURCE_LABELS[values.loginSource] || LOGIN_SOURCE_LABELS.manual}` },
                 h(TextInput, { value: values.loginPath, zcId: "cfg.loginPath", ariaLabel: "登录接口", placeholder: "/api/auth/login",
