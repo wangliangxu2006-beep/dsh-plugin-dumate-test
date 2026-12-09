@@ -456,20 +456,20 @@ STEP_PAGES.review = ReviewPage;
 /** 标题行主按钮：没有步骤时变成「生成执行步骤」，未定稿或门禁阻塞时禁用并说明原因。 */
 function reviewMainAction(state) {
   if (state.noIncluded) {
-    return { zcId: "review.run", label: "开始评审", disabled: true, disabledReason: "没有纳入评审的用例。请先在「用例」步骤纳入用例并确认定稿。" };
+    return { zcId: "review.run", label: "② 开始评审", disabled: true, disabledReason: "没有纳入评审的用例。请先在「用例」步骤纳入用例并确认定稿。" };
   }
   if (!state.confirmed) {
-    return { zcId: "review.run", label: "开始评审", disabled: true, disabledReason: "用例还没有定稿。去\"用例\"步骤确认定稿后，就可以开始评审。" };
+    return { zcId: "review.run", label: "② 开始评审", disabled: true, disabledReason: "用例还没有定稿。去\"用例\"步骤确认定稿后，就可以开始评审。" };
   }
   if (state.noSteps) {
     return {
-      zcId: "review.genSteps", label: "生成执行步骤", disabled: Boolean(state.busy),
+      zcId: "review.genSteps", label: "① 生成执行步骤", disabled: Boolean(state.busy),
       disabledReason: "正在处理其它操作，请稍候。",
       onClick: () => { if (typeof REVIEW_ACTIONS.genSteps === "function") REVIEW_ACTIONS.genSteps(); },
     };
   }
   if (state.gateBlocked) {
-    return { zcId: "review.run", label: "开始评审", disabled: true, disabledReason: "接口测试有失败，门禁为严格模式。先填写放行理由，或修复后重跑接口测试。" };
+    return { zcId: "review.run", label: "② 开始评审", disabled: true, disabledReason: "接口测试有失败，门禁为严格模式。先填写放行理由，或修复后重跑接口测试。" };
   }
   const disabled = Boolean(state.busy) || Boolean(state.running);
   const label = state.selectedCount > 0 ? `开始评审 (${formatNumber(state.selectedCount)})` : "开始评审";

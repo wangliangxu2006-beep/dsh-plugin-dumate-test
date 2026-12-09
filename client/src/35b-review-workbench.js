@@ -225,8 +225,8 @@ function ReviewWorkbench(props) {
       picked.length > 0
         ? h("div", { className: "zc-rw__bulk", "data-zc-id": "review.bulk" },
           h("span", { className: "zc-rw__bulk-n" }, "已选 " + formatNumber(picked.length) + " 条"),
-          h(Button, { zcId: "review.genPicked", onClick: generatePicked, disabled: busy, disabledReason: "正在处理其它操作。", title: "为所选用例重新生成执行步骤" }, "重新生成"),
-          h(Button, { zcId: "review.runPicked", onClick: rerunPicked, disabled: busy, disabledReason: "正在处理其它操作。", title: "只重跑所选用例" }, "重跑"),
+          h(Button, { zcId: "review.genPicked", onClick: generatePicked, disabled: busy, disabledReason: "正在处理其它操作。", title: "为所选用例重新生成执行步骤" }, "重新生成步骤"),
+          h(Button, { zcId: "review.runPicked", onClick: rerunPicked, disabled: busy, disabledReason: "正在处理其它操作。", title: "用已生成的步骤重新执行所选用例" }, "重新执行"),
           h(Button, { variant: "text", zcId: "review.clearPicked", onClick: () => setPicked([]), title: "清空勾选" }, "清空"))
         : null,
       h("div", { className: "zc-rw__chips" }, RW_FILTERS.map(item => h("button", {
