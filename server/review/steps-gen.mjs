@@ -310,7 +310,7 @@ async function runBatch({ project, route, whitelist, subRoutes, cases, deps, ctl
       const unsupported = textOf(replyItem.unsupported)
       if (unsupported) {
         failedIds.add(caseItem.id); pending.delete(caseItem.id)
-        note(ctl, `用例 ${caseItem.id} 没有生成执行步骤：${unsupported}`)
+        note(ctl, `用例 ${caseItem.id} 没有生成执行步骤：${unsupported}（本页白名单 ${whitelist.length} 个元素，其中可输入 ${whitelist.filter(f => /input|textarea|select/i.test(String(f))).length} 个）`)
         continue
       }
       const hardened = hardenSemanticExecSteps(replyItem.steps).steps
