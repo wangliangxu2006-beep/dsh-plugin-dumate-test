@@ -16,6 +16,12 @@ export function casesFileNameOf(mode) {
   return normalizeBasis({ mode }).mode === 'prd' ? 'cases.prd.json' : 'cases.json'
 }
 
+/** 当前模式下 design 用例文件的绝对路径；各处读用例都走它，避免写死 cases.json。 */
+export async function designCasesPathOf(projectId, options = {}) {
+  const basis = await readBasis(projectId, options)
+  return projectFile(projectId, 'design', casesFileNameOf(basis.mode))
+}
+
 export async function readBasis(projectId, options = {}) {
   const raw = await readJson(projectFile(projectId, 'basis.json'), null, { log: options.log ?? defaultLog })
   return normalizeBasis(raw)

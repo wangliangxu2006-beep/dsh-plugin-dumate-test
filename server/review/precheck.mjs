@@ -43,7 +43,8 @@ function casesOf(casesFile) {
 
 /** 第 1 项：用例已定稿。 */
 async function checkCasesConfirmed(projectId, log) {
-  const casesFile = await readJson(projectFile(projectId, 'design', 'cases.json'), null, { log })
+  const { casesFileNameOf, readBasis } = await import('../store/basis.mjs')
+  const casesFile = await readJson(projectFile(projectId, 'design', casesFileNameOf((await readBasis(projectId, {})).mode)), null, { log })
   const confirmedVersion = integerOf(casesFile?.confirmedVersion)
   const version = integerOf(casesFile?.version)
   if (!casesFile || confirmedVersion <= 0 || confirmedVersion !== version) {

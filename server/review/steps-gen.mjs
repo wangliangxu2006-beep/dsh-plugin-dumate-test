@@ -38,7 +38,7 @@ function normalizeStepsFile(raw, casesVersion) {
   if (!isPlainObject(raw)) return { schemaVersion: 2, basedOnCasesVersion: version, items: {} }
   return { schemaVersion: 2, basedOnCasesVersion: Number.isInteger(raw.basedOnCasesVersion) && raw.basedOnCasesVersion >= 0 ? raw.basedOnCasesVersion : version, items: isPlainObject(raw.items) ? { ...raw.items } : {} }
 }
-async function readCasesFile(projectId, log) { return await readJson(projectFile(projectId, 'design', 'cases.json'), null, { log }) }
+async function readCasesFile(projectId, log) { return await readJson(await (await import('../store/basis.mjs')).designCasesPathOf(projectId), null, { log }) }
 async function readPages(projectId, log) {
   const value = await readJson(projectFile(projectId, 'design', 'pages.json'), null, { log })
   return Array.isArray(value?.pages) ? value.pages.filter(isPlainObject) : []

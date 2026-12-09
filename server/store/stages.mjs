@@ -282,9 +282,11 @@ async function listReports(projectId) {
  * 返回 { pages, cases, catalog, apitestRun, reviewRun, apitestRunCount, reviewRunCount, reports }。
  */
 export async function getProjectData(projectId) {
+  const { casesFileNameOf, readBasis } = await import('./basis.mjs')
+  const basis = await readBasis(projectId, {})
   const [pages, cases, catalog, apitest, review, reports] = await Promise.all([
     readOptionalJson(projectFile(projectId, 'design', 'pages.json')),
-    readOptionalJson(projectFile(projectId, 'design', 'cases.json')),
+    readOptionalJson(projectFile(projectId, 'design', casesFileNameOf(basis.mode))),
     readOptionalJson(projectFile(projectId, 'apitest', 'catalog.json')),
     latestApitestRun(projectId),
     latestReviewRun(projectId),

@@ -7887,15 +7887,18 @@ window.__ModuleLoader__.load({
           setGate(gateData || null);
           setRun(runData && runData.id ? runData : null);
           const summary = runData && runData.summary ? runData.summary : null;
+          // 旧运行用的是旧版用例时，统计不能套到当前用例上，否则会显示 47/110 这种假数字。
+          const sameVersion = String(runData && runData.casesVersion || "") === String(casesData && casesData.version || "");
+          const freshSummary = summary && sameVersion ? summary : null;
           publishRunSnap({
             runId: runData ? runData.id : "",
-            executed: summary ? Number(summary.executed) || 0 : 0,
+            executed: freshSummary ? Number(freshSummary.executed) || 0 : 0,
             total: Array.isArray(casesData && casesData.cases) ? casesData.cases.filter(c => c && c.included === true).length : 0,
-            passed: summary ? Number(summary.passed) || 0 : 0,
-            failed: summary ? Number(summary.failed) || 0 : 0,
-            conditional: summary ? Number(summary.conditional) || 0 : 0,
-            skipped: summary ? Number(summary.skipped) || 0 : 0,
-            passRate: summary && Number.isFinite(summary.passRate) ? summary.passRate : null,
+            passed: freshSummary ? Number(freshSummary.passed) || 0 : 0,
+            failed: freshSummary ? Number(freshSummary.failed) || 0 : 0,
+            conditional: freshSummary ? Number(freshSummary.conditional) || 0 : 0,
+            skipped: freshSummary ? Number(freshSummary.skipped) || 0 : 0,
+            passRate: freshSummary && Number.isFinite(freshSummary.passRate) ? freshSummary.passRate : null,
             auth: runData && runData.auth ? runData.auth : null,
           });
           setError(null);
