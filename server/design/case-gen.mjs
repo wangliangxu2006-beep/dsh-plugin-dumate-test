@@ -13,6 +13,7 @@ import { readJson, updateJson } from '../store/json-file.mjs'
 import { getProject } from '../store/projects.mjs'
 import { buildCaseDeepPrompt, buildCaseFastPrompt } from './prompts.mjs'
 import { checkedAcsOf } from './requirements.mjs'
+import { casesFileNameOf, readBasis } from '../store/basis.mjs'
 
 // 解析实现已迁到 models/call.mjs；这里保留同名导出，供原有用例复用（单一实现）。
 export { parseJsonReply }
@@ -365,7 +366,10 @@ export async function generateCases(options = {}) {
   const templateHeaders = await readTemplateHeaders(projectId, log)
   // 勾选的验收标准是出题依据：有就约束模型，没有就退回按页面归纳。
   const acs = await checkedAcsOf(projectId, { log })
-  const casesFile = projectFile(projectId, 'design', 'cases.json')
+  // 两套用例分开存：源码模式写 cases.json，PRD 模式写 cases.prd.json。
+  const basis = await readBasis(projectId, { log })
+  const casesFileName = casesFileNameOf(basis.mode)
+  const casesFile = projectFile(projectId, 'design', casesFileName)
   let failed = 0
   let done = 0
   let wroteAny = false
@@ -463,7 +467,7 @@ export async function generateCases(options = {}) {
       wroteAny = true
       done += 1
       const sec = ((Date.now() - startedMs) / 1000).toFixed(1)
-      if (ctl && typeof ctl.setResultRef === 'function') ctl.setResultRef('design/cases.json')
+      if (ctl && typeof ctl.setResultRef === 'function') ctl.setResultRef('design/' + casesFileName)
       note(ctl, `[${done}/${selected.length}] 页面「${page.name}」完成，${overwrite ? '更新' : '追加'} ${normalized.length} 条用例（${sec} 秒）。`)
       notify(ctl, done, page.name)
     }

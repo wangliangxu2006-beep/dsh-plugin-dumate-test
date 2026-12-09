@@ -9,7 +9,8 @@ import { customKeyName, getCustomModel, normalizeChatCompletionsUrl } from './cu
 const PROBE_TIMEOUT_MS = 30_000
 const PROBE_PROMPT = '请仅回复 OK'
 /** 自配模型单次请求超时：60 秒。 */
-export const MODEL_TIMEOUT_MS = 60_000
+// 自配模型的单次调用上限：生成一批用例的输出经常超过 1 分钟，60 秒会把正常请求判成超时。
+export const MODEL_TIMEOUT_MS = 180_000
 const TEST_TIMEOUT_MS = 15_000
 const MAX_REPLY_LENGTH = 120
 const MAX_ERROR_BODY = 240
@@ -234,7 +235,7 @@ export async function callCustomModel(model, prompt, options = {}) {
     })
   } catch (error) {
     if (options.signal?.aborted) throw modelError('模型请求已取消。', { code: 'CANCELLED', cause: error })
-    if (timeoutSignal.aborted) throw modelError(NETWORK_MESSAGE, { code: 'TIMEOUT', cause: error })
+    if (timeoutSignal.aborted) throw modelError(`模型响应超时（超过 ${Math.round(MODEL_TIMEOUT_MS / 1000)} 秒）。可以稍后重试，或换一个更快的模型。`, { code: 'TIMEOUT', cause: error })
     throw modelError(NETWORK_MESSAGE, { code: 'NETWORK', cause: error })
   }
 

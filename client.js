@@ -4751,7 +4751,7 @@ window.__ModuleLoader__.load({
           h("span", { className: "zc-req__sub" }, summary)),
         h("span", { className: "zc-spacer" }),
         h("span", { className: "zc-req__badge" }, badge),
-        h("span", { className: "zc-req__badge" }, "本地草稿"),
+        h("span", { className: "zc-req__badge" }, projectId ? "项目存储" : "本地草稿"),
         h("span", { className: "zc-req__caret", "aria-hidden": "true" }, "›")),
         open
           ? h("div", { className: "zc-req__body" },
