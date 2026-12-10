@@ -109,6 +109,7 @@ export function buildStepsPrompt({ route, whitelist, subRoutes, cases, username,
       ? `本项目已扫描的页面路由：${allRoutes.join('、')}。goto 可以使用其中的任意路由（例如登录后去 /account 验证跳转），但不要跳到这个列表之外。`
       : 'goto 只能用当前页面路由。'),
     ...(subRouteList.length > 0 ? [`实际表单与交互控件所在的子路由：${subRouteList.join('、')}（如果用例需要操作对应表单/控件，请优先 goto 到具体子路由，不要停留在空父路由 ${pageRoute}）`] : []),
+    '断言写法（按顺序选第一个能用的）：1) 「出现提示 / 报错 / 不能提交 / 校验失败」这类预期，用 expect_url 断言停留在当前页（页面没有跳转就是最有价值的证据）；2) 页面上确实有稳定的提示容器时，用 expect_visible 指向它；3) 两者都做不到才返回 unsupported。expect_text 只用于页面本来就有的固定文案（标题、按钮、标签），不要用它硬编提示语或中文描述。',
     '页面上真实存在的元素（选择器白名单，只能从中选择）：',
     formatWhitelist(whitelist),
     `测试账号：${account || '无'}（密码由执行器自动填入，步骤里用 "{{password}}" 表示；非登录类用例执行前会自动完成登录，不要在业务页步骤里重复填写登录账号密码）`,
