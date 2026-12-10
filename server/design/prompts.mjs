@@ -59,7 +59,7 @@ function sharedContext({ project, focus, templateHeaders, username, acs }) {
     `用户关注点：${focusText(focus)}`,
     `模板列：${templateText(templateHeaders)}`,
     list.length > 0
-      ? `验收标准（出题依据）：${list.map(item => `${item.id} ${item.text}`).join('；')}。只为与本页相关的验收标准出题：某条需求不属于本页（例如登录表单不在本页）就不要硬写，本页一条都对应不上时返回空数组 []。每条用例在 acIds 里写编号。`
+      ? `验收标准（出题依据）：${list.map(item => `${item.id} ${item.text}`).join('；')}。只为与本页相关的验收标准出题：某条需求不属于本页（例如登录表单不在本页）就不要硬写，本页一条都对应不上时返回空数组 []。每条用例在 acIds 里写编号。验收标准里出现的具体提示文字（例如某个英文提示语）只代表意图，不要把那些字当成页面必然出现的文本；断言请写成「出现错误提示」「停留在当前页」这类可观察描述。`
       : '验收标准：本次没有导入，按页面实际控件与业务分支归纳。',
   ]
 }

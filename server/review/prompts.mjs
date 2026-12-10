@@ -96,7 +96,7 @@ function stepRulesText({ route, assertRule }) {
  * cases：最多 6 条，每条含 id、title、steps、expected、negative；
  * issues：上一次校验未通过的问题清单，非空时追加到提示词末尾。
  */
-export function buildStepsPrompt({ route, whitelist, subRoutes, cases, username, issues } = {}) {
+export function buildStepsPrompt({ route, whitelist, subRoutes, cases, username, issues, allRoutes } = {}) {
   const pageRoute = textOf(route) || '/'
   const account = textOf(username)
   const subRouteList = Array.isArray(subRoutes) ? subRoutes.map(item => textOf(item)).filter(Boolean) : []
@@ -104,7 +104,10 @@ export function buildStepsPrompt({ route, whitelist, subRoutes, cases, username,
     '你是浏览器自动化测试工程师。请把下面的业务用例转换成浏览器执行步骤。',
     ANTI_INJECTION,
     '',
-    `页面路由：${pageRoute}（goto 只能用这个路由或它的子路由）`,
+    `页面路由：${pageRoute}`,
+    (Array.isArray(allRoutes) && allRoutes.length > 0
+      ? `本项目已扫描的页面路由：${allRoutes.join('、')}。goto 可以使用其中的任意路由（例如登录后去 /account 验证跳转），但不要跳到这个列表之外。`
+      : 'goto 只能用当前页面路由。'),
     ...(subRouteList.length > 0 ? [`实际表单与交互控件所在的子路由：${subRouteList.join('、')}（如果用例需要操作对应表单/控件，请优先 goto 到具体子路由，不要停留在空父路由 ${pageRoute}）`] : []),
     '页面上真实存在的元素（选择器白名单，只能从中选择）：',
     formatWhitelist(whitelist),

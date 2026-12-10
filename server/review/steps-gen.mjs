@@ -267,7 +267,7 @@ function indexReply(replyText) {
  * 一批最多 6 条：首次校验不通过时带问题清单重试一次；仍不通过保留步骤并标记 validation.ok=false。
  * 模型调用失败或回复不可用时，本批尚未产出步骤的用例不写入（不造默认步骤）。
  */
-async function runBatch({ project, route, whitelist, subRoutes, cases, deps, ctl, frontendUrl, disabledSelectors }) {
+async function runBatch({ project, route, whitelist, subRoutes, cases, deps, ctl, frontendUrl, disabledSelectors, allRoutes }) {
   const callModel = typeof deps.callModel === 'function'
     ? deps.callModel
     : (task, prompt, opts) => defaultCallModel(task, prompt, { ctx: deps.ctx, ...opts })
@@ -286,7 +286,7 @@ async function runBatch({ project, route, whitelist, subRoutes, cases, deps, ctl
     ensureNotAborted(deps.signal)
     const batchCases = [...pending.values()]
     const label = batchCases.map(item => item.id).join('、')
-    const prompt = buildStepsPrompt({ route, whitelist, subRoutes, cases: batchCases, username: textOf(project?.target?.login?.username), issues })
+    const prompt = buildStepsPrompt({ route, whitelist, subRoutes, cases: batchCases, username: textOf(project?.target?.login?.username), issues, allRoutes })
     let reply
     try { reply = await callModel('review_steps', prompt, { signal: deps.signal }) } catch (error) {
       if (deps.signal?.aborted === true) throw abortError()
@@ -403,7 +403,7 @@ export async function generateStepsForProject(options = {}) {
       const batchStart = Date.now()
       note(ctl, `[批次 ${idx + 1}/${allBatches.length}] 正在为 ${batch.map(i => i.id).join('、')} 生成执行步骤...`)
       const result = await runBatch({
-        project, route, whitelist: probed.whitelist, subRoutes: probed.subRoutes, ctl, frontendUrl: textOf(project.target?.frontendUrl), disabledSelectors: probed.disabledSelectors,
+        project, route, whitelist: probed.whitelist, subRoutes: probed.subRoutes, ctl, frontendUrl: textOf(project.target?.frontendUrl), disabledSelectors: probed.disabledSelectors, allRoutes: routes,
         cases: batch.map(item => ({ id: item.id, title: item.title, steps: item.steps, expected: item.expected, negative: item.negative === true })),
         deps: { ...deps, signal },
       })
