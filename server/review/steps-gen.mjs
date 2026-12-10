@@ -145,7 +145,7 @@ export function validateSteps(steps, options = {}) {
     if (SELECTOR_OPS.has(op)) checkSelector()
     if (['fill', 'select', 'expect_value'].includes(op) && typeof raw.value !== 'string') add(`${where}缺少 value。`)
     if (op === 'press' && !textOf(raw.value)) add(`${where}的 press 缺少按键 value。`)
-    if (op === 'expect_text' && !textOf(raw.text)) add(`${where}的 expect_text 缺少 text。`)
+    if (op === 'expect_text') { const t = textOf(raw.text); if (!t) add(`${where}的 expect_text 缺少 text。`); else if (/[A-Za-z]/.test(t) && !/[\u4e00-\u9fa5]/.test(t)) add(`${where}的 expect_text 写了英文原文「${t}」：expect_text 只用于页面固定文案。`); else if (/提示|错误|失败|成功|跳转/.test(t)) add(`${where}的 expect_text 是语义描述「${t}」：改用 expect_url 或 expect_visible。`) }
   })
   for (const issue of disabledClickIssues(steps, options.disabledSelectors)) add(issue)
   if (expectCount === 0) add('没有断言步骤，无法判断结果。')

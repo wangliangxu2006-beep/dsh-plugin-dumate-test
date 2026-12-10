@@ -294,7 +294,9 @@ export async function runReview({ projectId, caseIds, deps, ctl } = {}) {
   /** 执行一条用例；只在超时/崩溃时按 retries 重试，断言失败不重试。 */
   async function runOneCase(caseId) {
     const caseDef = caseById.get(caseId) ?? { id: caseId, title: '' }
-    const steps = Array.isArray(stepItems[caseId]?.steps) ? stepItems[caseId].steps : []
+    // 校验没通过的步骤不执行：执行它只会产出一条注定失败的假结果。
+    const entry = stepItems[caseId]
+    const steps = Array.isArray(entry?.steps) && entry?.validation?.ok !== false ? entry.steps : []
     const evidenceDir = join(runDir, 'evidence', caseId)
     let attempts = 0
     let outcome = null
