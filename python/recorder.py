@@ -558,6 +558,12 @@ def _run_step(page, ctx, step):
                     "未匹配期望文案「%s」，但页面出现可见错误反馈「%s」"
                     % (expected[:60], feedback[:120]),
                 )
+        # 主断言（页面跳转 / 元素可见）已经通过时，提示文案对不上只算有条件通过。
+        if ctx.get("primary_assert_passed"):
+            return _relaxed(
+                "primary_assert_passed",
+                "页面跳转或元素断言已通过；提示文案「%s」与预期不一致" % expected[:60],
+            )
         raise _StepFailure("文本断言失败：期望页面包含「%s」，实际未出现" % expected)
     if op == "expect_url":
         target = str(step.get("url") or "").strip() or value
@@ -768,6 +774,8 @@ def _run_case(payload):
                     outcome = {"status": "failed", "error": str(exc), "relax": None}
                 except Exception as exc:
                     outcome = {"status": "failed", "error": "执行失败：%s" % _brief(exc), "relax": None}
+                if outcome.get("status") == "ok" and op in ("expect_url", "expect_visible"):
+                    ctx["primary_assert_passed"] = True
                 elapsed = max(1, int((time.time() - step_started) * 1000))
                 screenshot = _screenshot(page, evidence_dir, index, log, ctx["actionMs"])
                 relax = outcome.get("relax")
