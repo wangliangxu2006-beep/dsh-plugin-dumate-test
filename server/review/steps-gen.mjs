@@ -375,7 +375,7 @@ export async function generateStepsForProject(options = {}) {
     groups.get(route).push(item)
   }
   const routes = [...groups.keys()]
-  let probes = new Map()
+  const allProjectRoutes = (await readPages(projectId, log)).map(page => normalizeRoute(page.route)).filter(Boolean); let probes = new Map()
   if (routes.length > 0) {
     const probeStart = Date.now()
     notify(ctl, 0, `探测页面元素（${routes.length} 个页面）`)
@@ -403,7 +403,7 @@ export async function generateStepsForProject(options = {}) {
       const batchStart = Date.now()
       note(ctl, `[批次 ${idx + 1}/${allBatches.length}] 正在为 ${batch.map(i => i.id).join('、')} 生成执行步骤...`)
       const result = await runBatch({
-        project, route, whitelist: probed.whitelist, subRoutes: probed.subRoutes, ctl, frontendUrl: textOf(project.target?.frontendUrl), disabledSelectors: probed.disabledSelectors, allRoutes: routes,
+        project, route, whitelist: probed.whitelist, subRoutes: probed.subRoutes, ctl, frontendUrl: textOf(project.target?.frontendUrl), disabledSelectors: probed.disabledSelectors, allRoutes: allProjectRoutes.length > 0 ? allProjectRoutes : routes,
         cases: batch.map(item => ({ id: item.id, title: item.title, steps: item.steps, expected: item.expected, negative: item.negative === true })),
         deps: { ...deps, signal },
       })

@@ -563,18 +563,24 @@ def _run_step(page, ctx, step):
         target = str(step.get("url") or "").strip() or value
         if not target:
             raise _StepFailure("expect_url 缺少 url")
-        current = _current_url(page, ctx["log"])
-        if target.startswith("/") and not target.startswith("//"):
-            if target not in current:
-                raise _StepFailure("URL 断言失败：期望包含「%s」，实际「%s」" % (target, _url_path(current)))
-            return _ok()
         if target.lower().startswith("http://") or target.lower().startswith("https://"):
             if _origin_of(target) != _origin_of(ctx["base_url"]):
                 raise _StepFailure("expect_url 地址必须同源")
-            if current.rstrip("/") != target.rstrip("/"):
-                raise _StepFailure("URL 断言失败：期望「%s」，实际「%s」" % (target, current))
-            return _ok()
-        raise _StepFailure("expect_url 地址必须同源")
+        elif not (target.startswith("/") and not target.startswith("//")):
+            raise _StepFailure("expect_url 地址必须同源")
+        # 点完登录/提交后，页面要等接口返回才跳转；这里最多等 6 秒，别让断言抢在跳转之前。
+        deadline = time.time() + 6
+        current = _current_url(page, ctx["log"])
+        while True:
+            matched = (target in current) if target.startswith("/") else (current.rstrip("/") == target.rstrip("/"))
+            if matched:
+                return _ok()
+            if time.time() >= deadline:
+                break
+            page.wait_for_timeout(250)
+            current = _current_url(page, ctx["log"])
+        actual = _url_path(current) if target.startswith("/") else current
+        raise _StepFailure("URL 断言失败：期望包含「%s」，实际「%s」" % (target, actual))
     # expect_value
     actual = locator.input_value(timeout=action_ms)
     if actual != value:
