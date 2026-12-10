@@ -69,7 +69,7 @@ COLLECT_JS = r"""
   // 导航/页头/页脚里的链接与按钮不是测试目标，排除后清单能压到几十条，
   // 既避免污染提示词，也避免推理模型被超长输入拖到超时。
   const inChrome = (el) => !!(el.closest && el.closest('nav, header, footer, .navbar, .nav, .sidebar, .footer, .header'));
-  const out = { inputs: [], buttons: [], links: [], selects: [], containers: [], classes: [] };
+  const out = { inputs: [], buttons: [], links: [], selects: [], containers: [], errors: [], classes: [] };
   const classCount = {};
   const bump = (cls) => {
     String(cls || '').split(/\s+/).filter(Boolean).forEach((c) => {
@@ -113,6 +113,16 @@ COLLECT_JS = r"""
       href: el.getAttribute('href') || '',
       id: el.id || '',
       cls: clean(el.getAttribute('class')).slice(0, 80),
+    });
+  });
+  // 错误/提示容器：空提交后才出现，是「出现提示」类断言唯一可靠的落点。
+  document.querySelectorAll('[role=alert], [data-test*=error], [data-test*=invalid], [class*=error], [class*=invalid], [class*=toast], [class*=danger], [class*=message], [class*=help], .alert, .invalid-feedback').forEach((el) => {
+    if (!isVisible(el) || inChrome(el)) return;
+    out.errors.push({
+      tag: el.tagName.toLowerCase(),
+      id: el.id || '',
+      cls: clean(el.getAttribute('class')).slice(0, 60),
+      test: el.getAttribute('data-test') || '',
     });
   });
   // 可点击的容器（如拖拽上传区 #uploadArea）也要收，否则模型无从下手
@@ -194,6 +204,13 @@ def _selector_candidates(elements):
         if el.get("id"):
             add("#" + el["id"])
         add_class(el.get("cls"))
+    # 错误提示容器：给 expect_visible 一个可靠落点
+    for el in elements.get("errors", []):
+        if el.get("test"):
+            add("[data-test*='%s']" % el["test"])
+        if el.get("id"):
+            add("#" + el["id"])
+        add_class(el.get("cls"))
     link_text_count = 0
     for el in elements.get("links", []):
         if el.get("id"):
@@ -213,7 +230,7 @@ def _selector_candidates(elements):
 
 def _merge_elements(base, extra):
     merged = {}
-    for key in ("inputs", "selects", "buttons", "links", "containers", "classes"):
+    for key in ("inputs", "selects", "buttons", "links", "containers", "errors", "classes"):
         merged[key] = list(base.get(key) or []) + list(extra.get(key) or [])
     return merged
 
@@ -250,6 +267,39 @@ def _collect_page_elements(page, timeout_ms=3000):
         return {}, "collect_failed: %s" % str(exc)[:120]
 
 
+SUBMIT_HINTS = (
+    "登录", "提交", "保存", "继续", "注册", "搜索",
+    "login", "sign in", "signin", "submit", "save", "continue", "register", "search",
+)
+
+
+def _trigger_validation(page):
+    """空提交一次表单，让前端必填/格式校验的提示容器进入 DOM。
+
+    不填任何内容就点提交，通常只触发校验、不会真的写入数据；点完由调用方重新抓元素。
+    """
+    try:
+        buttons = page.locator("button, input[type=submit]")
+        total = min(buttons.count(), 10)
+    except Exception:
+        return False
+    for index in range(total):
+        try:
+            element = buttons.nth(index)
+            text = (element.inner_text(timeout=800) or "").strip().lower()
+        except Exception:
+            continue
+        if not text or not any(hint in text for hint in SUBMIT_HINTS):
+            continue
+        try:
+            element.click(timeout=2500)
+            page.wait_for_timeout(900)
+            return True
+        except Exception:
+            return False
+    return False
+
+
 def _probe_routes(page, origin, routes, per_route_timeout=12000):
     result = {}
     for route in routes:
@@ -279,6 +329,11 @@ def _probe_routes(page, origin, routes, per_route_timeout=12000):
                     except Exception:
                         pass
                 entry["subRoutes"] = sub_routes
+            # 有输入框但没抓到提示容器时，空提交一次再抓：错误提示通常是提交后才渲染的。
+            if elements.get("inputs") and not elements.get("errors"):
+                if _trigger_validation(page):
+                    more, _ = _collect_page_elements(page, timeout_ms=2500)
+                    elements = _merge_elements(elements, more)
             entry["elements"] = elements
             entry["selectors"] = _selector_candidates(elements)
             disabled = []
