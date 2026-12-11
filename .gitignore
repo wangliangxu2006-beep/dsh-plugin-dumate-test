@@ -19,3 +19,6 @@ runs/
 .idea/
 .vscode/
 *.log
+
+# 本地自检产物
+.ui-check/
