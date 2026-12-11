@@ -157,7 +157,7 @@ function probeEntryFrom(raw, fallbackDetail = '') {
   if (!detail && !ok) detail = fallbackDetail || '原因未知'
   // selectorTypes 来自 dom_probe.py：选择器 → 元素类型（select / input:email / textarea / button…）。
   // 少了它，模型只能靠文案猜操作，把下拉框当输入框填。
-  return { ok, whitelist, elements: isPlainObject(raw.elements) ? raw.elements : {}, selectorTypes: isPlainObject(raw.selectorTypes) ? raw.selectorTypes : {}, detail, disabledSelectors: cleanSelectors(raw.disabledSelectors), subRoutes: cleanSelectors(raw.subRoutes) }
+  return { ok, whitelist, elements: isPlainObject(raw.elements) ? raw.elements : {}, selectorTypes: isPlainObject(raw.selectorTypes) ? raw.selectorTypes : {}, selectorLabels: isPlainObject(raw.selectorLabels) ? raw.selectorLabels : {}, detail, disabledSelectors: cleanSelectors(raw.disabledSelectors), subRoutes: cleanSelectors(raw.subRoutes) }
 }
 function failAllRoutes(routes, detail) {
   const map = new Map()
@@ -247,7 +247,7 @@ function indexReply(replyText) {
  * 一批最多 6 条：首次校验不通过时带问题清单重试一次；仍不通过保留步骤并标记 validation.ok=false。
  * 模型调用失败或回复不可用时，本批尚未产出步骤的用例不写入（不造默认步骤）。
  */
-async function runBatch({ project, route, whitelist, selectorTypes, subRoutes, cases, deps, ctl, frontendUrl, disabledSelectors, allRoutes }) {
+async function runBatch({ project, route, whitelist, selectorTypes, selectorLabels, subRoutes, cases, deps, ctl, frontendUrl, disabledSelectors, allRoutes }) {
   const callModel = typeof deps.callModel === 'function'
     ? deps.callModel
     : (task, prompt, opts) => defaultCallModel(task, prompt, { ctx: deps.ctx, ...opts })
@@ -266,7 +266,7 @@ async function runBatch({ project, route, whitelist, selectorTypes, subRoutes, c
     ensureNotAborted(deps.signal)
     const batchCases = [...pending.values()]
     const label = batchCases.map(item => item.id).join('、')
-    const prompt = buildStepsPrompt({ route, whitelist, selectorTypes, subRoutes, cases: batchCases, username: textOf(project?.target?.login?.username), issues, allRoutes })
+    const prompt = buildStepsPrompt({ route, whitelist, selectorTypes, selectorLabels, subRoutes, cases: batchCases, username: textOf(project?.target?.login?.username), issues, allRoutes })
     let reply
     try { reply = await callModel('review_steps', prompt, { signal: deps.signal }) } catch (error) {
       if (deps.signal?.aborted === true) throw abortError()
@@ -290,7 +290,9 @@ async function runBatch({ project, route, whitelist, selectorTypes, subRoutes, c
       const unsupported = textOf(replyItem.unsupported)
       if (unsupported) {
         failedIds.add(caseItem.id); pending.delete(caseItem.id)
-        note(ctl, `用例 ${caseItem.id} 没有生成执行步骤：${unsupported}（本页白名单 ${whitelist.length} 个元素，其中可输入 ${whitelist.filter(f => /input|textarea|select/i.test(String(f))).length} 个）`)
+        // 按元素类型统计可填项：原来对选择器字符串跑正则，#first_name 这类纯 id 选择器会被漏掉。
+        const inputCount = Object.values(selectorTypes || {}).filter(kind => /^(input|textarea|select)/.test(String(kind))).length
+        note(ctl, `用例 ${caseItem.id} 没有生成执行步骤：${unsupported}（本页白名单 ${whitelist.length} 个元素，可填 ${inputCount} 个）`)
         continue
       }
       const hardened = hardenSemanticExecSteps(replyItem.steps).steps
@@ -383,7 +385,7 @@ export async function generateStepsForProject(options = {}) {
       const batchStart = Date.now()
       note(ctl, `[批次 ${idx + 1}/${allBatches.length}] 正在为 ${batch.map(i => i.id).join('、')} 生成执行步骤...`)
       const result = await runBatch({
-        project, route, whitelist: probed.whitelist, selectorTypes: probed.selectorTypes, subRoutes: probed.subRoutes, ctl, frontendUrl: textOf(project.target?.frontendUrl), disabledSelectors: probed.disabledSelectors, allRoutes: allProjectRoutes.length > 0 ? allProjectRoutes : routes,
+        project, route, whitelist: probed.whitelist, selectorTypes: probed.selectorTypes, selectorLabels: probed.selectorLabels, subRoutes: probed.subRoutes, ctl, frontendUrl: textOf(project.target?.frontendUrl), disabledSelectors: probed.disabledSelectors, allRoutes: allProjectRoutes.length > 0 ? allProjectRoutes : routes,
         cases: batch.map(item => ({ id: item.id, title: item.title, steps: item.steps, expected: item.expected, negative: item.negative === true })),
         deps: { ...deps, signal },
       })
@@ -488,7 +490,7 @@ export async function aiFixCaseSteps(options = {}) {
   const callModel = typeof deps.callModel === 'function'
     ? deps.callModel
     : (task, prompt, opts) => defaultCallModel(task, prompt, { ctx: deps.ctx, ...opts })
-  const prompt = buildAiFixPrompt({ caseTitle: caseItem.title, expected: caseItem.expected, steps: item.steps, failedStep, error: errorText, whitelist: probed.whitelist, selectorTypes: probed.selectorTypes })
+  const prompt = buildAiFixPrompt({ caseTitle: caseItem.title, expected: caseItem.expected, steps: item.steps, failedStep, error: errorText, whitelist: probed.whitelist, selectorTypes: probed.selectorTypes, selectorLabels: probed.selectorLabels })
   let reply
   try { reply = await callModel('review_steps', prompt, { signal }) } catch (error) {
     if (signal?.aborted === true) throw abortError('AI 修复执行步骤已取消。')

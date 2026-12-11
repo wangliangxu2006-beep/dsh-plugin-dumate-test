@@ -38,7 +38,7 @@ function visibleTextOf(selector) {
  * 白名单渲染：每行“选择器 | 元素类型 | 可见文字/占位符”，最多 200 行。
  * 接受字符串数组（dom_probe.py 的 selectors），也接受带 type/text 的对象（便于后续补充信息）。
  */
-export function formatWhitelist(whitelist, selectorTypes = {}) {
+export function formatWhitelist(whitelist, selectorTypes = {}, selectorLabels = {}) {
   const list = Array.isArray(whitelist) ? whitelist : []
   const lines = []
   for (const item of list) {
@@ -46,7 +46,7 @@ export function formatWhitelist(whitelist, selectorTypes = {}) {
     if (!selector) continue
     // 类型优先用探测结果（select / input:email / textarea / button…），拿不到才按选择器猜。
     const type = textOf(item?.type) || textOf(selectorTypes?.[selector]) || elementTypeOf(selector)
-    const visible = textOf(item?.text) || visibleTextOf(selector) || '无'
+    const visible = textOf(item?.text) || textOf(selectorLabels?.[selector]) || visibleTextOf(selector) || '无'
     lines.push(`${selector} | ${type} | ${visible}`)
     if (lines.length >= MAX_WHITELIST_LINES) break
   }
@@ -98,7 +98,7 @@ function stepRulesText({ route, assertRule }) {
  * cases：最多 6 条，每条含 id、title、steps、expected、negative；
  * issues：上一次校验未通过的问题清单，非空时追加到提示词末尾。
  */
-export function buildStepsPrompt({ route, whitelist, selectorTypes, subRoutes, cases, username, issues, allRoutes } = {}) {
+export function buildStepsPrompt({ route, whitelist, selectorTypes, selectorLabels, subRoutes, cases, username, issues, allRoutes } = {}) {
   const pageRoute = textOf(route) || '/'
   const account = textOf(username)
   const subRouteList = Array.isArray(subRoutes) ? subRoutes.map(item => textOf(item)).filter(Boolean) : []
@@ -113,7 +113,7 @@ export function buildStepsPrompt({ route, whitelist, selectorTypes, subRoutes, c
     ...(subRouteList.length > 0 ? [`实际表单与交互控件所在的子路由：${subRouteList.join('、')}（如果用例需要操作对应表单/控件，请优先 goto 到具体子路由，不要停留在空父路由 ${pageRoute}）`] : []),
     '断言写法（按顺序选第一个能用的）：1) 「出现提示 / 报错 / 不能提交 / 校验失败」这类预期，用 expect_url 断言停留在当前页（页面没有跳转就是最有价值的证据）；2) 页面上确实有稳定的提示容器时，用 expect_visible 指向它；3) 两者都做不到才返回 unsupported。expect_text 只用于页面本来就有的固定文案（标题、按钮、标签），不要用它硬编提示语或中文描述。',
     '页面上真实存在的元素（选择器白名单，只能从中选择）：',
-    formatWhitelist(whitelist, selectorTypes),
+    formatWhitelist(whitelist, selectorTypes, selectorLabels),
     `测试账号：${account || '无'}（密码由执行器自动填入，步骤里用 "{{password}}" 表示；非登录类用例执行前会自动完成登录，不要在业务页步骤里重复填写登录账号密码）`,
     '',
     '用例：',
@@ -136,7 +136,7 @@ export function buildStepsPrompt({ route, whitelist, selectorTypes, subRoutes, c
  * A5 AI 修复执行步骤提示词（review_steps）。
  * 输入失败步骤、错误信息与该页面白名单；要求模型在“被测系统缺陷”和“步骤写错”之间二选一。
  */
-export function buildAiFixPrompt({ caseTitle, expected, steps, failedStep, error, whitelist, selectorTypes } = {}) {
+export function buildAiFixPrompt({ caseTitle, expected, steps, failedStep, error, whitelist, selectorTypes, selectorLabels } = {}) {
   const failed = failedStep && typeof failedStep === 'object' ? failedStep : {}
   const index = Number.isInteger(failed.index) && failed.index > 0 ? failed.index : 1
   const op = textOf(failed.op) || '未知操作'
@@ -150,7 +150,7 @@ export function buildAiFixPrompt({ caseTitle, expected, steps, failedStep, error
     `失败步骤：第 ${index} 步 ${op}${selector ? ` ${selector}` : ''}`,
     `错误：${textOf(error) || '（没有错误信息）'}`,
     '当前页面真实元素（白名单）：',
-    formatWhitelist(whitelist, selectorTypes),
+    formatWhitelist(whitelist, selectorTypes, selectorLabels),
     '',
     stepRulesText({
       route: '原步骤里出现过的路由',

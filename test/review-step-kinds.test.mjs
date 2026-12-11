@@ -13,10 +13,10 @@ const SELECTOR_TYPES = { '#orderNo': 'input', '#subject': 'select', '#agree': 'i
 const options = { whitelist: WHITELIST, selectorTypes: SELECTOR_TYPES, route: '/tickets', frontendUrl: FRONTEND_URL }
 const assertStep = (selector = '#orderNo') => ({ op: 'expect_visible', selector, label: '目标元素可见' })
 
-test('白名单渲染带上元素类型，模型才分得清下拉框和输入框', () => {
-  const text = formatWhitelist(['#subject', '#orderNo', '#agree'], SELECTOR_TYPES)
+test('白名单渲染带上元素类型与占位符，模型才分得清下拉框和“姓名/邮箱”', () => {
+  const text = formatWhitelist(['#subject', '#orderNo', '#agree'], SELECTOR_TYPES, { '#orderNo': 'Your email *' })
   assert.match(text, /#subject \| select \|/)
-  assert.match(text, /#orderNo \| input \|/)
+  assert.match(text, /#orderNo \| input \| Your email \*/)
   assert.match(text, /#agree \| input:checkbox \|/)
 })
 
