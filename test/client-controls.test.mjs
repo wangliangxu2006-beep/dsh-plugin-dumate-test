@@ -729,3 +729,22 @@ test('来源列显示具体模型名：只读 originDetail.model，规则模板�
   const files = readManifest().files
   assert.ok(files.indexOf('32a-case-origin.js') > files.indexOf('32-design-cases.js'), '32a 排在 32 之后')
 })
+
+test('配置页把接口登录与高级选项分开，开场动作默认折叠并可清空', () => {
+  const login = source('30b-config-advanced.js')
+  assert.ok(login.includes('接口登录（可选：被测系统没有登录页时才需要）'), '登录块要有自己的标题')
+  assert.ok(login.includes('请求体格式'), '“登录方式”要改叫请求体格式')
+  assert.ok(login.includes('接口登录地址'), '“登录接口”要写清是接口登录地址')
+  assert.ok(login.includes('当前：页面登录'), '要给出当前登录方式的结论')
+  assert.ok(login.includes('cfg.loginClear'), '要有改回页面登录的入口')
+  assert.ok(login.includes('开场动作（只有需要前置状态时才写）'), '开场动作要收在自己的折叠块里')
+  const config = source('30-config.js')
+  assert.equal(config.includes('高级选项（登录接口、门禁与超时策略）'), false, '旧标题应被替换')
+  assert.ok(config.includes('h(ConfigLoginSection'), '配置页要引用新的登录块')
+  assert.ok(config.includes('h(ConfigAdvancedSection'), '配置页要引用新的高级选项块')
+  const setup = source('30a-config-setup.js')
+  assert.ok(setup.includes('cfg.setupClear'), '开场动作要有清空按钮')
+  assert.ok(setup.includes('没被识别'), '没识别的行要提示会被忽略')
+  const files = readManifest().files
+  assert.ok(files.indexOf('30b-config-advanced.js') > files.indexOf('30a-config-setup.js'), '30b 排在 30a 之后')
+})

@@ -42,12 +42,22 @@ function SetupEditor(props) {
   const parsed = setupActionsOfText(value);
   const written = String(value || "").split(/\r?\n/).filter(line => line.trim()).length;
   return h("div", { className: "zc-stack", "data-zc-id": "cfg.setup" },
-    h("p", { className: "zc-muted" }, "开场动作（可选）：登录之后、生成步骤与执行用例之前，先把页面带到目标状态，例如把商品加入购物车。"),
+    h("p", { className: "zc-muted" }, "一行一条：登录之后、每条用例执行前先跑这几步，把页面带到目标状态（例如先把商品加入购物车）。"),
     h("textarea", {
       className: "zc-input", rows: 4, value: value || "", "data-zc-id": "cfg.setupText",
       "aria-label": "开场动作",
       placeholder: "goto /checkout\nclick [data-test=add-to-cart]\nfill #email = customer@example.com",
       onChange: event => { if (typeof onChange === "function") onChange(event.target.value); },
     }),
-    h("p", { className: "zc-muted" }, `已识别 ${formatNumber(parsed.length)} 条 / 写了 ${formatNumber(written)} 行；支持 goto、click、fill、select、press，写法如 fill #email = 值`));
+    h("div", { className: "zc-row" },
+      h("span", { className: "zc-muted" },
+        `已识别 ${formatNumber(parsed.length)} 条 / 写了 ${formatNumber(written)} 行；支持 goto、click、fill、select、press，写法如 fill #email = 值`),
+      h("span", { className: "zc-spacer" }),
+      written > 0
+        ? h(Button, { variant: "text", zcId: "cfg.setupClear", onClick: () => { if (typeof onChange === "function") onChange(""); } }, "清空")
+        : null),
+    written > 0 && parsed.length < written
+      ? h("p", { className: "zc-field__hint", "data-zc-id": "cfg.setupIgnored" },
+        `有 ${formatNumber(written - parsed.length)} 行没被识别，会被忽略：只认上面那 5 种开头。`)
+      : null);
 }
