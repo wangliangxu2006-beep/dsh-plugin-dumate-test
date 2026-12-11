@@ -355,6 +355,8 @@ function ReviewDetailDrawer(props) {
 
   const caseItem = (Array.isArray(cases) ? cases : []).find(item => item && item.id === caseId) || null;
   const title = caseItem && reviewDetailTextOf(caseItem.title) ? caseItem.title : "用例结果详情";
+  // 跨页流程用例在详情里标出途经页数；单页仍是原来那行元信息，不额外占位。
+  const pageCount = caseItem && Array.isArray(caseItem.pageIds) ? caseItem.pageIds.length : 0;
   const result = run && run.results && run.results[caseId] ? run.results[caseId] : null;
   const baseStatus = result && reviewDetailTextOf(result.status) ? result.status : "not_run";
   const manual = result && result.manualVerdict ? result.manualVerdict : null;
@@ -453,7 +455,9 @@ function ReviewDetailDrawer(props) {
           ? h("p", { className: "zc-muted", "data-zc-id": "review.detail.manual" },
             `人工改判：${STATUS_LABELS[manual.status] || manual.status}（原：${STATUS_LABELS[baseStatus] || baseStatus}）`)
           : null,
-        h(CaseMetaRow, { run, caseItem, zcId: "review.detail.meta" }),
+        h("div", { className: "zc-row" },
+          h(CaseMetaRow, { run, caseItem, zcId: "review.detail.meta" }),
+          pageCount > 1 ? h("span", { className: "zc-muted", "data-zc-id": "review.detail.pageCount" }, `途经 ${formatNumber(pageCount)} 页`) : null),
         baseStatus === "skipped"
           ? h("p", { className: "zc-muted", "data-zc-id": "review.detail.skipReason" },
             h(SkipReasonMark, { result }), " ",
