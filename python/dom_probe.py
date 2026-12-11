@@ -158,13 +158,16 @@ def _selector_candidates(elements):
     """Turn harvested elements into a selector whitelist the model is allowed to use."""
     seen = set()
     out = []
+    types = {}
 
-    def add(sel):
+    def add(sel, kind=""):
         s = str(sel or "").strip()
         if not s or s in seen:
             return
         seen.add(s)
         out.append(s)
+        if kind:
+            types[s] = kind
 
     def add_class(cls):
         """只收语义类名；布局/工具类对写选择器没有帮助，只会撑大提示词。"""
@@ -172,60 +175,66 @@ def _selector_candidates(elements):
             c = c.strip()
             if not c or LAYOUT_CLASS_RE.match(c):
                 continue
-            add("." + c)
+            add("." + c, "class")
 
     for el in elements.get("inputs", []):
+        tag = el.get("tag") or "input"
+        input_type = (el.get("type") or "").lower()
+        # 类型必须跟着选择器一起交给模型：否则 #subject 这类只靠语义猜，会被当成输入框生成 fill，
+        # Playwright 到运行时才报 "Element is not an <input>"。
+        kind = "textarea" if tag == "textarea" else ("input:" + input_type if input_type else "input")
         if el.get("id"):
-            add("#" + el["id"])
+            add("#" + el["id"], kind)
         if el.get("name"):
-            add("[name='%s']" % el["name"])
+            add("[name='%s']" % el["name"], kind)
         if el.get("placeholder"):
-            add("[placeholder='%s']" % el["placeholder"])
+            add("[placeholder='%s']" % el["placeholder"], kind)
         if el.get("aria"):
-            add("[aria-label='%s']" % el["aria"])
+            add("[aria-label='%s']" % el["aria"], kind)
     for el in elements.get("selects", []):
         if el.get("id"):
-            add("#" + el["id"])
+            add("#" + el["id"], "select")
         if el.get("name"):
-            add("[name='%s']" % el["name"])
+            add("[name='%s']" % el["name"], "select")
     for el in elements.get("buttons", []):
         if el.get("id"):
-            add("#" + el["id"])
+            add("#" + el["id"], "button")
         tag = el.get("tag") or "button"
         text = el.get("text") or ""
         if tag == "input" and (el.get("type") or "").lower() == "submit":
-            add("input[type='submit']")
+            add("input[type='submit']", "input:submit")
             if text:
-                add("input[value='%s']" % text)
+                add("input[value='%s']" % text, "input:submit")
         elif text:
-            add("%s:has-text('%s')" % (tag, text))
+            add("%s:has-text('%s')" % (tag, text), "button")
         add_class(el.get("cls"))
     for el in elements.get("containers", []):
         if el.get("id"):
-            add("#" + el["id"])
+            add("#" + el["id"], "container")
         add_class(el.get("cls"))
     # 错误提示容器：给 expect_visible 一个可靠落点
     for el in elements.get("errors", []):
         if el.get("test"):
-            add("[data-test*='%s']" % el["test"])
+            add("[data-test*='%s']" % el["test"], "error")
         if el.get("id"):
-            add("#" + el["id"])
+            add("#" + el["id"], "error")
         add_class(el.get("cls"))
     link_text_count = 0
     for el in elements.get("links", []):
         if el.get("id"):
-            add("#" + el["id"])
+            add("#" + el["id"], "link")
         text = el.get("text") or ""
         # 列表页的帖子标题可能有几十条，只留前面几个代表，避免提示词被内容数据撑爆
         if text and link_text_count < 12:
-            add("a:has-text('%s')" % text)
+            add("a:has-text('%s')" % text, "link")
             link_text_count += 1
         add_class(el.get("cls"))
-    add("body")
+    add("body", "body")
     for c in elements.get("classes", []):
         if c.get("count", 0) >= 1:
             add_class(c.get("name"))
-    return out[:75]
+    kept = out[:75]
+    return kept, {sel: types[sel] for sel in kept if sel in types}
 
 
 def _merge_elements(base, extra):
@@ -335,7 +344,7 @@ def _probe_routes(page, origin, routes, per_route_timeout=12000):
                     more, _ = _collect_page_elements(page, timeout_ms=2500)
                     elements = _merge_elements(elements, more)
             entry["elements"] = elements
-            entry["selectors"] = _selector_candidates(elements)
+            entry["selectors"], entry["selectorTypes"] = _selector_candidates(elements)
             disabled = []
             for b in (elements.get("buttons") or []):
                 if not b.get("disabled"):

@@ -1,0 +1,12 @@
+{
+  "name": "dumate-desktop",
+  "private": true,
+  "version": "0.1.0",
+  "description": "智测工坊桌面壳：起本地服务 + 开窗口（EXE 方向的独立试验目录）",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "node ../node_modules/electron/cli.js main.cjs",
+    "dev": "node ../node_modules/electron/cli.js main.cjs --dev",
+    "check": "node ../node_modules/electron/cli.js main.cjs --self-check"
+  }
+}

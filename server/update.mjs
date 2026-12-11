@@ -13,7 +13,9 @@ import { readJson, writeJson } from './store/json-file.mjs'
 
 const PLUGIN_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const GITHUB_REPO = 'wangliangxu2006-beep/dsh-plugin-dumate-test'
-const GITHUB_BRANCH = 'v2'
+// EXE 分支自带桌面壳与本地评审修复；检查更新与 git pull 都按这个分支走。
+// 需要临时切分支排查时用 DUMATE_UPDATE_BRANCH 覆盖，不必改代码。
+const GITHUB_BRANCH = process.env.DUMATE_UPDATE_BRANCH || 'exe'
 const GITHUB_GIT_URL = `https://github.com/${GITHUB_REPO}.git`
 const GITHUB_SPEC = `github:${GITHUB_REPO}#${GITHUB_BRANCH}`
 const SYNC_FILES = ['package.json', 'host.mjs', 'dsh-resolve.mjs', 'source.mjs', 'readonly-tools.mjs', 'client.js', 'cordis.patch.yml', 'server', 'python', 'locale', 'docs']

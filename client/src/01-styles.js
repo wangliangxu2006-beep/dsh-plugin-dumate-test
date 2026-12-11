@@ -491,7 +491,7 @@ function ensureStyles() {
   const css = ZC_STYLES + (typeof ZC_LAYOUT_CSS === 'string' ? ZC_LAYOUT_CSS : '')
     + (typeof ZC_VISUAL_CSS === 'string' ? ZC_VISUAL_CSS : '')
     + (typeof ZC_DETAIL_CSS === 'string' ? ZC_DETAIL_CSS : '')
-    + (typeof ZC_WORKBENCH_CSS === 'string' ? ZC_WORKBENCH_CSS : '');
+    + (typeof ZC_WORKBENCH_CSS === 'string' ? ZC_WORKBENCH_CSS : '') + (typeof ZC_CONFIG_LAYOUT_CSS === 'string' ? ZC_CONFIG_LAYOUT_CSS : '');
   const style = document.createElement('style');
   style.setAttribute('data-zc-styles', '');
   style.textContent = css;
