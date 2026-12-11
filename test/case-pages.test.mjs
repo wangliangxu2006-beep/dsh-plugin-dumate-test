@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { MAX_PAGES_PER_CASE, mergePageProbes, pageIdsOf, withPageIds } from '../server/review/case-pages.mjs'
+import { MAX_PAGES_PER_CASE, mergePageProbes, mergedProbeOf, pageIdsOf, promptPagesOf, withPageIds } from '../server/review/case-pages.mjs'
 
 test('页面列表：旧数据只有 pageId 时按单页处理', () => {
   assert.deepEqual(pageIdsOf({ pageId: 'pg_01' }), ['pg_01'])
@@ -44,4 +44,20 @@ test('合并空输入时明确返回不可用', () => {
   const merged = mergePageProbes([])
   assert.equal(merged.ok, false)
   assert.deepEqual(merged.whitelist, [])
+})
+
+test('按路由合并探测结果：单页原样返回，跨页缺一页就按抓取失败处理', async () => {
+  const probes = new Map([
+    ['/orders', { ok: true, whitelist: ['#orderNo'], selectorTypes: { '#orderNo': 'input:text' }, detail: '' }],
+    ['/users', { ok: false, whitelist: [], selectorTypes: {}, detail: '登录状态丢失' }],
+  ])
+  assert.deepEqual(mergedProbeOf(['/orders'], probes).whitelist, ['#orderNo'])
+  const partial = mergedProbeOf(['/orders', '/users'], probes)
+  assert.equal(partial.ok, false)
+  assert.deepEqual(partial.whitelist, [])
+  assert.match(partial.detail, /登录状态丢失/)
+  const pages = promptPagesOf(['/orders', '/missing'], probes)
+  assert.deepEqual(pages.map(page => page.route), ['/orders', '/missing'])
+  assert.deepEqual(pages[0].whitelist, ['#orderNo'])
+  assert.deepEqual(pages[1].whitelist, [])
 })
