@@ -39,10 +39,11 @@ export function withPageIds(caseItem, ids) {
  */
 export function mergePageProbes(probes) {
   const list = (Array.isArray(probes) ? probes : []).filter(isPlainObject)
-  if (list.length === 0) return { ok: false, whitelist: [], selectorTypes: {}, selectorLabels: {}, disabledSelectors: [], subRoutes: [], detail: '没有可用页面' }
+  if (list.length === 0) return { ok: false, whitelist: [], selectorTypes: {}, selectorLabels: {}, selectorOptions: {}, disabledSelectors: [], subRoutes: [], detail: '没有可用页面' }
   const whitelist = []
   const selectorTypes = {}
   const selectorLabels = {}
+  const selectorOptions = {}
   const disabledSelectors = []
   const subRoutes = []
   const details = []
@@ -60,6 +61,10 @@ export function mergePageProbes(probes) {
     for (const [selector, label] of Object.entries(isPlainObject(probe.selectorLabels) ? probe.selectorLabels : {})) {
       if (!(selector in selectorLabels)) selectorLabels[selector] = label
     }
+    // 同名下拉框在不同页的选项可能不同；保留第一次抓到的，执行时按页各自的选项核对。
+    for (const [selector, options] of Object.entries(isPlainObject(probe.selectorOptions) ? probe.selectorOptions : {})) {
+      if (!(selector in selectorOptions) && Array.isArray(options)) selectorOptions[selector] = options
+    }
     for (const item of (Array.isArray(probe.disabledSelectors) ? probe.disabledSelectors : [])) {
       const value = textOf(item)
       if (value && !disabledSelectors.includes(value)) disabledSelectors.push(value)
@@ -69,7 +74,7 @@ export function mergePageProbes(probes) {
       if (value && !subRoutes.includes(value)) subRoutes.push(value)
     }
   }
-  return { ok, whitelist, selectorTypes, selectorLabels, disabledSelectors, subRoutes, detail: details.join('；') }
+  return { ok, whitelist, selectorTypes, selectorLabels, selectorOptions, disabledSelectors, subRoutes, detail: details.join('；') }
 }
 
 /**
@@ -93,6 +98,6 @@ export function promptPagesOf(routes, probes) {
   return (Array.isArray(routes) ? routes : []).map(route => {
     const probed = probes && typeof probes.get === 'function' ? probes.get(route) : null
     const page = isPlainObject(probed) ? probed : {}
-    return { route, whitelist: Array.isArray(page.whitelist) ? page.whitelist : [], selectorTypes: isPlainObject(page.selectorTypes) ? page.selectorTypes : {}, selectorLabels: isPlainObject(page.selectorLabels) ? page.selectorLabels : {}, subRoutes: Array.isArray(page.subRoutes) ? page.subRoutes : [] }
+    return { route, whitelist: Array.isArray(page.whitelist) ? page.whitelist : [], selectorTypes: isPlainObject(page.selectorTypes) ? page.selectorTypes : {}, selectorLabels: isPlainObject(page.selectorLabels) ? page.selectorLabels : {}, selectorOptions: isPlainObject(page.selectorOptions) ? page.selectorOptions : {}, subRoutes: Array.isArray(page.subRoutes) ? page.subRoutes : [] }
   })
 }

@@ -38,7 +38,7 @@ function visibleTextOf(selector) {
  * 白名单渲染：每行“选择器 | 元素类型 | 可见文字/占位符”，最多 200 行。
  * 接受字符串数组（dom_probe.py 的 selectors），也接受带 type/text 的对象（便于后续补充信息）。
  */
-export function formatWhitelist(whitelist, selectorTypes = {}, selectorLabels = {}) {
+export function formatWhitelist(whitelist, selectorTypes = {}, selectorLabels = {}, selectorOptions = {}) {
   const list = Array.isArray(whitelist) ? whitelist : []
   const lines = []
   for (const item of list) {
@@ -46,7 +46,9 @@ export function formatWhitelist(whitelist, selectorTypes = {}, selectorLabels = 
     if (!selector) continue
     // 类型优先用探测结果（select / input:email / textarea / button…），拿不到才按选择器猜。
     const type = textOf(item?.type) || textOf(selectorTypes?.[selector]) || elementTypeOf(selector)
-    const visible = textOf(item?.text) || textOf(selectorLabels?.[selector]) || visibleTextOf(selector) || '无'
+    // 下拉框把真实选项写进第三列：模型只看到“主题”就会编一个页面上不存在的选项。
+    const options = Array.isArray(selectorOptions?.[selector]) ? selectorOptions[selector].map(textOf).filter(Boolean).slice(0, 8) : []
+    const visible = [textOf(item?.text) || textOf(selectorLabels?.[selector]) || visibleTextOf(selector), options.length > 0 ? `可选：${options.join('、')}` : ''].filter(Boolean).join(' · ') || '无'
     lines.push(`${selector} | ${type} | ${visible}`)
     if (lines.length >= MAX_WHITELIST_LINES) break
   }
@@ -84,7 +86,7 @@ function stepRulesText({ route, assertRule }) {
     '规则：',
     `1. 允许的操作：${ALLOWED_OPS_TEXT}。`,
     `2. fill、click、press、select、wait_for、expect_visible、expect_hidden、expect_text、expect_value 的 selector 必须原样取自白名单；expect_url 不用 selector，用 url 字段写相对路径。`,
-    '2.1 白名单每行是「选择器 | 元素类型 | 可见文字」。类型不能混用：select 只能用 select（value 写选项文字），input/textarea 只能 fill，input:checkbox 与 input:radio 用 click，button/link 用 click。',
+    '2.1 白名单每行是「选择器 | 元素类型 | 可见文字」。类型不能混用：select 只能用 select（value 写选项文字），input/textarea 只能 fill，input:checkbox 与 input:radio 用 click，button/link 用 click。下拉框第三列有「可选：…」时，select 的 value 必须一字不差地取自这些选项，不能自己换一个说法。',
     `3. ${assertRule}`,
     '4. 列表类断言针对列表容器，不针对具体某一行的内容。',
     '5. 找不到合适元素时不要编造；在该用例上返回 "unsupported":"原因"，不要返回步骤。',
@@ -98,9 +100,9 @@ function stepRulesText({ route, assertRule }) {
  * cases：最多 6 条，每条含 id、title、steps、expected、negative；
  * issues：上一次校验未通过的问题清单，非空时追加到提示词末尾。
  */
-export function buildStepsPrompt({ route, whitelist, selectorTypes, selectorLabels, subRoutes, pages, cases, username, issues, allRoutes } = {}) {
+export function buildStepsPrompt({ route, whitelist, selectorTypes, selectorLabels, selectorOptions, subRoutes, pages, cases, username, issues, allRoutes } = {}) {
   // pages：多页用例按访问顺序给出各页的白名单；只有一页时按旧的单页写法渲染，输出与改造前一致。
-  const pageList = Array.isArray(pages) && pages.length > 0 ? pages : [{ route, whitelist, selectorTypes, selectorLabels, subRoutes }]
+  const pageList = Array.isArray(pages) && pages.length > 0 ? pages : [{ route, whitelist, selectorTypes, selectorLabels, selectorOptions, subRoutes }]
   const pageRoutes = pageList.map(page => textOf(page?.route)).filter(Boolean)
   const multiPage = pageList.length > 1
   const pageRoute = pageRoutes[0] || textOf(route) || '/'
@@ -109,9 +111,9 @@ export function buildStepsPrompt({ route, whitelist, selectorTypes, selectorLabe
   const elementLines = multiPage
     ? [
         `本用例途经 ${pageList.length} 个页面，按访问顺序：${pageRoutes.join('、')}。每条步骤的 selector 只能取它所在页面列出的元素。`,
-        ...pageList.flatMap((page, index) => [`页面 ${index + 1}：${pageRoutes[index] || '（未知路由）'}`, formatWhitelist(page?.whitelist, page?.selectorTypes, page?.selectorLabels)]),
+        ...pageList.flatMap((page, index) => [`页面 ${index + 1}：${pageRoutes[index] || '（未知路由）'}`, formatWhitelist(page?.whitelist, page?.selectorTypes, page?.selectorLabels, page?.selectorOptions)]),
       ]
-    : ['页面上真实存在的元素（选择器白名单，只能从中选择）：', formatWhitelist(whitelist, selectorTypes, selectorLabels)]
+    : ['页面上真实存在的元素（选择器白名单，只能从中选择）：', formatWhitelist(whitelist, selectorTypes, selectorLabels, selectorOptions)]
   const lines = [
     '你是浏览器自动化测试工程师。请把下面的业务用例转换成浏览器执行步骤。',
     ANTI_INJECTION,
@@ -145,7 +147,7 @@ export function buildStepsPrompt({ route, whitelist, selectorTypes, selectorLabe
  * A5 AI 修复执行步骤提示词（review_steps）。
  * 输入失败步骤、错误信息与该页面白名单；要求模型在“被测系统缺陷”和“步骤写错”之间二选一。
  */
-export function buildAiFixPrompt({ caseTitle, expected, steps, failedStep, error, whitelist, selectorTypes, selectorLabels } = {}) {
+export function buildAiFixPrompt({ caseTitle, expected, steps, failedStep, error, whitelist, selectorTypes, selectorLabels, selectorOptions } = {}) {
   const failed = failedStep && typeof failedStep === 'object' ? failedStep : {}
   const index = Number.isInteger(failed.index) && failed.index > 0 ? failed.index : 1
   const op = textOf(failed.op) || '未知操作'
@@ -159,7 +161,7 @@ export function buildAiFixPrompt({ caseTitle, expected, steps, failedStep, error
     `失败步骤：第 ${index} 步 ${op}${selector ? ` ${selector}` : ''}`,
     `错误：${textOf(error) || '（没有错误信息）'}`,
     '当前页面真实元素（白名单）：',
-    formatWhitelist(whitelist, selectorTypes, selectorLabels),
+    formatWhitelist(whitelist, selectorTypes, selectorLabels, selectorOptions),
     '',
     stepRulesText({
       route: '原步骤里出现过的路由',

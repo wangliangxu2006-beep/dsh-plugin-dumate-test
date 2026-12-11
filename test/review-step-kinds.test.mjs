@@ -55,6 +55,28 @@ test('在输入框上生成 select 同样会被拦下', () => {
   assert.ok(result.issues.some(line => line.includes('select') && line.includes('#orderNo')))
 })
 
+const SELECTOR_OPTIONS = { '#subject': ['Customer service', 'Webmaster', 'Return'] }
+
+test('白名单把下拉框的真实选项写进第三列', () => {
+  const text = formatWhitelist(['#subject', '#orderNo'], SELECTOR_TYPES, { '#orderNo': 'Your email *' }, SELECTOR_OPTIONS)
+  assert.match(text, /#subject \| select \| 可选：Customer service、Webmaster、Return/)
+})
+
+test('select 的值必须是真实选项：编出来的选项在生成阶段就被拦下', () => {
+  const result = validateSteps([
+    { op: 'select', selector: '#subject', value: '产品咨询', label: '选择主题' },
+    assertStep(),
+  ], { ...options, selectorOptions: SELECTOR_OPTIONS })
+  assert.equal(result.ok, false)
+  assert.ok(result.issues.some(line => line.includes('产品咨询') && line.includes('Customer service')), result.issues.join(' / '))
+
+  const ok = validateSteps([
+    { op: 'select', selector: '#subject', value: 'Customer service', label: '选择主题' },
+    assertStep(),
+  ], { ...options, selectorOptions: SELECTOR_OPTIONS })
+  assert.equal(ok.ok, true, ok.issues.join(' / '))
+})
+
 test('类型正确时校验通过（select 打在下拉框上）', () => {
   const result = validateSteps([
     { op: 'select', selector: '#subject', value: '退款', label: '选择主题' },
