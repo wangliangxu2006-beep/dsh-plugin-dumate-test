@@ -412,7 +412,7 @@ export async function buildReport({ projectId, runId, withAi = false, deps = {} 
 
   const date = nowDateOf(context)
   const reportId = await newReportId(projectId, date)
-  const requirementCoverage = await requirementCoverageOf(projectId, casesFile?.cases, { log })
+  const requirementCoverage = await requirementCoverageOf(projectId, casesFile?.cases, { log, results })
   const basis = await readBasis(projectId, { log })
   const report = {
     schemaVersion: REPORT_SCHEMA_VERSION,
