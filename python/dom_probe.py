@@ -94,7 +94,12 @@ COLLECT_JS = r"""
   });
   document.querySelectorAll('select').forEach((el) => {
     if (!isVisible(el) || inChrome(el)) return;
-    out.selects.push({ id: el.id || '', name: el.getAttribute('name') || '' });
+    // 选项文字必须一起抓：模型只看到“主题”二字，就会编一个“产品咨询”这种不存在的选项，
+    // 执行到浏览器才报“没有这个选项”。
+    const opts = Array.from(el.options || [])
+      .map((o) => clean(o.textContent || ''))
+      .filter(Boolean).slice(0, 12);
+    out.selects.push({ id: el.id || '', name: el.getAttribute('name') || '', options: opts });
   });
   document.querySelectorAll('button, input[type=submit], input[type=button], [role=button]').forEach((el) => {
     if (!isVisible(el) || inChrome(el)) return;
@@ -161,8 +166,9 @@ def _selector_candidates(elements):
     out = []
     types = {}
     labels = {}
+    options_map = {}
 
-    def add(sel, kind="", label=""):
+    def add(sel, kind="", label="", opts=None):
         s = str(sel or "").strip()
         if not s or s in seen:
             return
@@ -172,6 +178,8 @@ def _selector_candidates(elements):
             types[s] = kind
         if label:
             labels[s] = label
+        if opts:
+            options_map[s] = opts
 
     def add_class(cls):
         """只收语义类名；布局/工具类对写选择器没有帮助，只会撑大提示词。"""
@@ -199,10 +207,11 @@ def _selector_candidates(elements):
         if el.get("aria"):
             add("[aria-label='%s']" % el["aria"], kind, label)
     for el in elements.get("selects", []):
+        opts = [str(item).strip()[:40] for item in (el.get("options") or []) if str(item).strip()][:12]
         if el.get("id"):
-            add("#" + el["id"], "select")
+            add("#" + el["id"], "select", "", opts)
         if el.get("name"):
-            add("[name='%s']" % el["name"], "select")
+            add("[name='%s']" % el["name"], "select", "", opts)
     for el in elements.get("buttons", []):
         if el.get("id"):
             add("#" + el["id"], "button")
@@ -243,7 +252,8 @@ def _selector_candidates(elements):
     kept = out[:75]
     return (kept,
             {sel: types[sel] for sel in kept if sel in types},
-            {sel: labels[sel] for sel in kept if sel in labels})
+            {sel: labels[sel] for sel in kept if sel in labels},
+            {sel: options_map[sel] for sel in kept if sel in options_map})
 
 
 def _merge_elements(base, extra):
@@ -354,7 +364,7 @@ def _probe_routes(page, origin, routes, per_route_timeout=12000):
     for route in routes:
         path = route if str(route).startswith("/") else "/" + str(route)
         url = origin + path
-        entry = {"url": url, "status": 0, "title": "", "selectors": [], "elements": {}, "selectorTypes": {}, "selectorLabels": {}, "error": ""}
+        entry = {"url": url, "status": 0, "title": "", "selectors": [], "elements": {}, "selectorTypes": {}, "selectorLabels": {}, "selectorOptions": {}, "error": ""}
         try:
             resp = page.goto(url, wait_until="domcontentloaded", timeout=per_route_timeout)
             entry["status"] = int(resp.status) if resp else 0
@@ -417,7 +427,7 @@ def _probe_routes(page, origin, routes, per_route_timeout=12000):
                     more, _ = _collect_page_elements(page, timeout_ms=2500)
                     elements = _merge_elements(elements, more)
             entry["elements"] = elements
-            entry["selectors"], entry["selectorTypes"], entry["selectorLabels"] = _selector_candidates(elements)
+            entry["selectors"], entry["selectorTypes"], entry["selectorLabels"], entry["selectorOptions"] = _selector_candidates(elements)
             disabled = []
             for b in (elements.get("buttons") or []):
                 if not b.get("disabled"):

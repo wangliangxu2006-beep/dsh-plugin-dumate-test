@@ -483,6 +483,7 @@ test('真实 dom_probe.py 冒烟：白名单包含页面真实选择器', async 
         response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
         response.end('<!doctype html><html><body>'
           + '<input id="orderNo" placeholder="订单号">'
+          + '<select id="subject"><option>Customer service</option><option>Webmaster</option></select>'
           + '<button class="search">查询</button>'
           + '</body></html>')
         return
@@ -508,6 +509,9 @@ test('真实 dom_probe.py 冒烟：白名单包含页面真实选择器', async 
       assert.ok(Array.isArray(entry.whitelist))
       assert.ok(entry.whitelist.includes('#orderNo'), `白名单缺少 #orderNo：${entry.whitelist.join('、')}`)
       assert.ok(entry.whitelist.length > 0)
+      // 下拉框要连真实选项一起带回来，否则模型会编一个页面上不存在的选项。
+      assert.equal(entry.selectorTypes['#subject'], 'select')
+      assert.deepEqual(entry.selectorOptions['#subject'], ['Customer service', 'Webmaster'])
     } finally {
       await removeDir(sourceDir)
       await new Promise(resolve => server.close(resolve))

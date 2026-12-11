@@ -39,7 +39,7 @@ function probeEntryFrom(raw, fallbackDetail = '') {
   if (!detail && !ok) detail = fallbackDetail || '原因未知'
   // selectorTypes 来自 dom_probe.py：选择器 → 元素类型（select / input:email / textarea / button…）。
   // 少了它，模型只能靠文案猜操作，把下拉框当输入框填。
-  return { ok, whitelist, elements: isPlainObject(raw.elements) ? raw.elements : {}, selectorTypes: isPlainObject(raw.selectorTypes) ? raw.selectorTypes : {}, selectorLabels: isPlainObject(raw.selectorLabels) ? raw.selectorLabels : {}, detail, disabledSelectors: cleanSelectors(raw.disabledSelectors), subRoutes: cleanSelectors(raw.subRoutes) }
+  return { ok, whitelist, elements: isPlainObject(raw.elements) ? raw.elements : {}, selectorTypes: isPlainObject(raw.selectorTypes) ? raw.selectorTypes : {}, selectorLabels: isPlainObject(raw.selectorLabels) ? raw.selectorLabels : {}, selectorOptions: isPlainObject(raw.selectorOptions) ? raw.selectorOptions : {}, detail, disabledSelectors: cleanSelectors(raw.disabledSelectors), subRoutes: cleanSelectors(raw.subRoutes) }
 }
 function failAllRoutes(routes, detail) {
   const map = new Map()

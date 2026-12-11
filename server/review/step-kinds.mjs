@@ -40,6 +40,19 @@ export function dataDependentIssues(steps) {
  * 执行到浏览器才报 "Element is not an <input>, <textarea> or [contenteditable]"。
  * 在读步骤时就该变成一句能改的中文。
  */
+/**
+ * select 的 value 必须是页面上真实存在的选项。
+ * 真实案例：联系表单的 #subject 只有 Customer service / Webmaster 等英文选项，
+ * 模型按“主题”编了「产品咨询」，执行到浏览器才报“没有这个选项”。
+ */
+export function selectOptionIssues(op, selector, value, selectorOptions, add, where = '') {
+  if (op !== 'select') return
+  const list = Array.isArray(selectorOptions?.[selector]) ? selectorOptions[selector].map(textOf).filter(Boolean) : []
+  const text = textOf(value)
+  if (list.length === 0 || !text || list.includes(text)) return
+  add(`${where}的 ${selector} 没有「${text}」这个选项；可选：${list.slice(0, 8).join('、')}。`)
+}
+
 export function checkElementKind(op, selector, selectorTypes, add, where = '') {
   if (!selector || !selectorTypes || typeof selectorTypes !== 'object') return
   const kind = textOf(selectorTypes[selector])

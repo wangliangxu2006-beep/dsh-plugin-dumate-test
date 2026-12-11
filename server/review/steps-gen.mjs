@@ -11,8 +11,8 @@ import { readJson, updateJson } from '../store/json-file.mjs'
 import { getProject } from '../store/projects.mjs'
 import { mergedProbeOf, pageIdsOf, promptPagesOf } from './case-pages.mjs'
 import { buildAiFixPrompt, buildStepsPrompt } from './prompts.mjs'
-import { checkElementKind, dataDependentIssues, disabledClickIssues } from './step-kinds.mjs'
-export { checkElementKind, dataDependentIssues, disabledClickIssues }
+import { checkElementKind, dataDependentIssues, disabledClickIssues, selectOptionIssues } from './step-kinds.mjs'
+export { checkElementKind, dataDependentIssues, disabledClickIssues, selectOptionIssues }
 /** 允许的步骤操作，与 5.3.5 节一致。 */ export const ALLOWED_OPS = Object.freeze([
   'goto', 'fill', 'click', 'press', 'select', 'wait_for',
   'expect_visible', 'expect_hidden', 'expect_text', 'expect_url', 'expect_value',
@@ -121,6 +121,7 @@ export function validateSteps(steps, options = {}) {
     }
     if (SELECTOR_OPS.has(op)) checkSelector()
     if (SELECTOR_OPS.has(op)) checkElementKind(op, textOf(raw.selector), options.selectorTypes, add, where)
+    if (op === 'select') selectOptionIssues(op, textOf(raw.selector), raw.value, options.selectorOptions, add, where)
     if (['fill', 'select', 'expect_value'].includes(op) && typeof raw.value !== 'string') add(`${where}缺少 value。`)
     if (op === 'press' && !textOf(raw.value)) add(`${where}的 press 缺少按键 value。`)
     if (op === 'expect_text' && !textOf(raw.text)) add(`${where}的 expect_text 缺少 text。`)
@@ -164,6 +165,7 @@ async function runBatch({ project, routes, pages, probed, cases, deps, ctl, fron
   const route = Array.isArray(routes) && routes[0] ? routes[0] : '/'
   const whitelist = Array.isArray(probed?.whitelist) ? probed.whitelist : []
   const selectorTypes = isPlainObject(probed?.selectorTypes) ? probed.selectorTypes : {}
+  const selectorOptions = isPlainObject(probed?.selectorOptions) ? probed.selectorOptions : {}
   const disabledSelectors = Array.isArray(probed?.disabledSelectors) ? probed.disabledSelectors : []
   const callModel = typeof deps.callModel === 'function'
     ? deps.callModel
@@ -219,7 +221,7 @@ async function runBatch({ project, routes, pages, probed, cases, deps, ctl, fron
         else { failedIds.add(caseItem.id); pending.delete(caseItem.id); note(ctl, `用例 ${caseItem.id} 没有生成执行步骤：模型返回的步骤为空。`) }
         continue
       }
-      const validation = validateSteps(hardened, { whitelist, selectorTypes, route, frontendUrl, disabledSelectors })
+      const validation = validateSteps(hardened, { whitelist, selectorTypes, selectorOptions, route, frontendUrl, disabledSelectors })
       if (validation.ok) {
         records.set(caseItem.id, { steps: hardened, validation, model: replyData.model })
         failedIds.delete(caseItem.id); pending.delete(caseItem.id)
@@ -365,7 +367,7 @@ export async function updateCaseSteps(options = {}) {
   const { routes, casesVersion } = await caseRouteOf(projectId, caseId, log)
   const probed = await whitelistOfRoute(project, routes, deps)
   const validation = probed.ok
-    ? validateSteps(steps, { whitelist: probed.whitelist, selectorTypes: probed.selectorTypes, route: routes[0], frontendUrl: textOf(project.target?.frontendUrl), disabledSelectors: probed.disabledSelectors })
+    ? validateSteps(steps, { whitelist: probed.whitelist, selectorTypes: probed.selectorTypes, selectorOptions: probed.selectorOptions, route: routes[0], frontendUrl: textOf(project.target?.frontendUrl), disabledSelectors: probed.disabledSelectors })
     : { ok: false, issues: [`页面 ${routes.join('、')} 元素抓取失败：${probed.detail}，无法确认选择器是否存在。`] }
   await updateJson(await stepsFileOf(projectId), null, current => {
     const base = normalizeStepsFile(current, casesVersion)
@@ -413,7 +415,7 @@ export async function aiFixCaseSteps(options = {}) {
   const callModel = typeof deps.callModel === 'function'
     ? deps.callModel
     : (task, prompt, opts) => defaultCallModel(task, prompt, { ctx: deps.ctx, ...opts })
-  const prompt = buildAiFixPrompt({ caseTitle: caseItem.title, expected: caseItem.expected, steps: item.steps, failedStep, error: errorText, whitelist: probed.whitelist, selectorTypes: probed.selectorTypes, selectorLabels: probed.selectorLabels })
+  const prompt = buildAiFixPrompt({ caseTitle: caseItem.title, expected: caseItem.expected, steps: item.steps, failedStep, error: errorText, whitelist: probed.whitelist, selectorTypes: probed.selectorTypes, selectorLabels: probed.selectorLabels, selectorOptions: probed.selectorOptions })
   let reply
   try { reply = await callModel('review_steps', prompt, { signal }) } catch (error) {
     if (signal?.aborted === true) throw abortError('AI 修复执行步骤已取消。')
@@ -434,7 +436,7 @@ export async function aiFixCaseSteps(options = {}) {
   } else if (textOf(suggestionRaw.verdict) === 'steps_fixed') {
     const fixed = hardenSemanticExecSteps(suggestionRaw.steps).steps
     if (!Array.isArray(fixed) || fixed.length === 0) throw new AppError('MODEL_UNAVAILABLE', '模型没有返回修复后的执行步骤。', '请稍后重试。')
-    const validation = validateSteps(fixed, { whitelist: probed.whitelist, selectorTypes: probed.selectorTypes, route: routes[0], frontendUrl: textOf(project.target?.frontendUrl), disabledSelectors: probed.disabledSelectors })
+    const validation = validateSteps(fixed, { whitelist: probed.whitelist, selectorTypes: probed.selectorTypes, selectorOptions: probed.selectorOptions, route: routes[0], frontendUrl: textOf(project.target?.frontendUrl), disabledSelectors: probed.disabledSelectors })
     const changes = Array.isArray(suggestionRaw.changes) ? suggestionRaw.changes.map(item => textOf(item)).filter(Boolean) : []
     suggestion = { verdict: 'steps_fixed', steps: fixed, changes, validation, at, runId }
   } else {

@@ -29,7 +29,7 @@ test('写回：pageId 恒为第一页，单页时去掉 pageIds', () => {
 
 test('合并多页白名单：选择器取并集，类型与标签各保留首个', () => {
   const merged = mergePageProbes([
-    { ok: true, whitelist: ['#email', '#submit'], selectorTypes: { '#email': 'input:email' }, selectorLabels: { '#email': 'Your email' }, subRoutes: ['/a'] },
+    { ok: true, whitelist: ['#email', '#submit'], selectorTypes: { '#email': 'input:email' }, selectorLabels: { '#email': 'Your email' }, selectorOptions: { '#topic': ['Customer service'] }, subRoutes: ['/a'] },
     { ok: false, detail: '第二页打不开', whitelist: ['#submit', '#coupon'], selectorTypes: { '#submit': 'button', '#email': 'input:text' }, selectorLabels: { '#coupon': '优惠码' }, subRoutes: ['/a', '/b'] },
   ])
   assert.equal(merged.ok, true)
@@ -37,6 +37,7 @@ test('合并多页白名单：选择器取并集，类型与标签各保留首�
   assert.equal(merged.selectorTypes['#email'], 'input:email')
   assert.equal(merged.selectorLabels['#coupon'], '优惠码')
   assert.deepEqual(merged.subRoutes, ['/a', '/b'])
+  assert.deepEqual(merged.selectorOptions['#topic'], ['Customer service'])
   assert.match(merged.detail, /第二页打不开/)
 })
 
