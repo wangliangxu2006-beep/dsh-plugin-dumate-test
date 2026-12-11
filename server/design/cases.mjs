@@ -6,6 +6,7 @@ import { log as defaultLog } from '../log.mjs'
 import { projectFile } from '../paths.mjs'
 import { readJson, updateJson } from '../store/json-file.mjs'
 import { casesFileNameOf, readBasis } from '../store/basis.mjs'
+import { withPageIds } from '../review/case-pages.mjs'
 import { getProject } from '../store/projects.mjs'
 
 const SCHEMA_VERSION = 2
@@ -253,6 +254,12 @@ function buildCase(input, where) {
     included: input.included === undefined ? true : normalizeBoolean(input.included, '是否纳入评审', where),
   }
   if (isPlainObject(input.originDetail)) created.originDetail = input.originDetail
+  // 跨页流程用例：pageIds 给出途经页，pageId 恒为第一页；单页时不写 pageIds。
+  const extraPages = Array.isArray(input.pageIds) ? input.pageIds.filter(item => typeof item === 'string' && item.trim()) : []
+  if (extraPages.length > 0) {
+    const normalized = extraPages.slice(0, 4).map(item => normalizePageId(item, where))
+    return withPageIds(created, normalized)
+  }
   return created
 }
 
