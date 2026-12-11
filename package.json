@@ -64,5 +64,8 @@
   "homepage": "https://github.com/wangliangxu2006-beep/dsh-plugin-dumate-test#readme",
   "bugs": {
     "url": "https://github.com/wangliangxu2006-beep/dsh-plugin-dumate-test/issues"
+  },
+  "devDependencies": {
+    "electron": "^33.4.11"
   }
 }
