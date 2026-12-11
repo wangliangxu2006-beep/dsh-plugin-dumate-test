@@ -90,6 +90,7 @@ function stepRulesText({ route, assertRule }) {
     `3. ${assertRule}`,
     '4. 列表类断言针对列表容器，不针对具体某一行的内容。',
     '5. 找不到合适元素时不要编造；在该用例上返回 "unsupported":"原因"，不要返回步骤。',
+    '5.1 断言只能写页面上真实出现的文字：不要用 expect_text 表示「某段文字不出现」（它永远匹配不上，只会被判成放宽）；要验证「没有出现」就用 expect_visible / expect_hidden 指向具体元素。',
     `6. 只返回 JSON，不要其他文字。goto 只能使用页面路由：${route} 或其子路由。`,
   ].join('\n')
 }

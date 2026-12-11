@@ -726,3 +726,44 @@ test('AI 修复：本轮执行成功过的选择器视为存在，不被探测�
     }
   })
 })
+
+test('手动保存步骤：最近一次运行跑成功的选择器也算存在', async () => {
+  await withStateDir(async () => {
+    const { project, sourceDir } = await createReviewProject('手动保存证据项目')
+    try {
+      await seedProject(project.id, [PAGES[0]], [makeCase('C-0001', 'pg_01')])
+      await writeJson(projectFile(project.id, 'review', 'runs', 'r_test03', 'run.json'), {
+        schemaVersion: 2,
+        id: 'r_test03',
+        status: 'partial',
+        results: {
+          'C-0001': {
+            status: 'failed',
+            error: '第 3 步超时',
+            steps: [
+              { index: 1, op: 'goto', label: '打开页面', status: 'ok' },
+              { index: 2, op: 'fill', label: '输入订单号', status: 'ok' },
+              { index: 3, op: 'click', label: '点击查询', status: 'failed' },
+              { index: 4, op: 'expect_visible', label: '订单号输入框可见', status: 'not_run' },
+            ],
+          },
+        },
+      })
+      const steps = [
+        { op: 'goto', path: '/orders', label: '打开页面' },
+        { op: 'fill', selector: '#orderNo', value: 'SO1', label: '输入订单号' },
+        { op: 'click', selector: 'button.search', label: '点击查询' },
+        { op: 'expect_visible', selector: '#orderNo', label: '订单号输入框可见' },
+      ]
+      const result = await updateCaseSteps({
+        projectId: project.id,
+        caseId: 'C-0001',
+        steps,
+        deps: { log: createLogger(), probeDom: async () => ({ '/orders': ['button.search'] }) },
+      })
+      assert.equal(result.validation.ok, true, (result.validation.issues || []).join(' / '))
+    } finally {
+      await removeDir(sourceDir)
+    }
+  })
+})
