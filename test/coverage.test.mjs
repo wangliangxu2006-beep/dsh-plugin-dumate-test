@@ -40,7 +40,7 @@ test('覆盖：漏掉的 AC 会出现在 uncovered，没有挂 AC 的用例单�
   assert.deepEqual(coverage.casesWithoutAc, ['P-0002'])
 })
 
-test('覆盖：没有需求时视为 100%，不误报缺口', () => {
+test('覆盖：没有需求时视为全覆盖，不误报缺口', () => {
   const coverage = computeCoverage({ acs: [] }, { cases: [{ id: 'C-0001', included: true }] })
   assert.equal(coverage.total, 0)
   assert.equal(coverage.rate, 1)
