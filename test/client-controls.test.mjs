@@ -685,3 +685,10 @@ test('T32 新文件不超过 500 行、无字面颜色、无 emoji、无禁用�
 
 
 
+
+test('跨页用例在详情里标出途经页数，单页不显示', () => {
+  const detail = source('36-review-detail.js')
+  assert.ok(detail.includes('caseItem.pageIds.length'), '页数应来自用例的 pageIds')
+  assert.ok(detail.includes('`途经 ${formatNumber(pageCount)} 页`'), '缺少途经页数文案')
+  assert.ok(detail.includes('pageCount > 1 ?'), '单页用例不应显示途经页数')
+})
