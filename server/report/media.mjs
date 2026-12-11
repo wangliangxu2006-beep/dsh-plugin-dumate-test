@@ -9,6 +9,7 @@ import { Readable } from 'node:stream'
 import { AppError } from '../errors.mjs'
 import { log as defaultLog } from '../log.mjs'
 import { projectDir, projectFile } from '../paths.mjs'
+import { reportDirOf } from '../store/mode-paths.mjs'
 import { pythonArgv, run } from '../process.mjs'
 import { pythonPath, scriptPath } from '../python/runtime.mjs'
 import { readJson } from '../store/json-file.mjs'
@@ -431,7 +432,7 @@ async function zipReport({ projectId, reportId, reportDir, report, options, log 
 export async function readReportFile(projectId, reportId, format, options = {}) {
   const log = options.log ?? defaultLog
   const id = assertReportId(reportId)
-  const reportDir = projectFile(projectId, 'reports', id)
+  const reportDir = await reportDirOf(projectId, id)
   const report = await readJson(join(reportDir, 'report.json'), null, { log })
   if (!report || typeof report !== 'object' || Array.isArray(report)) {
     throw new AppError('NOT_FOUND', REPORT_NOT_FOUND, REPORT_NOT_FOUND_HINT)

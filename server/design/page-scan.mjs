@@ -8,6 +8,7 @@ import { join, resolve } from 'node:path'
 import { AppError } from '../errors.mjs'
 import { log as defaultLog } from '../log.mjs'
 import { projectFile } from '../paths.mjs'
+import { currentMode, modeFile } from '../store/mode-paths.mjs'
 import { updateJson } from '../store/json-file.mjs'
 import { getProject } from '../store/projects.mjs'
 import { classifySourceFile, extractCandidates } from './router-scan.mjs'
@@ -512,7 +513,8 @@ export function designHandlers(deps = {}) {
     : deps.queue
       ? async () => deps.queue
       : async () => (await import('../tasks/queue.mjs')).taskQueue
-  const pagesFileOf = projectId => projectFile(projectId, 'design', 'pages.json')
+  // 页面清单按出题模式分流：PRD 模式写 design/prd/pages.json，不碰源码模式的 pages.json。
+  const pagesFileOf = async projectId => modeFile(projectId, 'design', 'pages.json', await currentMode(projectId))
 
   return {
     'design.scanPages': {
@@ -542,7 +544,7 @@ export function designHandlers(deps = {}) {
             })
             throwIfAborted(ctl.signal)
             // 读-改-写在同一个 updateJson 里完成：扫描期间用户手工改过的页面不会丢。
-            const saved = await updateJson(pagesFileOf(projectId), null, state => {
+            const saved = await updateJson(await pagesFileOf(projectId), null, state => {
               const base = normalizePagesState(state)
               return {
                 schemaVersion: 2,
@@ -583,7 +585,7 @@ export function designHandlers(deps = {}) {
         if (!project) throw projectNotFound()
         if (!Array.isArray(ops)) throw badInput('缺少页面修改操作。', '请刷新页面后重试。')
         if (ops.length > 100) throw badInput('一次最多提交 100 项页面操作。', '请分批修改后重试。')
-        const saved = await updateJson(pagesFileOf(projectId), null, state => {
+        const saved = await updateJson(await pagesFileOf(projectId), null, state => {
           const base = normalizePagesState(state)
           return { ...base, pages: applyOps(base.pages, ops) }
         }, { log })

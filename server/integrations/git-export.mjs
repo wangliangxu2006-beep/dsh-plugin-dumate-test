@@ -12,6 +12,7 @@ import { readTemplate } from '../design/template.mjs'
 import { AppError } from '../errors.mjs'
 import { log as defaultLog } from '../log.mjs'
 import { projectFile } from '../paths.mjs'
+import { currentMode, modeFile, reportDirOf } from '../store/mode-paths.mjs'
 import { run } from '../process.mjs'
 import { listReports } from '../report/build.mjs'
 import { readJson } from '../store/json-file.mjs'
@@ -295,7 +296,7 @@ async function requireLatestReport(projectId, deps) {
     )
   }
   const reportId = reports[0].id
-  const htmlPath = join(projectFile(projectId, 'reports', reportId), 'report.html')
+  const htmlPath = join(await reportDirOf(projectId, reportId), 'report.html')
   try {
     const info = await stat(htmlPath)
     if (!info.isFile()) {
@@ -413,7 +414,7 @@ async function writeTargetFile(targetDir, name, content) {
 }
 
 async function writeCasesFile(projectId, targetDir, log) {
-  const pagesFile = await readJson(projectFile(projectId, 'design', 'pages.json'), null, { log })
+  const pagesFile = await readJson(await modeFile(projectId, 'design', 'pages.json', await currentMode(projectId)), null, { log })
   const casesFile = await readCases(projectId, { log })
   const template = await readTemplate(projectId, { log })
   const csv = buildCasesCsv({ pages: pagesFile, casesFile, template })

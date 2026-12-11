@@ -3,7 +3,10 @@
 import { AppError } from '../errors.mjs'
 import { log as defaultLog } from '../log.mjs'
 import { parseJsonReply } from '../models/call.mjs'
+import { join } from 'node:path'
+
 import { projectFile } from '../paths.mjs'
+import { currentMode, modeDir, modeFile, readModeJson } from '../store/mode-paths.mjs'
 import { pythonArgv, run } from '../process.mjs'
 import { pythonPath, scriptPath } from '../python/runtime.mjs'
 import { readJson, updateJson } from '../store/json-file.mjs'
@@ -33,7 +36,8 @@ function nowIsoOf(deps) {
 }
 function note(ctl, line) { if (ctl && typeof ctl.log === 'function' && line) ctl.log(line) }
 function notify(ctl, done, current) { if (ctl && typeof ctl.progress === 'function') ctl.progress(done, current) }
-function stepsFileOf(projectId) { return projectFile(projectId, 'review', 'steps.json') }
+// 执行步骤按模式分流：PRD 模式的步骤写 review/prd/steps.json，不会覆盖源码模式的步骤。
+async function stepsFileOf(projectId) { return modeFile(projectId, 'review', 'steps.json', await currentMode(projectId)) }
 function casesVersionOf(casesFile) { return Number.isInteger(casesFile?.version) && casesFile.version >= 0 ? casesFile.version : 0 }
 function normalizeStepsFile(raw, casesVersion) {
   const version = Number.isInteger(casesVersion) ? casesVersion : 0
@@ -42,7 +46,7 @@ function normalizeStepsFile(raw, casesVersion) {
 }
 async function readCasesFile(projectId, log) { return await readJson(await (await import('../store/basis.mjs')).designCasesPathOf(projectId), null, { log }) }
 async function readPages(projectId, log) {
-  const value = await readJson(projectFile(projectId, 'design', 'pages.json'), null, { log })
+  const value = (await readModeJson(projectId, 'design', 'pages.json', await currentMode(projectId), null, { log })).data
   return Array.isArray(value?.pages) ? value.pages.filter(isPlainObject) : []
 }
 function pickTargetCases(casesFile, caseIds) {
@@ -320,7 +324,7 @@ async function runBatch({ project, route, whitelist, selectorTypes, selectorLabe
 }
 async function readRunResult(projectId, runId, caseId, log) {
   if (!/^[A-Za-z0-9_.-]{1,80}$/.test(runId)) throw notFound('运行记录不存在。', '请刷新评审记录后重试。')
-  const run = await readJson(projectFile(projectId, 'review', 'runs', runId, 'run.json'), null, { log })
+  const run = await readJson(join(modeDir(projectId, 'review', await currentMode(projectId)), 'runs', runId, 'run.json'), null, { log })
   if (!isPlainObject(run)) throw notFound('运行记录不存在。', '请先完成一次评审后再修复执行步骤。')
   const result = isPlainObject(run.results) ? run.results[caseId] : null
   if (!isPlainObject(result)) throw notFound('这次运行里没有该用例的结果。', '请刷新评审记录后重试。')
@@ -393,7 +397,7 @@ export async function generateStepsForProject(options = {}) {
       const entries = new Map()
       for (const [caseId, record] of result.records) entries.set(caseId, { generatedAt, model: record.model || '', edited: false, validation: record.validation, steps: record.steps })
       if (entries.size > 0) {
-        await updateJson(stepsFileOf(projectId), null, current => {
+        await updateJson(await stepsFileOf(projectId), null, current => {
           const base = normalizeStepsFile(current, casesVersion); const items = { ...base.items }
           for (const [caseId, record] of entries) items[caseId] = record
           return { schemaVersion: 2, basedOnCasesVersion: casesVersion, items }
@@ -407,7 +411,7 @@ export async function generateStepsForProject(options = {}) {
   }
   if (allBatches.length > 0) await Promise.all(Array.from({ length: Math.min(3, allBatches.length) }, () => runBatchWorker()))
   // 一条步骤都没生成时也写出空结构，保证界面能读到“没有步骤”，不伪造步骤。
-  if (!wroteAny) await updateJson(stepsFileOf(projectId), null, current => normalizeStepsFile(current, casesVersion), { log })
+  if (!wroteAny) await updateJson(await stepsFileOf(projectId), null, current => normalizeStepsFile(current, casesVersion), { log })
   if (ctl && typeof ctl.setResultRef === 'function') ctl.setResultRef('review/steps.json')
   return { status: failed > 0 ? 'partial' : 'succeeded' }
 }
@@ -444,7 +448,7 @@ export async function updateCaseSteps(options = {}) {
   const validation = probed.ok
     ? validateSteps(steps, { whitelist: probed.whitelist, selectorTypes: probed.selectorTypes, route, frontendUrl: textOf(project.target?.frontendUrl), disabledSelectors: probed.disabledSelectors })
     : { ok: false, issues: [`页面 ${route} 元素抓取失败：${probed.detail}，无法确认选择器是否存在。`] }
-  await updateJson(stepsFileOf(projectId), null, current => {
+  await updateJson(await stepsFileOf(projectId), null, current => {
     const base = normalizeStepsFile(current, casesVersion)
     const previous = isPlainObject(base.items[caseId]) ? base.items[caseId] : {}
     const item = { ...previous, steps, edited: true, validation, generatedAt: nowIsoOf(deps) }
@@ -474,7 +478,7 @@ export async function aiFixCaseSteps(options = {}) {
   if (failedIndex < 0) throw badInput('运行记录里没有失败的步骤。', '请刷新评审记录后重试。')
   const failedRunStep = runSteps[failedIndex]
   const { caseItem, route, casesVersion } = await caseRouteOf(projectId, caseId, log)
-  const stepsFile = normalizeStepsFile(await readJson(stepsFileOf(projectId), null, { log }), casesVersion)
+  const stepsFile = normalizeStepsFile(await readJson(await stepsFileOf(projectId), null, { log }), casesVersion)
   const item = isPlainObject(stepsFile.items[caseId]) ? stepsFile.items[caseId] : null
   if (!item || !Array.isArray(item.steps) || item.steps.length === 0) throw badInput('该用例还没有可修复的执行步骤。', '请先生成执行步骤。')
   const index = Number.isInteger(failedRunStep.index) && failedRunStep.index > 0 ? failedRunStep.index : failedIndex + 1
@@ -517,7 +521,7 @@ export async function aiFixCaseSteps(options = {}) {
   } else {
     throw new AppError('MODEL_UNAVAILABLE', '模型没有给出可用的修复结论（需要 product_bug 或 steps_fixed）。', '请稍后重试。')
   }
-  await updateJson(stepsFileOf(projectId), null, current => {
+  await updateJson(await stepsFileOf(projectId), null, current => {
     const base = normalizeStepsFile(current, casesVersion)
     const previous = isPlainObject(base.items[caseId]) ? base.items[caseId] : null
     if (!previous) throw badInput('该用例的执行步骤已不存在。', '请重新生成执行步骤后再修复。')
@@ -575,7 +579,7 @@ export function stepsHandlers(deps = {}) {
       async handler({ projectId }) {
         if (!(await getProject(projectId))) throw notFound()
         const casesFile = await readCasesFile(projectId, log)
-        return normalizeStepsFile(await readJson(stepsFileOf(projectId), null, { log }), casesVersionOf(casesFile))
+        return normalizeStepsFile(await readJson(await stepsFileOf(projectId), null, { log }), casesVersionOf(casesFile))
       },
     },
   }

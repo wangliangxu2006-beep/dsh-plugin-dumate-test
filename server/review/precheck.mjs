@@ -4,6 +4,7 @@ import { AppError } from '../errors.mjs'
 import { log as defaultLog } from '../log.mjs'
 import { ensureReviewAllowed } from '../gate.mjs'
 import { projectFile } from '../paths.mjs'
+import { currentMode, readModeJson } from '../store/mode-paths.mjs'
 import { readJson } from '../store/json-file.mjs'
 import { getProject } from '../store/projects.mjs'
 
@@ -43,8 +44,9 @@ function casesOf(casesFile) {
 
 /** 第 1 项：用例已定稿。 */
 async function checkCasesConfirmed(projectId, log) {
-  const { casesFileNameOf, readBasis } = await import('../store/basis.mjs')
-  const casesFile = await readJson(projectFile(projectId, 'design', casesFileNameOf((await readBasis(projectId, {})).mode)), null, { log })
+  const { legacyCasesNameOf, readBasis } = await import('../store/basis.mjs')
+  const basis = await readBasis(projectId, {})
+  const casesFile = (await readModeJson(projectId, 'design', 'cases.json', basis.mode, null, { log, legacyName: legacyCasesNameOf(basis.mode) })).data
   const confirmedVersion = integerOf(casesFile?.confirmedVersion)
   const version = integerOf(casesFile?.version)
   if (!casesFile || confirmedVersion <= 0 || confirmedVersion !== version) {
@@ -162,7 +164,7 @@ export async function precheck(projectId, options = {}) {
   await checkTargetReachable(project, deps, log)
 
   // 5. 执行步骤齐全且校验通过
-  const stepsFile = await readJson(projectFile(projectId, 'review', 'steps.json'), null, { log })
+  const stepsFile = (await readModeJson(projectId, 'review', 'steps.json', await currentMode(projectId), null, { log })).data
   const caseIds = Array.isArray(options.caseIds)
     ? [...new Set(options.caseIds.map(item => textOf(item)).filter(Boolean))]
     : []
