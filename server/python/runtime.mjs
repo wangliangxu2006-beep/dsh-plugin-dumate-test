@@ -17,6 +17,7 @@ export const PLUGIN_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..'
 export const SCRIPT_NAMES = Object.freeze([
   'recorder.py',
   'dom_probe.py',
+  'site_walk.py',
   'case_template.py',
   'unpack_project.py',
   'make_zip.py',

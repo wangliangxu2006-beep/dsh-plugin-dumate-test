@@ -9,6 +9,8 @@ import { AppError } from '../errors.mjs'
 import { log as defaultLog } from '../log.mjs'
 import { projectFile } from '../paths.mjs'
 import { currentMode, modeFile } from '../store/mode-paths.mjs'
+import { readBasis } from '../store/basis.mjs'
+import { walkPagesTask } from './site-walk.mjs'
 import { updateJson } from '../store/json-file.mjs'
 import { getProject } from '../store/projects.mjs'
 import { classifySourceFile, extractCandidates } from './router-scan.mjs'
@@ -96,7 +98,7 @@ function normalizeStoredPage(raw) {
     manual: page.manual === true,
   }
 }
-function normalizePagesState(raw) {
+export function normalizePagesState(raw) {
   const source = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}
   return {
     schemaVersion: 2,
@@ -533,7 +535,7 @@ export function designHandlers(deps = {}) {
             const current = await getProject(projectId)
             if (!current) throw projectNotFound()
             const sourceDir = typeof current.source?.path === 'string' ? current.source.path : ''
-            if (!sourceDir) throw badInput('项目还没有配置源码目录。', '请先在项目配置里选择源码目录。')
+            if (!sourceDir) return await walkPagesTask({ projectId, project: current, file: await pagesFileOf(projectId), ctl, log })
             const result = await scanPages({
               sourceDir,
               signal: ctl.signal,
