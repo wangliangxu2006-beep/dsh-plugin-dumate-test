@@ -62,7 +62,7 @@ function PageForm(props) {
 
 function PageList(props) {
   const {
-    pages, selectedCount, scanning, hasScanned, busy, existingPageIds,
+    pages, selectedCount, scanning, hasScanned, busy, existingPageIds, mode,
     onScan, onAdd, onToggle, onBatchSelect, onEdit, onDelete,
   } = props || {};
   const [query, setQuery] = useState("");
@@ -83,14 +83,14 @@ function PageList(props) {
     return list.filter(page => `${page.name || ""} ${page.route || ""}`.toLowerCase().includes(keyword));
   }, [list, query]);
 
-  const scanLabel = hasScanned || list.length > 0 ? "重新扫描" : "扫描源码中的页面";
+  const scanText = designScanTextOf(mode, hasScanned || list.length > 0);
   const scanButton = h(Button, {
     zcId: "design.scan",
     variant: list.length === 0 && !scanning ? "primary" : "default",
     disabled: Boolean(scanning) || Boolean(busy),
     disabledReason: scanning ? "正在扫描页面，请稍候。" : "正在处理其它操作，请稍候。",
     onClick: onScan,
-  }, scanning ? "扫描中…" : scanLabel);
+  }, scanning ? scanText.runningLabel : scanText.label);
 
   const resetAdd = () => { setAddOpen(false); setAddName(""); setAddRoute(""); setAddError({}); };
   const submitAdd = async () => {
@@ -126,8 +126,8 @@ function PageList(props) {
         h("span", { className: "zc-skeleton", style: { flex: "1 1 auto" } }))));
   } else if (list.length === 0) {
     body = h(Empty, hasScanned
-      ? { title: "没有识别到页面", description: "可能是项目结构不常见，可以点「+ 手动添加」填写页面名称和路由。", action: scanButton }
-      : { title: "还没有扫描页面", description: "扫描源码里的页面，或者点「+ 手动添加」填写页面名称和路由。", action: scanButton });
+      ? { title: scanText.notFoundTitle, description: scanText.notFoundHint, action: scanButton }
+      : { title: scanText.emptyTitle, description: scanText.emptyHint, action: scanButton });
   } else if (visible.length === 0) {
     body = h(Empty, { title: "没有匹配的页面", description: "换一个关键词再试。" });
   } else {
@@ -203,6 +203,7 @@ function PageList(props) {
 function DesignPage(props) {
   const { project, refreshToken, openTask, onNavigateStep, onComplete, ctx } = props || {};
   const projectId = project && project.id ? project.id : "";
+  const designMode = useDesignMode(projectId);
   const [pages, setPages] = useState([]);
   const [casesFile, setCasesFile] = useState(EMPTY_DESIGN_CASES);
   const [caseSelection, setCaseSelection] = useState(() => new Set());
@@ -426,7 +427,7 @@ function DesignPage(props) {
 
   const panelError = error || scanHook.error || generateHook.error;
   const pageListProps = {
-    pages, selectedCount: selectedPageIds.length, scanning, hasScanned, existingPageIds,
+    pages, selectedCount: selectedPageIds.length, scanning, hasScanned, existingPageIds, mode: designMode,
     busy: busy || scanning || generating,
     onScan: scan, onAdd: addPage, onToggle: togglePage, onBatchSelect: batchSelectPages, onEdit: editPage,
     onDelete: page => setPendingDeletePage(page),

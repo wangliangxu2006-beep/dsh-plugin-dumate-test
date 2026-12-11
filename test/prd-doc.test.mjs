@@ -51,3 +51,18 @@ test('不支持的格式给出明确原因，不返回空串', () => {
   assert.throws(() => extractText(Buffer.from('x'), '需求.doc'), /doc/)
   assert.throws(() => extractText(Buffer.from('x'), '需求.xlsx'), /docx/)
 })
+
+test('requirements.importDoc 按 base64 解 docx 出 AC 草稿，PDF 明确报错', async () => {
+  const { requirementsHandlers } = await import('../server/design/requirements.mjs')
+  const handler = requirementsHandlers({ log: { debug() {}, info() {}, warn() {}, err() {} } })['requirements.importDoc'].handler
+  const xml = '<w:document><w:body><w:p><w:r><w:t>提交订单后必须显示订单号。</w:t></w:r></w:p></w:body></w:document>'
+  const docx = zipStored('word/document.xml', xml)
+  const draft = await handler({ projectId: 'p_test01', fileName: '订单需求.docx', contentBase64: docx.toString('base64') })
+  assert.equal(draft.sourceName, '订单需求.docx')
+  assert.ok(draft.acs.some(item => /订单号/.test(item.text)))
+  assert.equal(draft.acs[0].checked, true)
+  await assert.rejects(
+    () => handler({ projectId: 'p_test01', fileName: '需求.pdf', contentBase64: Buffer.from('%PDF-1.4').toString('base64') }),
+    /PDF/,
+  )
+})

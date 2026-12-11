@@ -269,9 +269,10 @@ test('生成对话框保留「已有用例会保留，新用例追加在后面�
   const cases = source('32-design-cases.js')
   assert.ok(cases.includes('已有用例会保留，新用例追加在后面。'), '生成对话框缺少追加提示文案')
   assert.ok(cases.includes('正在为 '), '生成中提示应显示页面进度')
-  const pages = source('31-design-pages.js')
-  for (const text of ['还没有扫描页面', '没有识别到页面', '识别到 ']) {
-    assert.ok(pages.includes(text), `31-design-pages.js 缺少 S2 状态文案「${text}」`)
+  // 状态文案按出题模式分流：源码模式在 31，PRD 模式的走查文案在 31b；两边都要说到。
+  const pages = source('31-design-pages.js') + source('31b-design-mode.js')
+  for (const text of ['还没有扫描页面', '没有识别到页面', '识别到 ', '还没有走查页面', '走查建页']) {
+    assert.ok(pages.includes(text), `S2 状态文案缺「${text}」（31 或 31b）`)
   }
   assert.ok(readText(CLIENT_JS).includes('已有用例会保留，新用例追加在后面。'), 'client.js 缺少追加提示文案')
 })
@@ -691,4 +692,18 @@ test('跨页用例在详情里标出途经页数，单页不显示', () => {
   assert.ok(detail.includes('caseItem.pageIds.length'), '页数应来自用例的 pageIds')
   assert.ok(detail.includes('`途经 ${formatNumber(pageCount)} 页`'), '缺少途经页数文案')
   assert.ok(detail.includes('pageCount > 1 ?'), '单页用例不应显示途经页数')
+})
+
+test('PRD 入口：需求面板按 base64 导入 docx，页面页签在 PRD 模式走查建页', () => {
+  const req = source('29-requirements.js')
+  assert.ok(req.includes('requirements.importDoc'), '29-requirements.js 应调用 requirements.importDoc')
+  assert.ok(req.includes('contentBase64'), '文件内容要按 base64 传给服务端')
+  assert.ok(req.includes('.docx'), '文件选择要支持 docx')
+  const pages = source('31-design-pages.js')
+  assert.ok(pages.includes('designScanTextOf(mode'), '扫描按钮文案应按出题模式分流')
+  const modeCopy = source('31b-design-mode.js')
+  assert.ok(modeCopy.includes('走查建页'), 'PRD 模式的按钮要叫走查建页')
+  assert.ok(modeCopy.includes('basis.get'), '出题模式从 basis.get 读取，不猜')
+  const files = readManifest().files
+  assert.ok(files.indexOf('31b-design-mode.js') > files.indexOf('31-design-pages.js'), '31b 要排在 31 之后')
 })
