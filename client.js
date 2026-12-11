@@ -4759,6 +4759,18 @@ window.__ModuleLoader__.load({
       }));
     }
 
+    /** 把 requirements.importDoc 的草稿映射成面板草稿：勾选按服务端结果保留，确认状态一律重置。 */
+    function reqDraftFromDoc(data, fileName) {
+      const acs = Array.isArray(data && data.acs) ? data.acs.filter(item => item && insightTextOf(item.text)) : [];
+      const checked = {};
+      acs.forEach(item => { checked[item.id] = item.checked !== false; });
+      return {
+        sourceName: insightTextOf(data && data.sourceName) || fileName || "",
+        sourceText: insightTextOf(data && data.sourceText).slice(0, ZC_REQ_MAX_TEXT),
+        acs, checked, confirmed: false, confirmedAt: "",
+      };
+    }
+
     function RequirementsPanel(props) {
       const { project } = props || {};
       const projectId = project && project.id ? project.id : "";
@@ -4766,6 +4778,7 @@ window.__ModuleLoader__.load({
       const [draft, setDraft] = useState(() => reqReadDraft(projectId));
       const [pasted, setPasted] = useState("");
       const [notice, setNotice] = useState("");
+      const [importing, setImporting] = useState(false);
       const fileRef = useRef(null);
 
       useEffect(() => {
@@ -4814,14 +4827,35 @@ window.__ModuleLoader__.load({
         setNotice("已本地切分为 " + formatNumber(list.length) + " 条，未调用模型，请逐条核对。");
         commit({ ...draft, sourceName: sourceName || draft.sourceName, sourceText: trimmed.slice(0, ZC_REQ_MAX_TEXT), acs: list, checked, confirmed: false, confirmedAt: "" });
       };
+      const applyImported = (data, fileName) => {
+        const next = reqDraftFromDoc(data, fileName);
+        if (next.acs.length === 0) {
+          setNotice("文档读到了正文，但没有识别出验收标准；可以把关键条目粘贴到下面再解析。");
+          return;
+        }
+        const saved = commit(next);
+        setNotice("已从 " + fileName + " 解析出 " + formatNumber(next.acs.length) + " 条草稿" + (saved ? "" : "（只存在本机）") + "，请逐条核对。");
+      };
       const onPickFile = event => {
         const file = event && event.target && event.target.files ? event.target.files[0] : null;
+        if (event.target) event.target.value = "";
         if (!file) return;
+        if (!projectId || typeof api !== "function") { setNotice("没有打开项目时只能粘贴正文；文件导入需要连到项目。"); return; }
         const reader = new FileReader();
         reader.onerror = () => setNotice("文件读取失败，可以改用粘贴。");
-        reader.onload = () => applyText(String(reader.result || ""), file.name);
-        reader.readAsText(file);
-        if (event.target) event.target.value = "";
+        // docx 是二进制，只能交给服务端解包；md/txt 也走同一入口，解析规则保持一致。
+        reader.onload = () => {
+          const raw = String(reader.result || "");
+          const comma = raw.indexOf(",");
+          const contentBase64 = comma >= 0 ? raw.slice(comma + 1) : "";
+          if (!contentBase64) { setNotice("文件内容是空的，可以改用粘贴。"); return; }
+          setImporting(true);
+          api("requirements.importDoc", { projectId, fileName: file.name, contentBase64 })
+            .then(data => applyImported(data, file.name))
+            .catch(error => setNotice(apiErrorMessage(error) || "文档解析失败，可以改用粘贴正文。"))
+            .finally(() => setImporting(false));
+        };
+        reader.readAsDataURL(file);
       };
       const toggle = id => commit({ ...draft, checked: { ...draft.checked, [id]: !(draft.checked[id] === true) }, confirmed: false, confirmedAt: "" });
       const toggleAll = next => {
@@ -4864,11 +4898,14 @@ window.__ModuleLoader__.load({
         open
           ? h("div", { className: "zc-req__body" },
             h("div", { className: "zc-col", "data-zc-id": "design.requirements.source" },
-              h("p", { className: "zc-field__hint" }, "导入 PRD / 用户故事（.md、.txt），或直接粘贴验收标准。解析只在本机按行切分，不调用模型。"),
+              h("p", { className: "zc-field__hint" }, "导入 PRD / 用户故事（.docx、.md、.txt），或直接粘贴验收标准。docx 与文件导入在服务端解析成草稿，粘贴的正文仍在本机按行切分；都不调用模型。"),
               h("div", { className: "zc-row" },
-                h(Button, { zcId: "design.requirements.upload", onClick: () => { if (fileRef.current) fileRef.current.click(); } }, "选择文件…"),
+                h(Button, {
+                  zcId: "design.requirements.upload", disabled: importing, disabledReason: "正在解析文件，请稍候。",
+                  onClick: () => { if (fileRef.current) fileRef.current.click(); },
+                }, importing ? "解析中…" : "选择文件…"),
                 h("input", {
-                  type: "file", accept: ".md,.markdown,.txt,text/plain", ref: fileRef,
+                  type: "file", accept: ".docx,.md,.markdown,.txt,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document", ref: fileRef,
                   style: { display: "none" }, onChange: onPickFile, "data-zc-id": "design.requirements.file",
                 }),
                 draft.sourceName ? h("span", { className: "zc-muted zc-truncate" }, draft.sourceName) : null,
@@ -5550,7 +5587,7 @@ window.__ModuleLoader__.load({
 
     function PageList(props) {
       const {
-        pages, selectedCount, scanning, hasScanned, busy, existingPageIds,
+        pages, selectedCount, scanning, hasScanned, busy, existingPageIds, mode,
         onScan, onAdd, onToggle, onBatchSelect, onEdit, onDelete,
       } = props || {};
       const [query, setQuery] = useState("");
@@ -5571,14 +5608,14 @@ window.__ModuleLoader__.load({
         return list.filter(page => `${page.name || ""} ${page.route || ""}`.toLowerCase().includes(keyword));
       }, [list, query]);
 
-      const scanLabel = hasScanned || list.length > 0 ? "重新扫描" : "扫描源码中的页面";
+      const scanText = designScanTextOf(mode, hasScanned || list.length > 0);
       const scanButton = h(Button, {
         zcId: "design.scan",
         variant: list.length === 0 && !scanning ? "primary" : "default",
         disabled: Boolean(scanning) || Boolean(busy),
         disabledReason: scanning ? "正在扫描页面，请稍候。" : "正在处理其它操作，请稍候。",
         onClick: onScan,
-      }, scanning ? "扫描中…" : scanLabel);
+      }, scanning ? scanText.runningLabel : scanText.label);
 
       const resetAdd = () => { setAddOpen(false); setAddName(""); setAddRoute(""); setAddError({}); };
       const submitAdd = async () => {
@@ -5614,8 +5651,8 @@ window.__ModuleLoader__.load({
             h("span", { className: "zc-skeleton", style: { flex: "1 1 auto" } }))));
       } else if (list.length === 0) {
         body = h(Empty, hasScanned
-          ? { title: "没有识别到页面", description: "可能是项目结构不常见，可以点「+ 手动添加」填写页面名称和路由。", action: scanButton }
-          : { title: "还没有扫描页面", description: "扫描源码里的页面，或者点「+ 手动添加」填写页面名称和路由。", action: scanButton });
+          ? { title: scanText.notFoundTitle, description: scanText.notFoundHint, action: scanButton }
+          : { title: scanText.emptyTitle, description: scanText.emptyHint, action: scanButton });
       } else if (visible.length === 0) {
         body = h(Empty, { title: "没有匹配的页面", description: "换一个关键词再试。" });
       } else {
@@ -5691,6 +5728,7 @@ window.__ModuleLoader__.load({
     function DesignPage(props) {
       const { project, refreshToken, openTask, onNavigateStep, onComplete, ctx } = props || {};
       const projectId = project && project.id ? project.id : "";
+      const designMode = useDesignMode(projectId);
       const [pages, setPages] = useState([]);
       const [casesFile, setCasesFile] = useState(EMPTY_DESIGN_CASES);
       const [caseSelection, setCaseSelection] = useState(() => new Set());
@@ -5914,7 +5952,7 @@ window.__ModuleLoader__.load({
 
       const panelError = error || scanHook.error || generateHook.error;
       const pageListProps = {
-        pages, selectedCount: selectedPageIds.length, scanning, hasScanned, existingPageIds,
+        pages, selectedCount: selectedPageIds.length, scanning, hasScanned, existingPageIds, mode: designMode,
         busy: busy || scanning || generating,
         onScan: scan, onAdd: addPage, onToggle: togglePage, onBatchSelect: batchSelectPages, onEdit: editPage,
         onDelete: page => setPendingDeletePage(page),
@@ -5996,6 +6034,48 @@ window.__ModuleLoader__.load({
         h(RequirementsPanel, { project }),
         zcDesignPageBase ? h(zcDesignPageBase, props) : null);
     };
+
+    // ---- 31b-design-mode.js ----
+    // 31b · 出题模式对页面页签的影响：PRD 模式没有源码，页面靠走查（打开站点顺着链接点）建立。
+    // 模式存在 basis.json，按项目读取；读不到时按源码模式显示，不猜。
+    function useDesignMode(projectId) {
+      const [mode, setMode] = useState(null);
+      useEffect(() => {
+        let alive = true;
+        setMode(null);
+        if (!projectId || typeof api !== "function") return () => { alive = false; };
+        api("basis.get", { projectId })
+          .then(data => { if (alive) setMode(data && data.mode === "prd" ? "prd" : "code"); })
+          .catch(error => { console.warn("[zhice] 读取出题模式失败，按源码模式显示：", error); });
+        return () => { alive = false; };
+      }, [projectId]);
+      return mode;
+    }
+
+    /**
+     * 页面扫描按钮与空态文案。
+     * 源码模式说实话是扫源码；PRD 模式没有源码，走查线上页面，按钮就叫“走查建页”。
+     */
+    function designScanTextOf(mode, hasScanned) {
+      if (mode === "prd") {
+        return {
+          label: hasScanned ? "重新走查" : "走查建页",
+          runningLabel: "走查中…",
+          notFoundTitle: "没有走查到页面",
+          notFoundHint: "前端地址能打开但没找到可走的页面；可以点「+ 手动添加」填写页面名称和路由。",
+          emptyTitle: "还没有走查页面",
+          emptyHint: "走查会打开项目配置里的前端地址，顺着链接和菜单收集页面；也可以点「+ 手动添加」。",
+        };
+      }
+      return {
+        label: hasScanned ? "重新扫描" : "扫描源码中的页面",
+        runningLabel: "扫描中…",
+        notFoundTitle: "没有识别到页面",
+        notFoundHint: "可能是项目结构不常见，可以点「+ 手动添加」填写页面名称和路由。",
+        emptyTitle: "还没有扫描页面",
+        emptyHint: "扫描源码里的页面，或者点「+ 手动添加」填写页面名称和路由。",
+      };
+    }
 
     // ---- 32-design-cases.js ----
     // T28 第二步：S2 右栏用例表、筛选、批量操作与「生成用例」对话框。

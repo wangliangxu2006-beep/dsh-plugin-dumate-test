@@ -22,6 +22,7 @@
     "30-config.js",
     "31-design-pages.js",
     "31a-design-req.js",
+    "31b-design-mode.js",
     "32-design-cases.js",
     "33-case-editor.js",
     "34-apitest.js",

@@ -85,6 +85,18 @@ function reqSplitAcs(text) {
   }));
 }
 
+/** 把 requirements.importDoc 的草稿映射成面板草稿：勾选按服务端结果保留，确认状态一律重置。 */
+function reqDraftFromDoc(data, fileName) {
+  const acs = Array.isArray(data && data.acs) ? data.acs.filter(item => item && insightTextOf(item.text)) : [];
+  const checked = {};
+  acs.forEach(item => { checked[item.id] = item.checked !== false; });
+  return {
+    sourceName: insightTextOf(data && data.sourceName) || fileName || "",
+    sourceText: insightTextOf(data && data.sourceText).slice(0, ZC_REQ_MAX_TEXT),
+    acs, checked, confirmed: false, confirmedAt: "",
+  };
+}
+
 function RequirementsPanel(props) {
   const { project } = props || {};
   const projectId = project && project.id ? project.id : "";
@@ -92,6 +104,7 @@ function RequirementsPanel(props) {
   const [draft, setDraft] = useState(() => reqReadDraft(projectId));
   const [pasted, setPasted] = useState("");
   const [notice, setNotice] = useState("");
+  const [importing, setImporting] = useState(false);
   const fileRef = useRef(null);
 
   useEffect(() => {
@@ -140,14 +153,35 @@ function RequirementsPanel(props) {
     setNotice("已本地切分为 " + formatNumber(list.length) + " 条，未调用模型，请逐条核对。");
     commit({ ...draft, sourceName: sourceName || draft.sourceName, sourceText: trimmed.slice(0, ZC_REQ_MAX_TEXT), acs: list, checked, confirmed: false, confirmedAt: "" });
   };
+  const applyImported = (data, fileName) => {
+    const next = reqDraftFromDoc(data, fileName);
+    if (next.acs.length === 0) {
+      setNotice("文档读到了正文，但没有识别出验收标准；可以把关键条目粘贴到下面再解析。");
+      return;
+    }
+    const saved = commit(next);
+    setNotice("已从 " + fileName + " 解析出 " + formatNumber(next.acs.length) + " 条草稿" + (saved ? "" : "（只存在本机）") + "，请逐条核对。");
+  };
   const onPickFile = event => {
     const file = event && event.target && event.target.files ? event.target.files[0] : null;
+    if (event.target) event.target.value = "";
     if (!file) return;
+    if (!projectId || typeof api !== "function") { setNotice("没有打开项目时只能粘贴正文；文件导入需要连到项目。"); return; }
     const reader = new FileReader();
     reader.onerror = () => setNotice("文件读取失败，可以改用粘贴。");
-    reader.onload = () => applyText(String(reader.result || ""), file.name);
-    reader.readAsText(file);
-    if (event.target) event.target.value = "";
+    // docx 是二进制，只能交给服务端解包；md/txt 也走同一入口，解析规则保持一致。
+    reader.onload = () => {
+      const raw = String(reader.result || "");
+      const comma = raw.indexOf(",");
+      const contentBase64 = comma >= 0 ? raw.slice(comma + 1) : "";
+      if (!contentBase64) { setNotice("文件内容是空的，可以改用粘贴。"); return; }
+      setImporting(true);
+      api("requirements.importDoc", { projectId, fileName: file.name, contentBase64 })
+        .then(data => applyImported(data, file.name))
+        .catch(error => setNotice(apiErrorMessage(error) || "文档解析失败，可以改用粘贴正文。"))
+        .finally(() => setImporting(false));
+    };
+    reader.readAsDataURL(file);
   };
   const toggle = id => commit({ ...draft, checked: { ...draft.checked, [id]: !(draft.checked[id] === true) }, confirmed: false, confirmedAt: "" });
   const toggleAll = next => {
@@ -190,11 +224,14 @@ function RequirementsPanel(props) {
     open
       ? h("div", { className: "zc-req__body" },
         h("div", { className: "zc-col", "data-zc-id": "design.requirements.source" },
-          h("p", { className: "zc-field__hint" }, "导入 PRD / 用户故事（.md、.txt），或直接粘贴验收标准。解析只在本机按行切分，不调用模型。"),
+          h("p", { className: "zc-field__hint" }, "导入 PRD / 用户故事（.docx、.md、.txt），或直接粘贴验收标准。docx 与文件导入在服务端解析成草稿，粘贴的正文仍在本机按行切分；都不调用模型。"),
           h("div", { className: "zc-row" },
-            h(Button, { zcId: "design.requirements.upload", onClick: () => { if (fileRef.current) fileRef.current.click(); } }, "选择文件…"),
+            h(Button, {
+              zcId: "design.requirements.upload", disabled: importing, disabledReason: "正在解析文件，请稍候。",
+              onClick: () => { if (fileRef.current) fileRef.current.click(); },
+            }, importing ? "解析中…" : "选择文件…"),
             h("input", {
-              type: "file", accept: ".md,.markdown,.txt,text/plain", ref: fileRef,
+              type: "file", accept: ".docx,.md,.markdown,.txt,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document", ref: fileRef,
               style: { display: "none" }, onChange: onPickFile, "data-zc-id": "design.requirements.file",
             }),
             draft.sourceName ? h("span", { className: "zc-muted zc-truncate" }, draft.sourceName) : null,
