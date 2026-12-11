@@ -19,6 +19,7 @@
     "22-workbench-chrome.js",
     "29-requirements.js",
     "30a-config-setup.js",
+    "30b-config-advanced.js",
     "30-config.js",
     "31-design-pages.js",
     "31a-design-req.js",
