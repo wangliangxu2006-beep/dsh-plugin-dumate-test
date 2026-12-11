@@ -14,6 +14,7 @@ import { getProject } from '../store/projects.mjs'
 import { buildCaseDeepPrompt, buildCaseFastPrompt } from './prompts.mjs'
 import { checkedAcsOf } from './requirements.mjs'
 import { casesFileNameOf, readBasis } from '../store/basis.mjs'
+import { buildAcPrompt, groupAcs, normalizeAcCases } from './case-gen-ac.mjs'
 import { currentMode, modeFile, readModeJson } from '../store/mode-paths.mjs'
 
 // 解析实现已迁到 models/call.mjs；这里保留同名导出，供原有用例复用（单一实现）。
@@ -381,6 +382,47 @@ export async function generateCases(options = {}) {
   let cursor = 0
   const workers = mode === 'rule' ? 1 : Math.min(3, selected.length)
 
+  // PRD 模式且已导入验收标准：按需求项出题，页面只作执行落点。
+  if (basis.mode === 'prd' && acs.length > 0) {
+    const groups = groupAcs(acs)
+    let doneGroups = 0
+    let failedGroups = 0
+    for (const group of groups) {
+      ensureNotAborted(signal)
+      const prompt = buildAcPrompt({ acs: group, pages: selected, count: countPerPage, focus, username: project.target?.login?.username })
+      let parsed
+      try {
+        const reply = modelReplyOf(await callModel('case_fast', prompt, { signal, projectId }))
+        parsed = normalizeAcCases(parseJsonReply(reply.text), { acs: group, pages: selected })
+      } catch (error) {
+        ensureNotAborted(signal)
+        failedGroups += 1
+        doneGroups += 1
+        note(ctl, '需求批次生成失败：' + describeError(error))
+        await log.warn('design', '需求批次生成失败', { error: describeError(error) })
+        continue
+      }
+      if (parsed.cases.length > 0) {
+        await updateJson(casesFile, null, state => {
+          const base = normalizeCasesFile(state)
+          let number = base.nextNumber
+          const appended = parsed.cases.map(item => {
+            const id = 'C-' + String(number).padStart(4, '0')
+            number += 1
+            return { ...item, id, origin: 'model', edited: false, included: false }
+          })
+          return { schemaVersion: 2, version: base.version + 1, confirmedVersion: base.confirmedVersion, confirmedRevision: base.confirmedRevision, nextNumber: number, cases: [...base.cases, ...appended] }
+        }, { log })
+        wroteAny = true
+        if (ctl && typeof ctl.setResultRef === 'function') ctl.setResultRef('design/prd/cases.json')
+      }
+      doneGroups += 1
+      note(ctl, '[' + doneGroups + '/' + groups.length + '] 需求批次完成：新增 ' + parsed.cases.length + ' 条，丢弃 ' + parsed.dropped.length + ' 条')
+      if (parsed.unsupported.length > 0) note(ctl, '暂时无法出题的需求：' + parsed.unsupported.map(item => item.acId).join('、'))
+    }
+    if (!wroteAny && ctl && typeof ctl.setResultRef === 'function') ctl.setResultRef('')
+    return { status: failedGroups > 0 ? 'partial' : 'succeeded' }
+  }
   const runWorker = async () => {
     while (cursor < selected.length) {
       ensureNotAborted(signal)
