@@ -1,6 +1,7 @@
 // 单文件报告 HTML（说明书 5.3.7 / 6.5 / T23）。
 // 约定：所有插值都经过 esc()；样式内联、明暗两套；不引用任何外部资源或脚本。
 // 图表全部用内联 SVG 手写，不引入图表库。
+import { renderRequirementSectionHtml } from './requirements-html.mjs'
 
 const STATUS_META = Object.freeze([
   { key: 'passed', label: '通过', color: '#12a150' },
@@ -455,6 +456,10 @@ export function renderReportHtml(report, options = {}) {
     + '</section>'
 
     + `<section class="card"><h2>按页面统计（${pageStats.length} 个页面）</h2>${pageTable(pageStats)}</section>`
+
+    + '<section class="card"><h2>按需求</h2>'
+    + renderRequirementSectionHtml(source.requirementCoverage, { esc, statusLabel: key => STATUS_LABELS[key] || key })
+    + '</section>'
 
     + `<section class="card"><h2>失败用例（${numOf(failed.total)} 条）</h2>`
     + renderCaseList(failed.items, ctx, { showError: true, emptyText: '本次没有失败用例。' })

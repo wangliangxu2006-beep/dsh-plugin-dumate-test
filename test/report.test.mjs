@@ -547,3 +547,52 @@ test('report.generate 路由返回 202，任务完成后 resultRef 指向 report
     assert.equal(report.ruleConclusion.riskLevel, '低')
   })
 })
+
+test('报告按需求一节：AC 覆盖与用例结果、未覆盖 AC、无依据用例，HTML 同样可见', async () => {
+  await withStateDir(async () => {
+    await writeProject()
+    await writePages()
+    await writeJson(projectFile(PROJECT_ID, 'design', 'requirements.json'), {
+      schemaVersion: 1,
+      sourceName: '采购需求.docx',
+      sourceText: '',
+      updatedAt: '2026-12-07T09:00:00.000Z',
+      acs: [
+        { id: 'AC-01', text: '登录成功进入首页', checked: true },
+        { id: 'AC-02', text: '密码错误给出提示', checked: true },
+        { id: 'AC-03', text: '未勾选的这条不算分母', checked: false },
+        { id: 'AC-04', text: '导出订单需要二次确认', checked: true },
+        { id: 'AC-05', text: '提交后提示 <img src=x onerror=alert(1)>', checked: true },
+      ],
+    })
+    await writeCases([
+      makeCase('P-0001', { acIds: ['AC-01'], title: '登录成功' }),
+      makeCase('P-0002', { acIds: ['AC-02'], title: '登录失败提示' }),
+      makeCase('P-0003', { acIds: [], title: '没有依据的用例' }),
+    ])
+    await writeRun(RUN_A, {
+      'P-0001': makeResult('passed'),
+      'P-0002': makeResult('failed', { error: '提示文案不一致' }),
+      'P-0003': makeResult('not_run'),
+    })
+
+    const report = await buildReport({ projectId: PROJECT_ID, runId: RUN_A, deps: { log } })
+    const coverage = report.requirementCoverage
+    assert.equal(coverage.total, 4)
+    assert.equal(coverage.covered, 2)
+    assert.equal(coverage.rate, 0.5)
+    assert.deepEqual(coverage.uncovered.map(item => item.id), ['AC-04', 'AC-05'])
+    assert.equal(coverage.items.find(item => item.id === 'AC-01').passed, 1)
+    assert.equal(coverage.items.find(item => item.id === 'AC-02').failed, 1)
+    assert.deepEqual(coverage.casesWithoutAc, [{ caseId: 'P-0003', status: 'not_run' }])
+
+    const html = await readReportHtml(report)
+    assert.match(html, /按需求/)
+    assert.match(html, /覆盖 2 \/ 4 条验收标准/)
+    assert.match(html, /采购需求\.docx/)
+    assert.match(html, /没有用例覆盖的验收标准（2 条）/)
+    assert.match(html, /导出订单需要二次确认/)
+    assert.match(html, /没有挂验收标准的用例（1 条）/)
+    assert.equal(html.includes('<img src=x'), false, 'AC 文本必须转义后才能进 HTML')
+  })
+})
