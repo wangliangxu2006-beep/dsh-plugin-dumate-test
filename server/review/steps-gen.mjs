@@ -10,6 +10,8 @@ import { readJson, updateJson } from '../store/json-file.mjs'
 import { getProject } from '../store/projects.mjs'
 import { getSecret } from '../store/secrets.mjs'
 import { buildAiFixPrompt, buildStepsPrompt } from './prompts.mjs'
+import { checkElementKind, dataDependentIssues, disabledClickIssues } from './step-kinds.mjs'
+export { checkElementKind, dataDependentIssues, disabledClickIssues }
 /** 允许的步骤操作，与 5.3.5 节一致。 */ export const ALLOWED_OPS = Object.freeze([
   'goto', 'fill', 'click', 'press', 'select', 'wait_for',
   'expect_visible', 'expect_hidden', 'expect_text', 'expect_url', 'expect_value',
@@ -73,34 +75,7 @@ export function hardenSemanticExecSteps(steps) {
   })
   return { steps: next, changed }
 }
-/** 点击默认 disabled 的元素且前面没有启用动作时给出问题。 */
-export function disabledClickIssues(steps, disabledSelectors) {
-  if (!Array.isArray(steps) || !Array.isArray(disabledSelectors) || disabledSelectors.length === 0) return []
-  const issues = []
-  let enabled = false
-  steps.forEach((step, index) => {
-    if (!isPlainObject(step)) return
-    if (['fill', 'select'].includes(step.op)) enabled = true
-    if (step.op !== 'click') return
-    const selector = textOf(step.selector)
-    const hit = disabledSelectors.map(item => textOf(item)).find(item => item && (item === selector || selector.includes(item) || item.includes(selector)))
-    if (hit && !enabled) issues.push(`第 ${index + 1} 步点击了默认不可用的元素 ${hit}，前面没有启用它的步骤。`)
-  })
-  return issues
-}
-/** 断言依赖具体数据条数时给出提示（软提示，不阻断生成）。 */
-export function dataDependentIssues(steps) {
-  if (!Array.isArray(steps)) return []
-  const issues = []
-  steps.forEach((step, index) => {
-    if (!isPlainObject(step) || step.op !== 'expect_text') return
-    const text = `${textOf(step.text)} ${textOf(step.expected)} ${textOf(step.value)}`
-    if (/(?:count|history|record|stat|badge|notification|favorite|collect|list)/i.test(textOf(step.selector)) && /\d|条|个|数量|第一|最新/.test(text)) {
-      issues.push(`第 ${index + 1} 步的断言依赖具体数据条数或文案，容易随数据变化而失败。`)
-    }
-  })
-  return issues
-}
+// disabledClickIssues / dataDependentIssues 已移到 step-kinds.mjs（本文件贴着 600 行上限）。
 /** 相对路径（以 / 开头且不以 // 开头）或与前端地址同源的完整 URL。 */
 function isSameOriginTarget(target, frontendUrl) {
   const value = textOf(target); if (!value) return false
@@ -112,6 +87,8 @@ function isSameOriginTarget(target, frontendUrl) {
     return Boolean(base) && parsed.origin === new URL(base).origin
   } catch (error) { return false }
 }
+// checkElementKind 已移到 step-kinds.mjs。
+
 /** 校验一条用例的执行步骤，返回 { ok, issues }；issues 最多 20 条。 */
 export function validateSteps(steps, options = {}) {
   const whitelist = Array.isArray(options.whitelist) ? options.whitelist : []
@@ -143,6 +120,7 @@ export function validateSteps(steps, options = {}) {
       return
     }
     if (SELECTOR_OPS.has(op)) checkSelector()
+    if (SELECTOR_OPS.has(op)) checkElementKind(op, textOf(raw.selector), options.selectorTypes, add, where)
     if (['fill', 'select', 'expect_value'].includes(op) && typeof raw.value !== 'string') add(`${where}缺少 value。`)
     if (op === 'press' && !textOf(raw.value)) add(`${where}的 press 缺少按键 value。`)
     if (op === 'expect_text' && !textOf(raw.text)) add(`${where}的 expect_text 缺少 text。`)
@@ -167,9 +145,9 @@ function parseProbeOutput(stdout) {
 function probeEntryFrom(raw, fallbackDetail = '') {
   if (Array.isArray(raw)) {
     const whitelist = cleanSelectors(raw)
-    return { ok: whitelist.length > 0, whitelist, elements: {}, detail: whitelist.length > 0 ? '' : (fallbackDetail || '没有抓取到可用元素'), disabledSelectors: [] }
+    return { ok: whitelist.length > 0, whitelist, elements: {}, selectorTypes: {}, detail: whitelist.length > 0 ? '' : (fallbackDetail || '没有抓取到可用元素'), disabledSelectors: [] }
   }
-  if (!isPlainObject(raw)) return { ok: false, whitelist: [], elements: {}, detail: fallbackDetail || '页面没有被抓取', disabledSelectors: [] }
+  if (!isPlainObject(raw)) return { ok: false, whitelist: [], elements: {}, selectorTypes: {}, detail: fallbackDetail || '页面没有被抓取', disabledSelectors: [] }
   const whitelist = cleanSelectors(raw.whitelist ?? raw.selectors)
   const status = Number(raw.status) || 0; const errorText = textOf(raw.error)
   const explicitOk = typeof raw.ok === 'boolean' ? raw.ok : null
@@ -177,11 +155,13 @@ function probeEntryFrom(raw, fallbackDetail = '') {
   let detail = textOf(raw.detail) || errorText
   if (!detail && status >= 400) detail = `页面返回 HTTP ${status}`
   if (!detail && !ok) detail = fallbackDetail || '原因未知'
-  return { ok, whitelist, elements: isPlainObject(raw.elements) ? raw.elements : {}, detail, disabledSelectors: cleanSelectors(raw.disabledSelectors), subRoutes: cleanSelectors(raw.subRoutes) }
+  // selectorTypes 来自 dom_probe.py：选择器 → 元素类型（select / input:email / textarea / button…）。
+  // 少了它，模型只能靠文案猜操作，把下拉框当输入框填。
+  return { ok, whitelist, elements: isPlainObject(raw.elements) ? raw.elements : {}, selectorTypes: isPlainObject(raw.selectorTypes) ? raw.selectorTypes : {}, selectorLabels: isPlainObject(raw.selectorLabels) ? raw.selectorLabels : {}, detail, disabledSelectors: cleanSelectors(raw.disabledSelectors), subRoutes: cleanSelectors(raw.subRoutes) }
 }
 function failAllRoutes(routes, detail) {
   const map = new Map()
-  for (const route of routes) map.set(route, { ok: false, whitelist: [], elements: {}, detail, disabledSelectors: [] })
+  for (const route of routes) map.set(route, { ok: false, whitelist: [], elements: {}, selectorTypes: {}, detail, disabledSelectors: [] })
   return map
 }
 function probePayloadOf(project, routes) {
@@ -203,7 +183,7 @@ function normalizeInjectedProbe(injected, routes) {
   if (globalDetail) return failAllRoutes(routes, globalDetail)
   const map = new Map()
   for (const route of routes) {
-    if (!source) { map.set(route, { ok: false, whitelist: [], elements: {}, detail: '元素抓取没有返回结果', disabledSelectors: [] }); continue }
+    if (!source) { map.set(route, { ok: false, whitelist: [], elements: {}, selectorTypes: {}, detail: '元素抓取没有返回结果', disabledSelectors: [] }); continue }
     map.set(route, probeEntryFrom(source[route] ?? source[route.replace(/^\//, '')], '页面没有被抓取'))
   }
   return map
@@ -267,7 +247,7 @@ function indexReply(replyText) {
  * 一批最多 6 条：首次校验不通过时带问题清单重试一次；仍不通过保留步骤并标记 validation.ok=false。
  * 模型调用失败或回复不可用时，本批尚未产出步骤的用例不写入（不造默认步骤）。
  */
-async function runBatch({ project, route, whitelist, subRoutes, cases, deps, ctl, frontendUrl, disabledSelectors, allRoutes }) {
+async function runBatch({ project, route, whitelist, selectorTypes, selectorLabels, subRoutes, cases, deps, ctl, frontendUrl, disabledSelectors, allRoutes }) {
   const callModel = typeof deps.callModel === 'function'
     ? deps.callModel
     : (task, prompt, opts) => defaultCallModel(task, prompt, { ctx: deps.ctx, ...opts })
@@ -286,7 +266,7 @@ async function runBatch({ project, route, whitelist, subRoutes, cases, deps, ctl
     ensureNotAborted(deps.signal)
     const batchCases = [...pending.values()]
     const label = batchCases.map(item => item.id).join('、')
-    const prompt = buildStepsPrompt({ route, whitelist, subRoutes, cases: batchCases, username: textOf(project?.target?.login?.username), issues, allRoutes })
+    const prompt = buildStepsPrompt({ route, whitelist, selectorTypes, selectorLabels, subRoutes, cases: batchCases, username: textOf(project?.target?.login?.username), issues, allRoutes })
     let reply
     try { reply = await callModel('review_steps', prompt, { signal: deps.signal }) } catch (error) {
       if (deps.signal?.aborted === true) throw abortError()
@@ -310,7 +290,9 @@ async function runBatch({ project, route, whitelist, subRoutes, cases, deps, ctl
       const unsupported = textOf(replyItem.unsupported)
       if (unsupported) {
         failedIds.add(caseItem.id); pending.delete(caseItem.id)
-        note(ctl, `用例 ${caseItem.id} 没有生成执行步骤：${unsupported}（本页白名单 ${whitelist.length} 个元素，其中可输入 ${whitelist.filter(f => /input|textarea|select/i.test(String(f))).length} 个）`)
+        // 按元素类型统计可填项：原来对选择器字符串跑正则，#first_name 这类纯 id 选择器会被漏掉。
+        const inputCount = Object.values(selectorTypes || {}).filter(kind => /^(input|textarea|select)/.test(String(kind))).length
+        note(ctl, `用例 ${caseItem.id} 没有生成执行步骤：${unsupported}（本页白名单 ${whitelist.length} 个元素，可填 ${inputCount} 个）`)
         continue
       }
       const hardened = hardenSemanticExecSteps(replyItem.steps).steps
@@ -320,7 +302,7 @@ async function runBatch({ project, route, whitelist, subRoutes, cases, deps, ctl
         else { failedIds.add(caseItem.id); pending.delete(caseItem.id); note(ctl, `用例 ${caseItem.id} 没有生成执行步骤：模型返回的步骤为空。`) }
         continue
       }
-      const validation = validateSteps(hardened, { whitelist, route, frontendUrl, disabledSelectors })
+      const validation = validateSteps(hardened, { whitelist, selectorTypes, route, frontendUrl, disabledSelectors })
       if (validation.ok) {
         records.set(caseItem.id, { steps: hardened, validation, model: replyData.model })
         failedIds.delete(caseItem.id); pending.delete(caseItem.id)
@@ -403,7 +385,7 @@ export async function generateStepsForProject(options = {}) {
       const batchStart = Date.now()
       note(ctl, `[批次 ${idx + 1}/${allBatches.length}] 正在为 ${batch.map(i => i.id).join('、')} 生成执行步骤...`)
       const result = await runBatch({
-        project, route, whitelist: probed.whitelist, subRoutes: probed.subRoutes, ctl, frontendUrl: textOf(project.target?.frontendUrl), disabledSelectors: probed.disabledSelectors, allRoutes: allProjectRoutes.length > 0 ? allProjectRoutes : routes,
+        project, route, whitelist: probed.whitelist, selectorTypes: probed.selectorTypes, selectorLabels: probed.selectorLabels, subRoutes: probed.subRoutes, ctl, frontendUrl: textOf(project.target?.frontendUrl), disabledSelectors: probed.disabledSelectors, allRoutes: allProjectRoutes.length > 0 ? allProjectRoutes : routes,
         cases: batch.map(item => ({ id: item.id, title: item.title, steps: item.steps, expected: item.expected, negative: item.negative === true })),
         deps: { ...deps, signal },
       })
@@ -442,7 +424,7 @@ async function caseRouteOf(projectId, caseId, log) {
 }
 async function whitelistOfRoute(project, route, deps) {
   const probed = (await probeRoutes({ project, routes: [route], deps })).get(route)
-  if (!probed || !probed.ok) return { ok: false, whitelist: [], disabledSelectors: [], detail: probed?.detail || '元素抓取没有返回该页面的结果' }
+  if (!probed || !probed.ok) return { ok: false, whitelist: [], selectorTypes: {}, disabledSelectors: [], detail: probed?.detail || '元素抓取没有返回该页面的结果' }
   return probed
 }
 /** 手动修改执行步骤：重新校验后写入，返回 { validation }。 */
@@ -460,7 +442,7 @@ export async function updateCaseSteps(options = {}) {
   const { route, casesVersion } = await caseRouteOf(projectId, caseId, log)
   const probed = await whitelistOfRoute(project, route, deps)
   const validation = probed.ok
-    ? validateSteps(steps, { whitelist: probed.whitelist, route, frontendUrl: textOf(project.target?.frontendUrl), disabledSelectors: probed.disabledSelectors })
+    ? validateSteps(steps, { whitelist: probed.whitelist, selectorTypes: probed.selectorTypes, route, frontendUrl: textOf(project.target?.frontendUrl), disabledSelectors: probed.disabledSelectors })
     : { ok: false, issues: [`页面 ${route} 元素抓取失败：${probed.detail}，无法确认选择器是否存在。`] }
   await updateJson(stepsFileOf(projectId), null, current => {
     const base = normalizeStepsFile(current, casesVersion)
@@ -508,7 +490,7 @@ export async function aiFixCaseSteps(options = {}) {
   const callModel = typeof deps.callModel === 'function'
     ? deps.callModel
     : (task, prompt, opts) => defaultCallModel(task, prompt, { ctx: deps.ctx, ...opts })
-  const prompt = buildAiFixPrompt({ caseTitle: caseItem.title, expected: caseItem.expected, steps: item.steps, failedStep, error: errorText, whitelist: probed.whitelist })
+  const prompt = buildAiFixPrompt({ caseTitle: caseItem.title, expected: caseItem.expected, steps: item.steps, failedStep, error: errorText, whitelist: probed.whitelist, selectorTypes: probed.selectorTypes, selectorLabels: probed.selectorLabels })
   let reply
   try { reply = await callModel('review_steps', prompt, { signal }) } catch (error) {
     if (signal?.aborted === true) throw abortError('AI 修复执行步骤已取消。')
@@ -529,7 +511,7 @@ export async function aiFixCaseSteps(options = {}) {
   } else if (textOf(suggestionRaw.verdict) === 'steps_fixed') {
     const fixed = hardenSemanticExecSteps(suggestionRaw.steps).steps
     if (!Array.isArray(fixed) || fixed.length === 0) throw new AppError('MODEL_UNAVAILABLE', '模型没有返回修复后的执行步骤。', '请稍后重试。')
-    const validation = validateSteps(fixed, { whitelist: probed.whitelist, route, frontendUrl: textOf(project.target?.frontendUrl), disabledSelectors: probed.disabledSelectors })
+    const validation = validateSteps(fixed, { whitelist: probed.whitelist, selectorTypes: probed.selectorTypes, route, frontendUrl: textOf(project.target?.frontendUrl), disabledSelectors: probed.disabledSelectors })
     const changes = Array.isArray(suggestionRaw.changes) ? suggestionRaw.changes.map(item => textOf(item)).filter(Boolean) : []
     suggestion = { verdict: 'steps_fixed', steps: fixed, changes, validation, at, runId }
   } else {

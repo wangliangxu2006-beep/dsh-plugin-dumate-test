@@ -22,6 +22,7 @@ import re
 import sys
 import time
 from pathlib import Path
+from urllib.parse import urlparse
 
 sys.path.insert(0, str(Path(__file__).parent))
 
@@ -158,13 +159,19 @@ def _selector_candidates(elements):
     """Turn harvested elements into a selector whitelist the model is allowed to use."""
     seen = set()
     out = []
+    types = {}
+    labels = {}
 
-    def add(sel):
+    def add(sel, kind="", label=""):
         s = str(sel or "").strip()
         if not s or s in seen:
             return
         seen.add(s)
         out.append(s)
+        if kind:
+            types[s] = kind
+        if label:
+            labels[s] = label
 
     def add_class(cls):
         """只收语义类名；布局/工具类对写选择器没有帮助，只会撑大提示词。"""
@@ -172,60 +179,71 @@ def _selector_candidates(elements):
             c = c.strip()
             if not c or LAYOUT_CLASS_RE.match(c):
                 continue
-            add("." + c)
+            add("." + c, "class")
 
     for el in elements.get("inputs", []):
+        tag = el.get("tag") or "input"
+        input_type = (el.get("type") or "").lower()
+        # 类型必须跟着选择器一起交给模型：否则 #subject 这类只靠语义猜，会被当成输入框生成 fill，
+        # Playwright 到运行时才报 "Element is not an <input>"。
+        kind = "textarea" if tag == "textarea" else ("input:" + input_type if input_type else "input")
+        # 占位符/aria 就是人在页面上看到的“姓名/邮箱/密码”，必须一起交给模型，
+        # 否则 #first_name 在提示词里只是三个字母，模型会说“白名单里没有姓名输入框”。
+        label = (el.get("placeholder") or el.get("aria") or "").strip()
         if el.get("id"):
-            add("#" + el["id"])
+            add("#" + el["id"], kind, label)
         if el.get("name"):
-            add("[name='%s']" % el["name"])
+            add("[name='%s']" % el["name"], kind, label)
         if el.get("placeholder"):
-            add("[placeholder='%s']" % el["placeholder"])
+            add("[placeholder='%s']" % el["placeholder"], kind, label)
         if el.get("aria"):
-            add("[aria-label='%s']" % el["aria"])
+            add("[aria-label='%s']" % el["aria"], kind, label)
     for el in elements.get("selects", []):
         if el.get("id"):
-            add("#" + el["id"])
+            add("#" + el["id"], "select")
         if el.get("name"):
-            add("[name='%s']" % el["name"])
+            add("[name='%s']" % el["name"], "select")
     for el in elements.get("buttons", []):
         if el.get("id"):
-            add("#" + el["id"])
+            add("#" + el["id"], "button")
         tag = el.get("tag") or "button"
         text = el.get("text") or ""
         if tag == "input" and (el.get("type") or "").lower() == "submit":
-            add("input[type='submit']")
+            add("input[type='submit']", "input:submit", text)
             if text:
-                add("input[value='%s']" % text)
+                add("input[value='%s']" % text, "input:submit", text)
         elif text:
-            add("%s:has-text('%s')" % (tag, text))
+            add("%s:has-text('%s')" % (tag, text), "button", text)
         add_class(el.get("cls"))
     for el in elements.get("containers", []):
         if el.get("id"):
-            add("#" + el["id"])
+            add("#" + el["id"], "container")
         add_class(el.get("cls"))
     # 错误提示容器：给 expect_visible 一个可靠落点
     for el in elements.get("errors", []):
         if el.get("test"):
-            add("[data-test*='%s']" % el["test"])
+            add("[data-test*='%s']" % el["test"], "error")
         if el.get("id"):
-            add("#" + el["id"])
+            add("#" + el["id"], "error")
         add_class(el.get("cls"))
     link_text_count = 0
     for el in elements.get("links", []):
         if el.get("id"):
-            add("#" + el["id"])
+            add("#" + el["id"], "link")
         text = el.get("text") or ""
         # 列表页的帖子标题可能有几十条，只留前面几个代表，避免提示词被内容数据撑爆
         if text and link_text_count < 12:
-            add("a:has-text('%s')" % text)
+            add("a:has-text('%s')" % text, "link", text)
             link_text_count += 1
         add_class(el.get("cls"))
-    add("body")
+    add("body", "body")
     for c in elements.get("classes", []):
         if c.get("count", 0) >= 1:
             add_class(c.get("name"))
-    return out[:75]
+    kept = out[:75]
+    return (kept,
+            {sel: types[sel] for sel in kept if sel in types},
+            {sel: labels[sel] for sel in kept if sel in labels})
 
 
 def _merge_elements(base, extra):
@@ -235,23 +253,54 @@ def _merge_elements(base, extra):
     return merged
 
 
-def _child_probe_paths(path, elements):
-    prefix = path.rstrip("/") + "/"
-    seen = set()
-    out = []
-    if path.rstrip("/") == "/auth":
-        seen.add("/auth/login")
-        out.append("/auth/login")
+FORM_HINTS = ("register", "signup", "sign-up", "forgot", "reset", "checkout", "contact",
+              "address", "profile", "create", "new", "register-form")
+
+
+def _same_origin_path(href, base):
+    """把链接归一成站内绝对路径；跨域、锚点、外链一律丢弃。"""
+    raw = str(href or "").strip()
+    if not raw or raw.startswith("#"):
+        return ""
+    if raw.startswith("http://") or raw.startswith("https://"):
+        raw = urlparse(raw).path or ""
+    elif not raw.startswith("/"):
+        raw = base.rstrip("/") + "/" + raw.lstrip("./")
+    return raw.split("?", 1)[0].split("#", 1)[0].rstrip("/")
+
+
+def _child_probe_paths(path, elements, probed=()):
+    """找出这个页面下值得单独探一次的表单类子路由。
+
+    真实教训：/auth 只有登录表单，注册表单在 /auth/register；旧逻辑要求
+    “父页面完全没有输入框”才探子页，于是注册用例永远拿不到注册控件。
+    """
+    base = path.rstrip("/") or "/"
+    prefix = base + "/"
+    skip = {base}
+    skip.update(str(item).rstrip("/") for item in (probed or []))
+    ranked = []
     for el in (elements.get("links") or []):
-        href = str(el.get("href") or "").strip()
-        if not href.startswith(prefix):
+        sub = _same_origin_path(el.get("href"), base)
+        if not sub or sub in skip:
             continue
-        sub = href.split("?", 1)[0].split("#", 1)[0].rstrip("/")
-        if sub and sub != path.rstrip("/") and sub not in seen:
-            seen.add(sub)
-            out.append(sub)
-        if len(out) >= 3:
-            break
+        if not sub.startswith(prefix):
+            continue
+        text = str(el.get("text") or "").lower()
+        lowered = sub.lower()
+        score = 0
+        if any(hint in text or hint in lowered for hint in FORM_HINTS):
+            score += 2
+        if "logout" in lowered or "delete" in lowered:
+            score -= 5
+        if "login" in lowered:
+            score -= 1
+        skip.add(sub)
+        ranked.append((score, sub))
+    ranked.sort(key=lambda item: (-item[0], item[1]))
+    out = [sub for score, sub in ranked if score > 0][:3]
+    if base == "/auth" and "/auth/login" not in skip and len(out) < 3:
+        out.append("/auth/login")
     return out
 
 
@@ -305,7 +354,7 @@ def _probe_routes(page, origin, routes, per_route_timeout=12000):
     for route in routes:
         path = route if str(route).startswith("/") else "/" + str(route)
         url = origin + path
-        entry = {"url": url, "status": 0, "title": "", "selectors": [], "elements": {}, "error": ""}
+        entry = {"url": url, "status": 0, "title": "", "selectors": [], "elements": {}, "selectorTypes": {}, "selectorLabels": {}, "error": ""}
         try:
             resp = page.goto(url, wait_until="domcontentloaded", timeout=per_route_timeout)
             entry["status"] = int(resp.status) if resp else 0
@@ -314,28 +363,61 @@ def _probe_routes(page, origin, routes, per_route_timeout=12000):
             except Exception:
                 entry["title"] = ""
             elements, collect_err = _collect_page_elements(page)
+            # 子路由发现靠页面链接；SPA 首屏常常“输入框有了、链接还没渲染”，
+            # 所以只要没抓到链接就再等一轮并合并，避免就此判定“没有表单子页”。
+            if not elements.get("links"):
+                page.wait_for_timeout(800)
+                retry_el, retry_err = _collect_page_elements(page, timeout_ms=2500)
+                if retry_el.get("links"):
+                    elements = _merge_elements(elements, retry_el)
+                collect_err = collect_err or retry_err
             if collect_err:
                 entry["error"] = collect_err
-            if entry["status"] < 400 and not elements.get("inputs") and not elements.get("selects"):
+            if entry["status"] < 400:
+                # 表单子路由最多下钻两层、总共不超过 3 个：
+                # 实测 /auth 是空壳页（只有 Sign in 链接），登录在 /auth/login，
+                # 而“注册”入口又在登录页上，只下钻一层永远拿不到注册表单。
                 sub_routes = []
-                for sub_path in _child_probe_paths(path, elements):
-                    try:
-                        sub_resp = page.goto(origin + sub_path, wait_until="domcontentloaded", timeout=per_route_timeout)
-                        if sub_resp is not None and int(sub_resp.status or 0) < 400:
+                tried = set()
+                for _depth in range(2):
+                    children = [item for item in _child_probe_paths(path, elements, routes) if item not in tried]
+                    if not children:
+                        break
+                    progressed = False
+                    for sub_path in children:
+                        if len(sub_routes) >= 3:
+                            break
+                        tried.add(sub_path)
+                        try:
+                            sub_resp = page.goto(origin + sub_path, wait_until="domcontentloaded", timeout=per_route_timeout)
+                            if sub_resp is None or int(sub_resp.status or 0) >= 400:
+                                continue
                             sub_el, _ = _collect_page_elements(page, timeout_ms=2500)
+                            # 子页同样可能“先有表单、后有链接”，再补一抓，便于继续下钻。
+                            if sub_el.get("links"):
+                                page.wait_for_timeout(400)
+                                more, _ = _collect_page_elements(page, timeout_ms=2500)
+                                sub_el = _merge_elements(sub_el, more)
                             if sub_el.get("inputs") or sub_el.get("selects") or sub_el.get("buttons"):
                                 elements = _merge_elements(elements, sub_el)
                                 sub_routes.append(sub_path)
-                    except Exception:
-                        pass
-                entry["subRoutes"] = sub_routes
-            # 有输入框但没抓到提示容器时，空提交一次再抓：错误提示通常是提交后才渲染的。
-            if elements.get("inputs") and not elements.get("errors"):
+                                progressed = True
+                        except Exception:
+                            pass
+                    if not progressed or len(sub_routes) >= 3:
+                        break
+                if sub_routes:
+                    entry["subRoutes"] = sub_routes
+            # 只有还停在父页面时才空提交一次：探完子页后当前页面是子页，
+            # 在那里空提交等于真的去注册/登录，不能干。
+            parent_url = (origin + path).rstrip("/")
+            current_url = str(page.url or "").split("?")[0].split("#")[0].rstrip("/")
+            if current_url == parent_url and elements.get("inputs") and not elements.get("errors"):
                 if _trigger_validation(page):
                     more, _ = _collect_page_elements(page, timeout_ms=2500)
                     elements = _merge_elements(elements, more)
             entry["elements"] = elements
-            entry["selectors"] = _selector_candidates(elements)
+            entry["selectors"], entry["selectorTypes"], entry["selectorLabels"] = _selector_candidates(elements)
             disabled = []
             for b in (elements.get("buttons") or []):
                 if not b.get("disabled"):

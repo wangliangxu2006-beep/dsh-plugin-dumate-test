@@ -425,6 +425,38 @@ def _accessible_name(locator, ctx, selector):
     return " ".join(name.split())[:80] or selector
 
 
+def _select_by_text_or_value(locator, selector, value, action_ms):
+    """下拉框选择：先按可见文字，再按 value 属性；都没有就把可选文字报给用户。
+
+    两个入口共用：select 步骤本身，以及被误写成 fill 的下拉框步骤。
+    """
+    text = str(value or "").strip()
+    if not text:
+        raise _StepFailure("下拉框 %s 缺少要选择的文字" % selector)
+    for option in ("label", "value"):
+        try:
+            locator.select_option(**{option: text}, timeout=action_ms)
+            return
+        except Exception:
+            continue
+    try:
+        options = locator.evaluate(
+            "el => Array.from(el.options || []).map(o => (o.textContent || '').trim()).filter(Boolean).slice(0, 6)"
+        )
+    except Exception:
+        options = []
+    hint = ("；可选：" + "、".join(str(item) for item in options)) if options else ""
+    raise _StepFailure("下拉框 %s 里没有「%s」这个选项%s" % (selector, text, hint))
+
+
+def _element_tag(locator):
+    """取元素标签名，只用于把 Playwright 的英文报错翻译成人能改的中文提示。"""
+    try:
+        return str(locator.evaluate("el => el.tagName.toLowerCase()") or "")
+    except Exception:
+        return ""
+
+
 def _is_disabled(locator, ctx):
     try:
         if locator.count() < 1:
@@ -504,8 +536,18 @@ def _run_step(page, ctx, step):
             raise _StepFailure("%s 缺少 selector" % op)
         locator = page.locator(selector).first
     if op == "fill":
-        locator.fill(value, timeout=action_ms)
-        return _ok()
+        try:
+            locator.fill(value, timeout=action_ms)
+            return _ok()
+        except Exception as exc:
+            # 真实案例：选择器指向 <select>，Playwright 只回一句
+            # "Element is not an <input>, <textarea> or [contenteditable]"。
+            # 对下拉框来说“填一个值”只有一种合理解释：选中同名选项，所以按文字救回来，
+            # 并记成 relaxed——步骤写错了这件事要在报告里看得见，不能悄悄算通过。
+            if _element_tag(locator) != "select":
+                raise
+            _select_by_text_or_value(locator, selector, value, action_ms)
+            return _relaxed("fill_on_select", "步骤把下拉框 %s 写成了 fill，已按选项文字自动选择" % selector)
     if op == "click":
         if _is_disabled(locator, ctx):
             name = _accessible_name(locator, ctx, selector)
@@ -519,7 +561,7 @@ def _run_step(page, ctx, step):
         locator.press(key, timeout=action_ms)
         return _ok()
     if op == "select":
-        locator.select_option(value, timeout=action_ms)
+        _select_by_text_or_value(locator, selector, value, action_ms)
         return _ok()
     if op == "wait_for":
         locator.wait_for(state="visible", timeout=element_ms)

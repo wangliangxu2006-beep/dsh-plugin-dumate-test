@@ -364,7 +364,7 @@ function ProjectForm({ initial, mode, onSubmit, onCancel, formRef, ctx, onTestCo
       h(TextInput, { type: "password", value: values.password, zcId: "cfg.password", ariaLabel: "密码",
         placeholder: passwordPlaceholder, onChange: event => update({ password: event.target.value }) })));
 
-  return h("div", { className: "zc-stack" },
+  return h("div", { className: "zc-stack zc-config-layout" },
     topError ? h(Notice, { tone: "err", title: "保存没有成功" }, apiErrorMessage(topError)) : null,
     h(ConfigSection, { title: "基本信息" },
       textField("项目名称", "name", "cfg.name", "输入项目名称", { required: true, maxLength: 40 }),
@@ -383,8 +383,8 @@ function ProjectForm({ initial, mode, onSubmit, onCancel, formRef, ctx, onTestCo
             { hint: "可选。填写后接口测试才能扫描并发送请求。" }),
           accountFields))
       : h(Fragment, null,
-        h(ConfigSection, { title: "测试账号与连接" },
-          accountFields,
+        h(ConfigSection, { title: "测试账号" }, accountFields),
+        h(ConfigSection, { title: "连接状态" },
           h("div", { className: "zc-row" },
             h(Button, { zcId: "cfg.testConnection", onClick: runCheck, disabled: checking,
               disabledReason: "正在检查，请稍候。" }, checking ? "检查中…" : "测试连接")),
