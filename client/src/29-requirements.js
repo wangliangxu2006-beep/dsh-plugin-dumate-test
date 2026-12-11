@@ -97,6 +97,29 @@ function reqDraftFromDoc(data, fileName) {
   };
 }
 
+/** 覆盖率：比例 + 未覆盖 AC 清单；AC 文字从面板草稿里取，取不到就说取不到，不编。 */
+function reqCoverageView(coverage, acs) {
+  const total = Number(coverage && coverage.total) || 0;
+  const covered = Number(coverage && coverage.covered) || 0;
+  const rate = coverage && typeof coverage.rate === "number" ? coverage.rate : 0;
+  const uncovered = coverage && Array.isArray(coverage.uncovered) ? coverage.uncovered : [];
+  const byId = new Map((Array.isArray(acs) ? acs : []).map(item => [item.id, item.text]));
+  if (total === 0) return h("p", { className: "zc-field__hint" }, "勾选的验收标准为 0 条，覆盖率暂时无法计算。");
+  return h(Fragment, null,
+    h("p", { "data-zc-id": "design.coverage.rate" },
+      "覆盖 " + formatNumber(Math.round(rate * 100)) + "%：" + formatNumber(covered) + " / " + formatNumber(total) + " 条勾选的 AC 有用例引用"),
+    uncovered.length === 0
+      ? h("p", { className: "zc-field__hint" }, "勾选的 AC 都有用例覆盖。")
+      : h(Fragment, null,
+        h("p", { className: "zc-field__hint" }, "还没覆盖 " + formatNumber(uncovered.length) + " 条，补用例时先看这些："),
+        h("ul", { className: "zc-col", "data-zc-id": "design.coverage.uncovered" },
+          uncovered.slice(0, 8).map(id => h("li", { key: id }, id + " " + (byId.get(id) || "（当前草稿里没有这条 AC 的文字）")))),
+        uncovered.length > 8 ? h("p", { className: "zc-muted" }, "还有 " + formatNumber(uncovered.length - 8) + " 条没有列出。") : null),
+    coverage && Array.isArray(coverage.casesWithoutAc) && coverage.casesWithoutAc.length > 0
+      ? h("p", { className: "zc-field__hint" }, "另有 " + formatNumber(coverage.casesWithoutAc.length) + " 条用例没有挂任何 AC。")
+      : null);
+}
+
 function RequirementsPanel(props) {
   const { project } = props || {};
   const projectId = project && project.id ? project.id : "";
@@ -105,6 +128,9 @@ function RequirementsPanel(props) {
   const [pasted, setPasted] = useState("");
   const [notice, setNotice] = useState("");
   const [importing, setImporting] = useState(false);
+  const [coverage, setCoverage] = useState(null);
+  const [coverageError, setCoverageError] = useState(null);
+  const [coverageTick, setCoverageTick] = useState(0);
   const fileRef = useRef(null);
 
   useEffect(() => {
@@ -122,6 +148,16 @@ function RequirementsPanel(props) {
     }).catch(error => { console.warn("[zhice] 读取项目需求失败，改用本地草稿：", error); });
     return () => { alive = false; };
   }, [projectId]);
+
+  // 覆盖率单独取，失败不影响需求编辑；只读接口，改动后按需刷新。
+  useEffect(() => {
+    let alive = true;
+    if (!projectId || typeof api !== "function") { setCoverage(null); setCoverageError(null); return () => { alive = false; }; }
+    api("design.coverage", { projectId })
+      .then(data => { if (alive) { setCoverage(data || null); setCoverageError(null); } })
+      .catch(error => { if (alive) { setCoverage(null); setCoverageError(error); } });
+    return () => { alive = false; };
+  }, [projectId, coverageTick]);
 
   const acs = Array.isArray(draft.acs) ? draft.acs : [];
   const checkedCount = acs.filter(item => draft.checked[item.id] === true).length;
@@ -141,6 +177,7 @@ function RequirementsPanel(props) {
     const saved = reqWriteDraft(projectId, next);
     if (!saved) setNotice("浏览器本地存储不可用，本次改动只在当前页面有效。");
     pushRemote(next);
+    setCoverageTick(value => value + 1);
     return saved;
   };
   const applyText = (text, sourceName) => {
@@ -287,6 +324,17 @@ function RequirementsPanel(props) {
             }, "复制已选")),
           confirmed
             ? h("p", { className: "zc-field__hint" }, "确认时间 " + formatTime(draft.confirmedAt) + "；该确认只存在本机浏览器，不会写入项目数据。")
-            : null))
+            : null),
+        h("div", { className: "zc-col", "data-zc-id": "design.coverage" },
+          h("div", { className: "zc-row" },
+            h("span", { className: "zc-section-head__title" }, "需求覆盖"),
+            h("span", { className: "zc-spacer" }),
+            h(Button, {
+              variant: "text", zcId: "design.coverage.refresh",
+              onClick: () => setCoverageTick(value => value + 1),
+            }, "刷新")),
+          coverageError
+            ? h("p", { className: "zc-field__hint" }, "覆盖率读取失败：" + (apiErrorMessage(coverageError) || "稍后重试。"))
+            : (coverage ? reqCoverageView(coverage, acs) : h("p", { className: "zc-muted" }, "正在计算覆盖率…"))))
       : null);
 }

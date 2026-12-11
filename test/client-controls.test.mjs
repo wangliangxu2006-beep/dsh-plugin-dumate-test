@@ -707,3 +707,12 @@ test('PRD 入口：需求面板按 base64 导入 docx，页面页签在 PRD 模�
   const files = readManifest().files
   assert.ok(files.indexOf('31b-design-mode.js') > files.indexOf('31-design-pages.js'), '31b 要排在 31 之后')
 })
+
+test('覆盖率界面：需求面板调 design.coverage 并列出未覆盖 AC', () => {
+  const req = source('29-requirements.js')
+  assert.ok(req.includes('api("design.coverage"'), '要调 design.coverage 取覆盖率')
+  assert.ok(req.includes('design.coverage.rate'), '要展示覆盖率数值')
+  assert.ok(req.includes('design.coverage.uncovered'), '要列出未覆盖的 AC')
+  assert.ok(req.includes('design.coverage.refresh'), '要有刷新入口')
+  assert.ok(req.includes('casesWithoutAc'), '没有挂 AC 的用例也要说出来')
+})
