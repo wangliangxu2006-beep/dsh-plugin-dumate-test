@@ -22,3 +22,6 @@ runs/
 
 # 本地自检产物
 .ui-check/
+
+# 只在本地保留的内部文档
+docs/EXE-BRIEF.md
