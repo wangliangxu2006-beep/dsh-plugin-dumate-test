@@ -670,3 +670,59 @@ test('多页用例合并白名单：跨页用例按页分组，单页提示词�
     }
   })
 })
+
+test('AI 修复：本轮执行成功过的选择器视为存在，不被探测快照误杀', async () => {
+  await withStateDir(async () => {
+    const { project, sourceDir } = await createReviewProject('AI 修复证据项目')
+    try {
+      await seedProject(project.id, [PAGES[0]], [makeCase('C-0001', 'pg_01')])
+      const original = [
+        { op: 'goto', path: '/orders', label: '打开页面' },
+        { op: 'fill', selector: '#orderNo', value: 'SO1', label: '输入订单号' },
+        { op: 'click', selector: 'button.search', label: '点击查询' },
+        { op: 'expect_visible', selector: '#orderNo', label: '订单号输入框可见' },
+      ]
+      await writeJson(stepsFileOf(project.id), {
+        schemaVersion: 2,
+        basedOnCasesVersion: 3,
+        items: {
+          'C-0001': {
+            generatedAt: '2026-12-07T00:00:00.000Z',
+            model: 'fake-model',
+            edited: false,
+            validation: { ok: true, issues: [] },
+            steps: original,
+          },
+        },
+      })
+      await writeJson(projectFile(project.id, 'review', 'runs', 'r_test02', 'run.json'), {
+        schemaVersion: 2,
+        id: 'r_test02',
+        status: 'failed',
+        results: {
+          'C-0001': {
+            status: 'failed',
+            error: '第 3 步超时',
+            steps: [
+              { index: 1, op: 'goto', label: '打开页面', status: 'ok' },
+              { index: 2, op: 'fill', label: '输入订单号', status: 'ok' },
+              { index: 3, op: 'click', label: '点击查询', status: 'failed' },
+              { index: 4, op: 'expect_visible', label: '订单号输入框可见', status: 'not_run' },
+            ],
+          },
+        },
+      })
+      const deps = {
+        log: createLogger(),
+        // 探测只看到半张页面（缺 #orderNo），但这一轮它明明执行成功过。
+        probeDom: async () => ({ '/orders': ['button.search'] }),
+        callModel: async () => JSON.stringify({ verdict: 'steps_fixed', steps: validSteps(), changes: ['改用真实元素'] }),
+      }
+      const fixed = await aiFixCaseSteps({ projectId: project.id, runId: 'r_test02', caseId: 'C-0001', deps })
+      assert.equal(fixed.verdict, 'steps_fixed')
+      assert.equal(fixed.validation.ok, true, (fixed.validation.issues || []).join(' / '))
+    } finally {
+      await removeDir(sourceDir)
+    }
+  })
+})
