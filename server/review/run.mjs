@@ -250,7 +250,8 @@ export async function runReview({ projectId, caseIds, deps, ctl } = {}) {
       if (srcEv && existsSync(srcEv)) {
         try { await cp(srcEv, join(runDir, 'evidence', item.id), { recursive: true, force: true }) } catch (err) { await log.debug('review', `复制继承证据失败：${describeError(err)}`) }
       }
-    } else { results[item.id] = resultOf('skipped', { reason: '未纳入评审' }) }
+    // 跳过分两种：前端按文案分“未选中本次运行 / 已排除”，统一写“未纳入评审”会被误读成执行失败
+    } else { results[item.id] = resultOf('skipped', { reason: item.included === true ? '未选中本次运行' : '用例已排除（未纳入评审范围）' }) }
   }
 
   const initialRecord = {

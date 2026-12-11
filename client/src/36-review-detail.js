@@ -454,6 +454,11 @@ function ReviewDetailDrawer(props) {
             `人工改判：${STATUS_LABELS[manual.status] || manual.status}（原：${STATUS_LABELS[baseStatus] || baseStatus}）`)
           : null,
         h(CaseMetaRow, { run, caseItem, zcId: "review.detail.meta" }),
+        baseStatus === "skipped"
+          ? h("p", { className: "zc-muted", "data-zc-id": "review.detail.skipReason" },
+            h(SkipReasonMark, { result }), " ",
+            reviewDetailTextOf(result && result.reason) || "这条没有记录跳过原因。")
+          : null,
         loadError ? h(ErrorBox, { error: loadError, onRetry: () => load(), zcId: "review.detail.error" }) : null,
         actionError ? h(ErrorBox, { error: actionError, zcId: "review.detail.actionError" }) : null,
         h("div", { className: "zc-row", role: "tablist", "aria-label": "用例详情页签", "data-zc-id": "review.detail.tabs" },
