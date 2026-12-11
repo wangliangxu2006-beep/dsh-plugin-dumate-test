@@ -10,6 +10,7 @@ import { diagnoseHandlers } from './apitest/diagnose.mjs'
 import { designGenerateHandler } from './design/case-gen.mjs'
 import { casesHandlers } from './design/cases.mjs'
 import { casesDownload } from './design/export.mjs'
+import { coverageHandlers } from './design/coverage.mjs'
 import { requirementsHandlers } from './design/requirements.mjs'
 import { basisHandlers } from './store/basis.mjs'
 import { templateHandlers } from './design/template.mjs'
@@ -269,6 +270,7 @@ export function createRouter(deps = {}) {
   }))
   Object.assign(routes, gateHandlers({ log: deps.log }))
   Object.assign(routes, designHandlers({ queueOf, log: deps.log }))
+  Object.assign(routes, coverageHandlers({ log: deps.log }))
   Object.assign(routes, requirementsHandlers({ log: deps.log }))
   Object.assign(routes, basisHandlers({ log: deps.log }))
   Object.assign(routes, casesHandlers({ log: deps.log }))

@@ -10,6 +10,7 @@ import { evaluate, readLatestApitestRun } from '../gate.mjs'
 import { log as defaultLog } from '../log.mjs'
 import { projectFile } from '../paths.mjs'
 import { reportDirOf, reportsDirOf } from '../store/mode-paths.mjs'
+import { assertCoverage } from '../design/coverage.mjs'
 import { getRun } from '../review/run.mjs'
 import { summarizeWithManual } from '../review/verdict.mjs'
 import { readJson, writeJson } from '../store/json-file.mjs'
@@ -544,7 +545,10 @@ export function reportHandlers(deps = {}) {
         withAi: { type: 'bool', optional: true },
       },
       async handler({ projectId, runId, withAi }) {
-        if (!(await getProject(projectId))) throw notFound()
+        const project = await getProject(projectId)
+        if (!project) throw notFound()
+        // 需求覆盖门禁：项目里配了 review.coverageMin 才会拦，默认 0 不改变现有行为。
+        await assertCoverage(projectId, project, { log })
         // 提前校验运行记录：不存在时直接报错，不创建后台任务。
         const run = await getRun(projectId, runId, { log })
         const queue = await queueOf()
