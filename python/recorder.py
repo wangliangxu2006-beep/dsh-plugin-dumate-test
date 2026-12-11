@@ -589,7 +589,14 @@ def _run_step(page, ctx, step):
         expected = _step_text(step)
         if not expected:
             raise _StepFailure("expect_text 缺少 text")
+        # 点完提交/登录后，提示要等接口返回才渲染；这里按 element_ms 轮询（上限 6 秒），
+        # 别让断言抢在渲染之前——真实案例：联系表单提交成功的提示比断言晚了一秒多。
+        budget = min(max(1.0, element_ms / 1000.0), 6.0)
+        deadline = time.time() + budget
         body = _visible_text(page, ctx["log"])
+        while expected not in body and time.time() < deadline:
+            page.wait_for_timeout(250)
+            body = _visible_text(page, ctx["log"])
         if expected in body:
             return _ok()
         if ctx["negative"] and _current_url(page, ctx["log"]) == ctx["step_url_before"]:
