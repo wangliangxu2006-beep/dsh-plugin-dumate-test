@@ -98,10 +98,20 @@ function stepRulesText({ route, assertRule }) {
  * cases：最多 6 条，每条含 id、title、steps、expected、negative；
  * issues：上一次校验未通过的问题清单，非空时追加到提示词末尾。
  */
-export function buildStepsPrompt({ route, whitelist, selectorTypes, selectorLabels, subRoutes, cases, username, issues, allRoutes } = {}) {
-  const pageRoute = textOf(route) || '/'
+export function buildStepsPrompt({ route, whitelist, selectorTypes, selectorLabels, subRoutes, pages, cases, username, issues, allRoutes } = {}) {
+  // pages：多页用例按访问顺序给出各页的白名单；只有一页时按旧的单页写法渲染，输出与改造前一致。
+  const pageList = Array.isArray(pages) && pages.length > 0 ? pages : [{ route, whitelist, selectorTypes, selectorLabels, subRoutes }]
+  const pageRoutes = pageList.map(page => textOf(page?.route)).filter(Boolean)
+  const multiPage = pageList.length > 1
+  const pageRoute = pageRoutes[0] || textOf(route) || '/'
   const account = textOf(username)
   const subRouteList = Array.isArray(subRoutes) ? subRoutes.map(item => textOf(item)).filter(Boolean) : []
+  const elementLines = multiPage
+    ? [
+        `本用例途经 ${pageList.length} 个页面，按访问顺序：${pageRoutes.join('、')}。每条步骤的 selector 只能取它所在页面列出的元素。`,
+        ...pageList.flatMap((page, index) => [`页面 ${index + 1}：${pageRoutes[index] || '（未知路由）'}`, formatWhitelist(page?.whitelist, page?.selectorTypes, page?.selectorLabels)]),
+      ]
+    : ['页面上真实存在的元素（选择器白名单，只能从中选择）：', formatWhitelist(whitelist, selectorTypes, selectorLabels)]
   const lines = [
     '你是浏览器自动化测试工程师。请把下面的业务用例转换成浏览器执行步骤。',
     ANTI_INJECTION,
@@ -112,15 +122,14 @@ export function buildStepsPrompt({ route, whitelist, selectorTypes, selectorLabe
       : 'goto 只能用当前页面路由。'),
     ...(subRouteList.length > 0 ? [`实际表单与交互控件所在的子路由：${subRouteList.join('、')}（如果用例需要操作对应表单/控件，请优先 goto 到具体子路由，不要停留在空父路由 ${pageRoute}）`] : []),
     '断言写法（按顺序选第一个能用的）：1) 「出现提示 / 报错 / 不能提交 / 校验失败」这类预期，用 expect_url 断言停留在当前页（页面没有跳转就是最有价值的证据）；2) 页面上确实有稳定的提示容器时，用 expect_visible 指向它；3) 两者都做不到才返回 unsupported。expect_text 只用于页面本来就有的固定文案（标题、按钮、标签），不要用它硬编提示语或中文描述。',
-    '页面上真实存在的元素（选择器白名单，只能从中选择）：',
-    formatWhitelist(whitelist, selectorTypes, selectorLabels),
+    ...elementLines,
     `测试账号：${account || '无'}（密码由执行器自动填入，步骤里用 "{{password}}" 表示；非登录类用例执行前会自动完成登录，不要在业务页步骤里重复填写登录账号密码）`,
     '',
     '用例：',
     casesTextOf(cases),
     '',
     stepRulesText({
-      route: pageRoute,
+      route: multiPage ? pageRoutes.join('、') : pageRoute,
       assertRule: '每条用例至少一个 expect_ 开头的断言步骤，断言要对应该用例的预期结果。',
     }),
     '',

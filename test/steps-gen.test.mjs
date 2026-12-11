@@ -615,3 +615,54 @@ test('review.generateSteps 经路由与真实任务队列写出 steps.json', asy
     }
   })
 })
+
+test('多页用例合并白名单：跨页用例按页分组，单页提示词保持原样', async () => {
+  await withStateDir(async () => {
+    const { project, sourceDir } = await createReviewProject('跨页步骤项目')
+    try {
+      await seedProject(project.id, PAGES, [
+        makeCase('C-0001', 'pg_01', { pageIds: ['pg_01', 'pg_02'], title: '下单后去用户管理新增账号' }),
+        makeCase('C-0002', 'pg_01'),
+      ])
+      const prompts = new Map()
+      const result = await generateStepsForProject({
+        projectId: project.id,
+        deps: {
+          log: createLogger(),
+          probeDom: async () => ({ '/orders': ['#orderNo', 'button.search'], '/users': ['#userName', 'button.add'] }),
+          callModel: async (task, prompt) => {
+            assert.equal(task, 'review_steps')
+            const ids = idsInPrompt(prompt)
+            for (const id of ids) prompts.set(id, prompt)
+            if (ids.includes('C-0001')) {
+              return stepsReply(['C-0001'], [
+                { op: 'goto', path: '/orders', label: '打开订单列表' },
+                { op: 'fill', selector: '#orderNo', value: 'SO20240001', label: '输入订单号' },
+                { op: 'goto', path: '/users', label: '打开用户管理' },
+                { op: 'click', selector: 'button.add', label: '点击新增' },
+                { op: 'expect_visible', selector: '#userName', label: '用户名输入框可见' },
+              ])
+            }
+            return stepsReply(ids)
+          },
+        },
+      })
+
+      assert.equal(result.status, 'succeeded')
+      const multi = prompts.get('C-0001')
+      assert.ok(multi.includes('本用例途经 2 个页面'), multi)
+      assert.ok(multi.includes('页面 1：/orders'), multi)
+      assert.ok(multi.includes('页面 2：/users'), multi)
+      assert.ok(multi.includes('button.add'), multi)
+      const single = prompts.get('C-0002')
+      assert.equal(single.includes('本用例途经'), false, single)
+      assert.ok(single.includes('页面路由：/orders'), single)
+      const stored = await readJson(stepsFileOf(project.id), null)
+      assert.equal(stored.items['C-0001'].validation.ok, true)
+      assert.deepEqual(stored.items['C-0001'].steps.map(step => step.selector).filter(Boolean), ['#orderNo', 'button.add', '#userName'])
+      assert.equal(stored.items['C-0002'].validation.ok, true)
+    } finally {
+      await removeDir(sourceDir)
+    }
+  })
+})

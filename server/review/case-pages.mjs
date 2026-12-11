@@ -71,3 +71,28 @@ export function mergePageProbes(probes) {
   }
   return { ok, whitelist, selectorTypes, selectorLabels, disabledSelectors, subRoutes, detail: details.join('；') }
 }
+
+/**
+ * 按路由从探测结果表里取各页结果并合并成一条白名单。
+ * 单页时原样返回该页探测结果；跨页时每一页都要抓到元素，缺一页按抓取失败处理。
+ */
+export function mergedProbeOf(routes, probes) {
+  const list = (Array.isArray(routes) ? routes : []).map(route => {
+    const probed = probes && typeof probes.get === 'function' ? probes.get(route) : null
+    return isPlainObject(probed) ? probed : { ok: false, whitelist: [], selectorTypes: {}, detail: `元素抓取没有返回 ${route} 的结果` }
+  })
+  if (list.length === 0) return { ok: false, whitelist: [], selectorTypes: {}, disabledSelectors: [], detail: '没有可用页面' }
+  if (list.length === 1) return list[0].ok ? list[0] : { ...list[0], ok: false, whitelist: [], detail: list[0].detail || '元素抓取没有返回该页面的结果' }
+  const merged = mergePageProbes(list)
+  if (merged.ok && list.every(item => item.ok === true)) return merged
+  return { ...merged, ok: false, whitelist: [], detail: merged.detail || '部分页面没有抓取到可用元素' }
+}
+
+/** 提示词按页分组：每页只带自己的白名单、元素类型与子路由。 */
+export function promptPagesOf(routes, probes) {
+  return (Array.isArray(routes) ? routes : []).map(route => {
+    const probed = probes && typeof probes.get === 'function' ? probes.get(route) : null
+    const page = isPlainObject(probed) ? probed : {}
+    return { route, whitelist: Array.isArray(page.whitelist) ? page.whitelist : [], selectorTypes: isPlainObject(page.selectorTypes) ? page.selectorTypes : {}, selectorLabels: isPlainObject(page.selectorLabels) ? page.selectorLabels : {}, subRoutes: Array.isArray(page.subRoutes) ? page.subRoutes : [] }
+  })
+}

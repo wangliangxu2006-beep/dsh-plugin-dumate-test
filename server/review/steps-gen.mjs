@@ -7,11 +7,9 @@ import { join } from 'node:path'
 
 import { projectFile } from '../paths.mjs'
 import { currentMode, modeDir, modeFile, readModeJson } from '../store/mode-paths.mjs'
-import { pythonArgv, run } from '../process.mjs'
-import { pythonPath, scriptPath } from '../python/runtime.mjs'
 import { readJson, updateJson } from '../store/json-file.mjs'
 import { getProject } from '../store/projects.mjs'
-import { getSecret } from '../store/secrets.mjs'
+import { mergedProbeOf, pageIdsOf, promptPagesOf } from './case-pages.mjs'
 import { buildAiFixPrompt, buildStepsPrompt } from './prompts.mjs'
 import { checkElementKind, dataDependentIssues, disabledClickIssues } from './step-kinds.mjs'
 export { checkElementKind, dataDependentIssues, disabledClickIssues }
@@ -20,7 +18,6 @@ export { checkElementKind, dataDependentIssues, disabledClickIssues }
   'expect_visible', 'expect_hidden', 'expect_text', 'expect_url', 'expect_value',
 ])
 export const MAX_BATCH_SIZE = 6
-export const PROBE_TIMEOUT_MS = 180_000
 const SELECTOR_OPS = new Set(['fill', 'click', 'press', 'select', 'wait_for', 'expect_visible', 'expect_hidden', 'expect_text', 'expect_value'])
 function describeError(error) { return error instanceof Error ? error.message : String(error) }
 function isPlainObject(value) { return Boolean(value) && typeof value === 'object' && !Array.isArray(value) }
@@ -55,7 +52,6 @@ function pickTargetCases(casesFile, caseIds) {
   return all.filter(item => new Set(caseIds).has(item.id))
 }
 function normalizeRoute(route) { const value = textOf(route); return value ? (value.startsWith('/') ? value : `/${value}`) : '' }
-function cleanSelectors(value) { return Array.isArray(value) ? [...new Set(value.map(item => textOf(item)).filter(Boolean))] : [] }
 
 // ---- 校验：迁移 isSelectorAllowed / hardenSemanticExecSteps / disabledClickIssues / dataDependentIssues ----
 /** 选择器必须原样出现在白名单里（不再允许 body 之类的兜底选择器）。 */
@@ -135,97 +131,10 @@ export function validateSteps(steps, options = {}) {
 }
 
 // ---- 元素抓取：默认调用 python/dom_probe.py；测试可注入 deps.probeDom ----
-function parseProbeOutput(stdout) {
-  const text = String(stdout ?? '').trim()
-  if (!text) return { error: '元素抓取没有输出结果' }
-  try { return { value: JSON.parse(text) } } catch (error) {
-    const lastLine = text.split(/\r?\n/).map(line => line.trim()).filter(Boolean).pop() || ''
-    if (lastLine && lastLine !== text) {
-      try { return { value: JSON.parse(lastLine) } } catch (innerError) { return { error: `元素抓取结果不是合法 JSON：${describeError(innerError)}` } }
-    }
-    return { error: `元素抓取结果不是合法 JSON：${describeError(error)}` }
-  }
-}
-function probeEntryFrom(raw, fallbackDetail = '') {
-  if (Array.isArray(raw)) {
-    const whitelist = cleanSelectors(raw)
-    return { ok: whitelist.length > 0, whitelist, elements: {}, selectorTypes: {}, detail: whitelist.length > 0 ? '' : (fallbackDetail || '没有抓取到可用元素'), disabledSelectors: [] }
-  }
-  if (!isPlainObject(raw)) return { ok: false, whitelist: [], elements: {}, selectorTypes: {}, detail: fallbackDetail || '页面没有被抓取', disabledSelectors: [] }
-  const whitelist = cleanSelectors(raw.whitelist ?? raw.selectors)
-  const status = Number(raw.status) || 0; const errorText = textOf(raw.error)
-  const explicitOk = typeof raw.ok === 'boolean' ? raw.ok : null
-  const ok = explicitOk !== null ? explicitOk : !(errorText || status >= 400 || ('status' in raw && status === 0))
-  let detail = textOf(raw.detail) || errorText
-  if (!detail && status >= 400) detail = `页面返回 HTTP ${status}`
-  if (!detail && !ok) detail = fallbackDetail || '原因未知'
-  // selectorTypes 来自 dom_probe.py：选择器 → 元素类型（select / input:email / textarea / button…）。
-  // 少了它，模型只能靠文案猜操作，把下拉框当输入框填。
-  return { ok, whitelist, elements: isPlainObject(raw.elements) ? raw.elements : {}, selectorTypes: isPlainObject(raw.selectorTypes) ? raw.selectorTypes : {}, selectorLabels: isPlainObject(raw.selectorLabels) ? raw.selectorLabels : {}, detail, disabledSelectors: cleanSelectors(raw.disabledSelectors), subRoutes: cleanSelectors(raw.subRoutes) }
-}
-function failAllRoutes(routes, detail) {
-  const map = new Map()
-  for (const route of routes) map.set(route, { ok: false, whitelist: [], elements: {}, selectorTypes: {}, detail, disabledSelectors: [] })
-  return map
-}
-function probePayloadOf(project, routes) {
-  return {
-    baseUrl: textOf(project?.target?.frontendUrl), loginPath: textOf(project?.target?.login?.path), setup: Array.isArray(project?.target?.setup) ? project.target.setup : [],
-    loginBaseUrl: textOf(project?.target?.backendUrl) || textOf(project?.target?.frontendUrl),
-    username: textOf(project?.target?.login?.username), password: '', routes,
-  }
-}
-/** 注入结果支持 Map、按路由的对象、dom_probe.py 的原始结果三种形状。 */
-function normalizeInjectedProbe(injected, routes) {
-  let source = null
-  let globalDetail = ''
-  if (injected instanceof Map) source = Object.fromEntries(injected)
-  else if (isPlainObject(injected) && isPlainObject(injected.routes)) {
-    source = injected.routes
-    if (injected.ok === false) globalDetail = textOf(injected.error) || textOf(injected.loginDetail) || '元素抓取失败'
-  } else if (isPlainObject(injected)) source = injected
-  if (globalDetail) return failAllRoutes(routes, globalDetail)
-  const map = new Map()
-  for (const route of routes) {
-    if (!source) { map.set(route, { ok: false, whitelist: [], elements: {}, selectorTypes: {}, detail: '元素抓取没有返回结果', disabledSelectors: [] }); continue }
-    map.set(route, probeEntryFrom(source[route] ?? source[route.replace(/^\//, '')], '页面没有被抓取'))
-  }
-  return map
-}
-/** 抓取每个路由的真实元素清单；失败写 detail，不抛错。 */
-export async function probeRoutes({ project, routes, deps = {} } = {}) {
-  const list = [...new Set((Array.isArray(routes) ? routes : []).map(normalizeRoute).filter(Boolean))]
-  if (list.length === 0) return new Map()
-  const payload = probePayloadOf(project, list)
-  if (typeof deps.probeDom === 'function') return normalizeInjectedProbe(await deps.probeDom(payload), list)
-  const python = pythonPath({ stateDir: deps.stateDir })
-  if (!python) return failAllRoutes(list, '没有可用的 Python 解释器')
-  const projectId = textOf(project?.id)
-  payload.password = projectId ? (await getSecret(`project:${projectId}:password`)) || '' : ''
-  let outcome
-  try {
-    outcome = await run(python, pythonArgv(scriptPath('dom_probe.py'), []), {
-      stdin: JSON.stringify(payload), timeoutMs: PROBE_TIMEOUT_MS, signal: deps.signal ?? null,
-    })
-  } catch (error) { return failAllRoutes(list, `启动元素抓取失败：${describeError(error)}`) }
-  if (outcome.cancelled || deps.signal?.aborted === true) throw abortError()
-  if (outcome.timedOut) return failAllRoutes(list, '元素抓取超时')
-  const parsed = parseProbeOutput(outcome.stdout)
-  const stderrLine = String(outcome.stderr || '').split(/\r?\n/).map(line => line.trim()).filter(Boolean).pop()
-  if (parsed.error) return failAllRoutes(list, stderrLine ? `${parsed.error}：${stderrLine}` : parsed.error)
-  const result = parsed.value
-  if (!isPlainObject(result) || result.ok === false) return failAllRoutes(list, textOf(result?.error) || stderrLine || '元素抓取失败')
-  const probedRoutes = isPlainObject(result.routes) ? result.routes : {}
-  const loginDetail = textOf(result.loginDetail)
-  const map = new Map()
-  for (const route of list) {
-    const raw = probedRoutes[route] ?? probedRoutes[route.replace(/^\//, '')] ?? null
-    map.set(route, isPlainObject(raw)
-      ? probeEntryFrom(raw, loginDetail)
-      : { ok: false, whitelist: [], elements: {}, detail: loginDetail || '页面没有被抓取', disabledSelectors: [] })
-  }
-  return map
-}
+// 抓取实现在 probe.mjs（本文件贴着 600 行上限，R7），这里转出同名函数。
+import { probeRoutes } from './probe.mjs'
+export { probeRoutes }
+export { PROBE_TIMEOUT_MS } from './probe.mjs'
 
 // ---- 模型调用与批次处理 ----
 function replyOf(result) {
@@ -251,7 +160,11 @@ function indexReply(replyText) {
  * 一批最多 6 条：首次校验不通过时带问题清单重试一次；仍不通过保留步骤并标记 validation.ok=false。
  * 模型调用失败或回复不可用时，本批尚未产出步骤的用例不写入（不造默认步骤）。
  */
-async function runBatch({ project, route, whitelist, selectorTypes, selectorLabels, subRoutes, cases, deps, ctl, frontendUrl, disabledSelectors, allRoutes }) {
+async function runBatch({ project, routes, pages, probed, cases, deps, ctl, frontendUrl, allRoutes }) {
+  const route = Array.isArray(routes) && routes[0] ? routes[0] : '/'
+  const whitelist = Array.isArray(probed?.whitelist) ? probed.whitelist : []
+  const selectorTypes = isPlainObject(probed?.selectorTypes) ? probed.selectorTypes : {}
+  const disabledSelectors = Array.isArray(probed?.disabledSelectors) ? probed.disabledSelectors : []
   const callModel = typeof deps.callModel === 'function'
     ? deps.callModel
     : (task, prompt, opts) => defaultCallModel(task, prompt, { ctx: deps.ctx, ...opts })
@@ -270,7 +183,7 @@ async function runBatch({ project, route, whitelist, selectorTypes, selectorLabe
     ensureNotAborted(deps.signal)
     const batchCases = [...pending.values()]
     const label = batchCases.map(item => item.id).join('、')
-    const prompt = buildStepsPrompt({ route, whitelist, selectorTypes, selectorLabels, subRoutes, cases: batchCases, username: textOf(project?.target?.login?.username), issues, allRoutes })
+    const prompt = buildStepsPrompt({ route, pages, whitelist, selectorTypes, cases: batchCases, username: textOf(project?.target?.login?.username), issues, allRoutes })
     let reply
     try { reply = await callModel('review_steps', prompt, { signal: deps.signal }) } catch (error) {
       if (deps.signal?.aborted === true) throw abortError()
@@ -351,17 +264,22 @@ export async function generateStepsForProject(options = {}) {
     const missing = caseIds.filter(id => !found.has(id))
     if (missing.length > 0) { failed += missing.length; note(ctl, `以下用例不存在，已跳过：${missing.join('、')}。`) }
   }
-  const pageById = new Map((await readPages(projectId, log)).map(page => [page.id, page]))
+  const pages = await readPages(projectId, log)
+  const pageById = new Map(pages.map(page => [page.id, page]))
   const groups = new Map()
   for (const item of targets) {
-    const page = pageById.get(item.pageId)
-    const route = normalizeRoute(page?.route)
-    if (!page || !route) { failed += 1; note(ctl, `用例所在页面 ${textOf(item.pageId) || '（空）'} 不存在或没有路由，跳过用例 ${item.id}。`); continue }
-    if (!groups.has(route)) groups.set(route, [])
-    groups.get(route).push(item)
+    // 一条用例可以挂多个页面（起点 + 途经）：按页面组合分组，同一组合的用例共用一份合并白名单。
+    const pageIds = pageIdsOf(item)
+    const caseRoutes = pageIds.map(id => normalizeRoute(pageById.get(id)?.route)).filter(Boolean)
+    if (caseRoutes.length === 0) { failed += 1; note(ctl, `用例所在页面 ${textOf(item.pageId) || '（空）'} 不存在或没有路由，跳过用例 ${item.id}。`); continue }
+    if (caseRoutes.length < pageIds.length) note(ctl, `用例 ${item.id} 有 ${pageIds.length - caseRoutes.length} 个页面不存在或没有路由，只按其余页面生成。`)
+    const key = caseRoutes.join('|')
+    if (!groups.has(key)) groups.set(key, { routes: caseRoutes, cases: [] })
+    groups.get(key).cases.push(item)
   }
-  const routes = [...groups.keys()]
-  const allProjectRoutes = (await readPages(projectId, log)).map(page => normalizeRoute(page.route)).filter(Boolean); let probes = new Map()
+  const groupList = [...groups.values()]
+  const routes = [...new Set(groupList.flatMap(group => group.routes))]
+  const allProjectRoutes = pages.map(page => normalizeRoute(page.route)).filter(Boolean); let probes = new Map()
   if (routes.length > 0) {
     const probeStart = Date.now()
     notify(ctl, 0, `探测页面元素（${routes.length} 个页面）`)
@@ -372,24 +290,26 @@ export async function generateStepsForProject(options = {}) {
   let done = 0
   let wroteAny = false
   const allBatches = []
-  for (const route of routes) {
+  for (const group of groupList) {
     ensureNotAborted(signal)
-    const groupCases = groups.get(route)
-    const probed = probes.get(route) ?? { ok: false, whitelist: [], detail: '元素抓取没有返回该页面的结果' }
-    if (!probed.ok) { failed += groupCases.length; note(ctl, `页面 ${route} 元素抓取失败：${probed.detail || '原因未知'}，该页面的用例不生成步骤。`); await log.warn('review', `页面元素抓取失败：${route}`, { detail: probed.detail || '' }); continue }
-    if (!Array.isArray(probed.whitelist) || probed.whitelist.length === 0) { failed += groupCases.length; note(ctl, `页面 ${route} 没有抓取到可用元素，该页面的用例不生成步骤。`); continue }
-    for (let start = 0; start < groupCases.length; start += MAX_BATCH_SIZE) allBatches.push({ route, probed, batch: groupCases.slice(start, start + MAX_BATCH_SIZE) })
+    const groupCases = group.cases
+    const pageText = group.routes.join('、')
+    const probed = mergedProbeOf(group.routes, probes)
+    if (!probed.ok) { failed += groupCases.length; note(ctl, `页面 ${pageText} 元素抓取失败：${probed.detail || '原因未知'}，该页面的用例不生成步骤。`); await log.warn('review', `页面元素抓取失败：${pageText}`, { detail: probed.detail || '' }); continue }
+    if (!Array.isArray(probed.whitelist) || probed.whitelist.length === 0) { failed += groupCases.length; note(ctl, `页面 ${pageText} 没有抓取到可用元素，该页面的用例不生成步骤。`); continue }
+    const promptPages = promptPagesOf(group.routes, probes)
+    for (let start = 0; start < groupCases.length; start += MAX_BATCH_SIZE) allBatches.push({ routes: group.routes, pages: promptPages, probed, batch: groupCases.slice(start, start + MAX_BATCH_SIZE) })
   }
   let batchCursor = 0
   const runBatchWorker = async () => {
     while (batchCursor < allBatches.length) {
       ensureNotAborted(signal)
       const idx = batchCursor; batchCursor += 1
-      const { route, probed, batch } = allBatches[idx]
+      const { routes: batchRoutes, pages: batchPages, probed, batch } = allBatches[idx]
       const batchStart = Date.now()
       note(ctl, `[批次 ${idx + 1}/${allBatches.length}] 正在为 ${batch.map(i => i.id).join('、')} 生成执行步骤...`)
       const result = await runBatch({
-        project, route, whitelist: probed.whitelist, selectorTypes: probed.selectorTypes, selectorLabels: probed.selectorLabels, subRoutes: probed.subRoutes, ctl, frontendUrl: textOf(project.target?.frontendUrl), disabledSelectors: probed.disabledSelectors, allRoutes: allProjectRoutes.length > 0 ? allProjectRoutes : routes,
+        project, routes: batchRoutes, pages: batchPages, probed, ctl, frontendUrl: textOf(project.target?.frontendUrl), allRoutes: allProjectRoutes.length > 0 ? allProjectRoutes : batchRoutes,
         cases: batch.map(item => ({ id: item.id, title: item.title, steps: item.steps, expected: item.expected, negative: item.negative === true })),
         deps: { ...deps, signal },
       })
@@ -421,15 +341,14 @@ async function caseRouteOf(projectId, caseId, log) {
   const casesFile = await readCasesFile(projectId, log)
   const caseItem = (Array.isArray(casesFile?.cases) ? casesFile.cases.filter(isPlainObject) : []).find(item => item.id === caseId)
   if (!caseItem) throw notFound(`用例不存在：${caseId}。`, '请刷新用例列表后重试。')
-  const page = (await readPages(projectId, log)).find(item => item.id === caseItem.pageId)
-  const route = normalizeRoute(page?.route)
-  if (!route) throw badInput('用例所在页面没有路由，无法校验执行步骤。', '请重新扫描页面后再试。')
-  return { caseItem, route, casesVersion: casesVersionOf(casesFile) }
+  const pages = await readPages(projectId, log)
+  const routes = pageIdsOf(caseItem).map(id => normalizeRoute(pages.find(page => page.id === id)?.route)).filter(Boolean)
+  if (routes.length === 0) throw badInput('用例所在页面没有路由，无法校验执行步骤。', '请重新扫描页面后再试。')
+  return { caseItem, route: routes[0], routes, casesVersion: casesVersionOf(casesFile) }
 }
-async function whitelistOfRoute(project, route, deps) {
-  const probed = (await probeRoutes({ project, routes: [route], deps })).get(route)
-  if (!probed || !probed.ok) return { ok: false, whitelist: [], selectorTypes: {}, disabledSelectors: [], detail: probed?.detail || '元素抓取没有返回该页面的结果' }
-  return probed
+/** 抓取用例涉及的所有页面并合并白名单；单页时合并结果就是该页的探测结果。 */
+async function whitelistOfRoute(project, routeOrRoutes, deps) {
+  return mergedProbeOf(Array.isArray(routeOrRoutes) ? routeOrRoutes : [routeOrRoutes], await probeRoutes({ project, routes: Array.isArray(routeOrRoutes) ? routeOrRoutes : [routeOrRoutes], deps }))
 }
 /** 手动修改执行步骤：重新校验后写入，返回 { validation }。 */
 export async function updateCaseSteps(options = {}) {
@@ -443,11 +362,11 @@ export async function updateCaseSteps(options = {}) {
   if (!steps) throw badInput('执行步骤必须是数组。', '请检查步骤内容后重试。')
   const project = await getProject(projectId)
   if (!project) throw notFound()
-  const { route, casesVersion } = await caseRouteOf(projectId, caseId, log)
-  const probed = await whitelistOfRoute(project, route, deps)
+  const { routes, casesVersion } = await caseRouteOf(projectId, caseId, log)
+  const probed = await whitelistOfRoute(project, routes, deps)
   const validation = probed.ok
-    ? validateSteps(steps, { whitelist: probed.whitelist, selectorTypes: probed.selectorTypes, route, frontendUrl: textOf(project.target?.frontendUrl), disabledSelectors: probed.disabledSelectors })
-    : { ok: false, issues: [`页面 ${route} 元素抓取失败：${probed.detail}，无法确认选择器是否存在。`] }
+    ? validateSteps(steps, { whitelist: probed.whitelist, selectorTypes: probed.selectorTypes, route: routes[0], frontendUrl: textOf(project.target?.frontendUrl), disabledSelectors: probed.disabledSelectors })
+    : { ok: false, issues: [`页面 ${routes.join('、')} 元素抓取失败：${probed.detail}，无法确认选择器是否存在。`] }
   await updateJson(await stepsFileOf(projectId), null, current => {
     const base = normalizeStepsFile(current, casesVersion)
     const previous = isPlainObject(base.items[caseId]) ? base.items[caseId] : {}
@@ -477,7 +396,7 @@ export async function aiFixCaseSteps(options = {}) {
   const failedIndex = runSteps.findIndex(step => step.status === 'failed')
   if (failedIndex < 0) throw badInput('运行记录里没有失败的步骤。', '请刷新评审记录后重试。')
   const failedRunStep = runSteps[failedIndex]
-  const { caseItem, route, casesVersion } = await caseRouteOf(projectId, caseId, log)
+  const { caseItem, routes, casesVersion } = await caseRouteOf(projectId, caseId, log)
   const stepsFile = normalizeStepsFile(await readJson(await stepsFileOf(projectId), null, { log }), casesVersion)
   const item = isPlainObject(stepsFile.items[caseId]) ? stepsFile.items[caseId] : null
   if (!item || !Array.isArray(item.steps) || item.steps.length === 0) throw badInput('该用例还没有可修复的执行步骤。', '请先生成执行步骤。')
@@ -488,9 +407,9 @@ export async function aiFixCaseSteps(options = {}) {
     index, op: textOf(original?.op) || textOf(failedRunStep.op), selector: textOf(original?.selector), label: textOf(original?.label) || textOf(failedRunStep.label),
   }
   const errorText = textOf(result.error) || textOf(failedRunStep.error) || '（没有错误信息）'
-  const probed = await whitelistOfRoute(project, route, deps)
-  if (!probed.ok) throw new AppError('TARGET_UNREACHABLE', `页面 ${route} 元素抓取失败：${probed.detail}，暂时不能修复步骤。`, '请确认被测系统可以正常打开后重试。')
-  if (probed.whitelist.length === 0) throw new AppError('TARGET_UNREACHABLE', `页面 ${route} 没有抓取到可用元素，暂时不能修复步骤。`, '请确认页面已经加载出可操作的元素后重试。')
+  const probed = await whitelistOfRoute(project, routes, deps)
+  if (!probed.ok) throw new AppError('TARGET_UNREACHABLE', `页面 ${routes.join('、')} 元素抓取失败：${probed.detail}，暂时不能修复步骤。`, '请确认被测系统可以正常打开后重试。')
+  if (probed.whitelist.length === 0) throw new AppError('TARGET_UNREACHABLE', `页面 ${routes.join('、')} 没有抓取到可用元素，暂时不能修复步骤。`, '请确认页面已经加载出可操作的元素后重试。')
   const callModel = typeof deps.callModel === 'function'
     ? deps.callModel
     : (task, prompt, opts) => defaultCallModel(task, prompt, { ctx: deps.ctx, ...opts })
@@ -515,7 +434,7 @@ export async function aiFixCaseSteps(options = {}) {
   } else if (textOf(suggestionRaw.verdict) === 'steps_fixed') {
     const fixed = hardenSemanticExecSteps(suggestionRaw.steps).steps
     if (!Array.isArray(fixed) || fixed.length === 0) throw new AppError('MODEL_UNAVAILABLE', '模型没有返回修复后的执行步骤。', '请稍后重试。')
-    const validation = validateSteps(fixed, { whitelist: probed.whitelist, selectorTypes: probed.selectorTypes, route, frontendUrl: textOf(project.target?.frontendUrl), disabledSelectors: probed.disabledSelectors })
+    const validation = validateSteps(fixed, { whitelist: probed.whitelist, selectorTypes: probed.selectorTypes, route: routes[0], frontendUrl: textOf(project.target?.frontendUrl), disabledSelectors: probed.disabledSelectors })
     const changes = Array.isArray(suggestionRaw.changes) ? suggestionRaw.changes.map(item => textOf(item)).filter(Boolean) : []
     suggestion = { verdict: 'steps_fixed', steps: fixed, changes, validation, at, runId }
   } else {
