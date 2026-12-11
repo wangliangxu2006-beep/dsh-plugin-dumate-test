@@ -412,10 +412,17 @@ export async function aiFixCaseSteps(options = {}) {
   const probed = await whitelistOfRoute(project, routes, deps)
   if (!probed.ok) throw new AppError('TARGET_UNREACHABLE', `页面 ${routes.join('、')} 元素抓取失败：${probed.detail}，暂时不能修复步骤。`, '请确认被测系统可以正常打开后重试。')
   if (probed.whitelist.length === 0) throw new AppError('TARGET_UNREACHABLE', `页面 ${routes.join('、')} 没有抓取到可用元素，暂时不能修复步骤。`, '请确认页面已经加载出可操作的元素后重试。')
+  // 本轮执行成功过的选择器是“确实存在”的硬证据：探测可能只看到页面的另一种变体（登录态/匿名态），
+  // 不能拿一次快照把真实元素判成不存在，否则 AI 修复会被假阳性卡住。
+  const executedSelectors = runSteps
+    .filter(step => step.status === 'ok' || step.status === 'relaxed')
+    .map(step => textOf(item.steps[Number(step.index) - 1]?.selector))
+    .filter(Boolean)
+  const whitelist = [...new Set([...probed.whitelist, ...executedSelectors])]
   const callModel = typeof deps.callModel === 'function'
     ? deps.callModel
     : (task, prompt, opts) => defaultCallModel(task, prompt, { ctx: deps.ctx, ...opts })
-  const prompt = buildAiFixPrompt({ caseTitle: caseItem.title, expected: caseItem.expected, steps: item.steps, failedStep, error: errorText, whitelist: probed.whitelist, selectorTypes: probed.selectorTypes, selectorLabels: probed.selectorLabels, selectorOptions: probed.selectorOptions })
+  const prompt = buildAiFixPrompt({ caseTitle: caseItem.title, expected: caseItem.expected, steps: item.steps, failedStep, error: errorText, whitelist, selectorTypes: probed.selectorTypes, selectorLabels: probed.selectorLabels, selectorOptions: probed.selectorOptions })
   let reply
   try { reply = await callModel('review_steps', prompt, { signal }) } catch (error) {
     if (signal?.aborted === true) throw abortError('AI 修复执行步骤已取消。')
@@ -436,7 +443,7 @@ export async function aiFixCaseSteps(options = {}) {
   } else if (textOf(suggestionRaw.verdict) === 'steps_fixed') {
     const fixed = hardenSemanticExecSteps(suggestionRaw.steps).steps
     if (!Array.isArray(fixed) || fixed.length === 0) throw new AppError('MODEL_UNAVAILABLE', '模型没有返回修复后的执行步骤。', '请稍后重试。')
-    const validation = validateSteps(fixed, { whitelist: probed.whitelist, selectorTypes: probed.selectorTypes, selectorOptions: probed.selectorOptions, route: routes[0], frontendUrl: textOf(project.target?.frontendUrl), disabledSelectors: probed.disabledSelectors })
+    const validation = validateSteps(fixed, { whitelist, selectorTypes: probed.selectorTypes, selectorOptions: probed.selectorOptions, route: routes[0], frontendUrl: textOf(project.target?.frontendUrl), disabledSelectors: probed.disabledSelectors })
     const changes = Array.isArray(suggestionRaw.changes) ? suggestionRaw.changes.map(item => textOf(item)).filter(Boolean) : []
     suggestion = { verdict: 'steps_fixed', steps: fixed, changes, validation, at, runId }
   } else {
