@@ -5,6 +5,7 @@ import { log as defaultLog } from '../log.mjs'
 import { projectFile } from '../paths.mjs'
 import { readJson, writeJson } from '../store/json-file.mjs'
 import { currentMode, modeFile } from '../store/mode-paths.mjs'
+import { draftRequirements, extractText } from './prd-doc.mjs'
 
 const SCHEMA_VERSION = 1
 /** 单项目最多保留的验收标准条数。 */
@@ -81,6 +82,23 @@ export function requirementsHandlers(deps = {}) {
       params: { projectId: { type: 'string', min: 1, max: 32 } },
       async handler({ projectId }) {
         return await readRequirements(projectId, { log })
+      },
+    },
+    // 上传 docx/md/txt 直接出草稿：解析在服务端做，返回后人工确认再 save 落盘。
+    'requirements.importDoc': {
+      kind: 'sync',
+      params: {
+        projectId: { type: 'string', min: 1, max: 32 },
+        fileName: { type: 'string', min: 1, max: 200 },
+        contentBase64: { type: 'string', min: 1, max: 12000000 },
+      },
+      async handler({ projectId, fileName, contentBase64 }) {
+        const buffer = Buffer.from(String(contentBase64), 'base64')
+        if (buffer.length === 0) throw badInput('文件内容是空的。', '请重新选择文件后重试。')
+        if (buffer.length > 8 * 1024 * 1024) throw badInput('文件超过 8MB。', '请拆分需求文档后重试。')
+        const text = extractText(buffer, fileName)
+        if (!text.trim()) throw badInput('这个文件里没有可读正文。', '请确认文档不是扫描图片，或直接粘贴正文。')
+        return draftRequirements(text, fileName)
       },
     },
     'requirements.save': {
