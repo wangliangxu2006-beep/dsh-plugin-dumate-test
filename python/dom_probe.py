@@ -320,6 +320,18 @@ def _collect_page_elements(page, timeout_ms=3000):
     except Exception:
         pass
     page.wait_for_timeout(350)
+    # SPA 的表单是分片渲染的：只等 networkidle 仍可能抓到“半张表单”（例如有下拉框、没有姓名/邮箱），
+    # 后续校验就会把真实存在的选择器判成不存在。等控件数量连续两次不变再抓。
+    try:
+        last = -1
+        for _ in range(8):
+            count = page.evaluate("() => document.querySelectorAll('input,select,textarea,button').length")
+            if count == last:
+                break
+            last = count
+            page.wait_for_timeout(250)
+    except Exception:
+        pass
     try:
         return page.evaluate(COLLECT_JS) or {}, ""
     except Exception as exc:
