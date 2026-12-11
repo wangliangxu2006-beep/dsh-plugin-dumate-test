@@ -3,6 +3,7 @@
 import { AppError } from '../errors.mjs'
 import { log as defaultLog } from '../log.mjs'
 import { parseJsonReply } from '../models/call.mjs'
+import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import { projectFile } from '../paths.mjs'
@@ -237,6 +238,19 @@ async function runBatch({ project, routes, pages, probed, cases, deps, ctl, fron
   for (const id of pending.keys()) failedIds.add(id)
   return { records, failedIds }
 }
+/** 最近一次运行里该用例的结果：手动保存时用它做“这些选择器真的跑过”的证据。 */
+async function latestRunResultOf(projectId, caseId, log) {
+  const dir = join(modeDir(projectId, 'review', await currentMode(projectId)), 'runs')
+  let entries
+  try { entries = await readdir(dir, { withFileTypes: true }) } catch (error) { return null }
+  const names = entries.filter(entry => entry.isDirectory()).map(entry => entry.name).sort().reverse().slice(0, 5)
+  for (const name of names) {
+    const run = await readJson(join(dir, name, 'run.json'), null, { log })
+    const result = isPlainObject(run?.results) ? run.results[caseId] : null
+    if (isPlainObject(result)) return result
+  }
+  return null
+}
 async function readRunResult(projectId, runId, caseId, log) {
   if (!/^[A-Za-z0-9_.-]{1,80}$/.test(runId)) throw notFound('运行记录不存在。', '请刷新评审记录后重试。')
   const run = await readJson(join(modeDir(projectId, 'review', await currentMode(projectId)), 'runs', runId, 'run.json'), null, { log })
@@ -366,8 +380,15 @@ export async function updateCaseSteps(options = {}) {
   if (!project) throw notFound()
   const { routes, casesVersion } = await caseRouteOf(projectId, caseId, log)
   const probed = await whitelistOfRoute(project, routes, deps)
+  // 探测可能落到页面的另一种变体（登录态/匿名态），这里同样把“最近一次运行里跑成功的选择器”算进白名单。
+  const latest = await latestRunResultOf(projectId, caseId, log)
+  const executedSelectors = (Array.isArray(latest?.steps) ? latest.steps : [])
+    .filter(step => step.status === 'ok' || step.status === 'relaxed')
+    .map(step => textOf((steps.find(item => isPlainObject(item) && textOf(item.label) === textOf(step.label)) || {}).selector))
+    .filter(Boolean)
+  const whitelist = [...new Set([...probed.whitelist, ...executedSelectors])]
   const validation = probed.ok
-    ? validateSteps(steps, { whitelist: probed.whitelist, selectorTypes: probed.selectorTypes, selectorOptions: probed.selectorOptions, route: routes[0], frontendUrl: textOf(project.target?.frontendUrl), disabledSelectors: probed.disabledSelectors })
+    ? validateSteps(steps, { whitelist, selectorTypes: probed.selectorTypes, selectorOptions: probed.selectorOptions, route: routes[0], frontendUrl: textOf(project.target?.frontendUrl), disabledSelectors: probed.disabledSelectors })
     : { ok: false, issues: [`页面 ${routes.join('、')} 元素抓取失败：${probed.detail}，无法确认选择器是否存在。`] }
   await updateJson(await stepsFileOf(projectId), null, current => {
     const base = normalizeStepsFile(current, casesVersion)
