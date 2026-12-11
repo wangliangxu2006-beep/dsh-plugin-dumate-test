@@ -4,6 +4,7 @@ import { AppError } from '../errors.mjs'
 import { log as defaultLog } from '../log.mjs'
 import { projectFile } from '../paths.mjs'
 import { readJson, writeJson } from '../store/json-file.mjs'
+import { currentMode, modeFile } from '../store/mode-paths.mjs'
 
 const SCHEMA_VERSION = 1
 /** 单项目最多保留的验收标准条数。 */
@@ -21,8 +22,9 @@ function isPlainObject(value) {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 }
 
-function fileOf(projectId) {
-  return projectFile(projectId, 'design', 'requirements.json')
+// 需求（PRD 与验收标准）按模式分开：源码模式 design/requirements.json，PRD 模式 design/prd/requirements.json。
+async function fileOf(projectId) {
+  return modeFile(projectId, 'design', 'requirements.json', await currentMode(projectId))
 }
 
 /** 规范化需求文件：去空、去重、补编号，勾选默认保留。 */
@@ -53,7 +55,7 @@ export function normalizeRequirements(raw) {
 
 export async function readRequirements(projectId, options = {}) {
   const log = options.log ?? defaultLog
-  const raw = await readJson(fileOf(projectId), null, { log })
+  const raw = await readJson(await fileOf(projectId), null, { log })
   return normalizeRequirements(raw)
 }
 
@@ -61,7 +63,7 @@ export async function saveRequirements(projectId, input, options = {}) {
   const log = options.log ?? defaultLog
   if (!isPlainObject(input)) throw badInput('缺少需求内容。', '请重新导入或粘贴后再保存。')
   const next = normalizeRequirements({ ...input, updatedAt: new Date().toISOString() })
-  await writeJson(fileOf(projectId), next, { log })
+  await writeJson(await fileOf(projectId), next, { log })
   return next
 }
 

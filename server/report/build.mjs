@@ -9,6 +9,7 @@ import { AppError } from '../errors.mjs'
 import { evaluate, readLatestApitestRun } from '../gate.mjs'
 import { log as defaultLog } from '../log.mjs'
 import { projectFile } from '../paths.mjs'
+import { reportDirOf, reportsDirOf } from '../store/mode-paths.mjs'
 import { getRun } from '../review/run.mjs'
 import { summarizeWithManual } from '../review/verdict.mjs'
 import { readJson, writeJson } from '../store/json-file.mjs'
@@ -71,11 +72,11 @@ function formatUtcStamp(date) {
   return `${day}T${pad2(date.getUTCHours())}${pad2(date.getUTCMinutes())}${pad2(date.getUTCSeconds())}`
 }
 
-function newReportId(projectId, date) {
+async function newReportId(projectId, date) {
   const stamp = formatUtcStamp(date)
   for (let attempt = 0; attempt < 50; attempt += 1) {
     const id = `rp_${stamp}_${randomBytes(2).toString('hex')}`
-    if (!existsSync(projectFile(projectId, 'reports', id))) return id
+    if (!existsSync(join(await reportsDirOf(projectId), id))) return id
   }
   throw new AppError('INTERNAL', '无法生成报告编号。', '请重试；如果反复出现，请把日志文件提供给开发者。')
 }
@@ -409,7 +410,7 @@ export async function buildReport({ projectId, runId, withAi = false, deps = {} 
   }
 
   const date = nowDateOf(context)
-  const reportId = newReportId(projectId, date)
+  const reportId = await newReportId(projectId, date)
   const requirementCoverage = await requirementCoverageOf(projectId, casesFile?.cases, { log })
   const basis = await readBasis(projectId, { log })
   const report = {
@@ -445,7 +446,7 @@ export async function buildReport({ projectId, runId, withAi = false, deps = {} 
   }
   if (aiError) report.aiError = aiError
 
-  const reportDir = projectFile(projectId, 'reports', reportId)
+  const reportDir = await reportDirOf(projectId, reportId)
   await mkdir(reportDir, { recursive: true })
   await writeJson(join(reportDir, 'report.json'), report, { log })
   const evidence = await collectInlineEvidence(projectId, report.run.id, {
@@ -483,7 +484,7 @@ export function readReportSummary(report, fallbackId = '') {
 /** 列出项目下全部报告，按 generatedAt 倒序（同一时间按编号倒序）。 */
 export async function listReports(projectId, options = {}) {
   const log = options.log ?? defaultLog
-  const dir = projectFile(projectId, 'reports')
+  const dir = await reportsDirOf(projectId)
   let entries
   try {
     entries = await readdir(dir, { withFileTypes: true })
@@ -512,7 +513,7 @@ export async function getReport(projectId, reportId, options = {}) {
   if (!REPORT_ID_PATTERN.test(id)) {
     throw notFound('报告不存在。', '请刷新报告列表后重试。')
   }
-  const report = await readJson(projectFile(projectId, 'reports', id, 'report.json'), null, { log })
+  const report = await readJson(join(await reportDirOf(projectId, id), 'report.json'), null, { log })
   if (!isPlainObject(report)) {
     throw notFound('报告不存在。', '请先完成一次报告生成，或刷新报告列表后重试。')
   }

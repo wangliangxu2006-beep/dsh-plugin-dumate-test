@@ -14,6 +14,7 @@ import { getProject } from '../store/projects.mjs'
 import { buildCaseDeepPrompt, buildCaseFastPrompt } from './prompts.mjs'
 import { checkedAcsOf } from './requirements.mjs'
 import { casesFileNameOf, readBasis } from '../store/basis.mjs'
+import { currentMode, modeFile, readModeJson } from '../store/mode-paths.mjs'
 
 // 解析实现已迁到 models/call.mjs；这里保留同名导出，供原有用例复用（单一实现）。
 export { parseJsonReply }
@@ -252,7 +253,7 @@ function normalizeCasesFile(raw) {
 }
 
 async function readPages(projectId, log) {
-  const value = await readJson(projectFile(projectId, 'design', 'pages.json'), null, { log })
+  const value = (await readModeJson(projectId, 'design', 'pages.json', await currentMode(projectId), null, { log })).data
   return Array.isArray(value?.pages) ? value.pages : []
 }
 async function readTemplateHeaders(projectId, log) {
@@ -372,8 +373,8 @@ export async function generateCases(options = {}) {
   const acs = await checkedAcsOf(projectId, { log })
   // 两套用例分开存：源码模式写 cases.json，PRD 模式写 cases.prd.json。
   const basis = await readBasis(projectId, { log })
-  const casesFileName = casesFileNameOf(basis.mode)
-  const casesFile = projectFile(projectId, 'design', casesFileName)
+  // 按模式落盘：code 仍是 design/cases.json，prd 是 design/prd/cases.json。
+  const casesFile = modeFile(projectId, 'design', 'cases.json', basis.mode)
   let failed = 0
   let done = 0
   let wroteAny = false
@@ -472,7 +473,7 @@ export async function generateCases(options = {}) {
       wroteAny = true
       done += 1
       const sec = ((Date.now() - startedMs) / 1000).toFixed(1)
-      if (ctl && typeof ctl.setResultRef === 'function') ctl.setResultRef('design/' + casesFileName)
+      if (ctl && typeof ctl.setResultRef === 'function') ctl.setResultRef(basis.mode === 'prd' ? 'design/prd/cases.json' : 'design/cases.json')
       note(ctl, `[${done}/${selected.length}] 页面「${page.name}」完成，${overwrite ? '更新' : '追加'} ${normalized.length} 条用例（${sec} 秒）。`)
       notify(ctl, done, page.name)
     }

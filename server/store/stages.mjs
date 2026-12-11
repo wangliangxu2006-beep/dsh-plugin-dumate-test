@@ -8,6 +8,7 @@ import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { AppError } from '../errors.mjs'
 import { log as defaultLog } from '../log.mjs'
 import { projectFile } from '../paths.mjs'
+import { currentMode, modeDir, modeFile, reportsDirOf } from './mode-paths.mjs'
 import { readJson, writeJson } from './json-file.mjs'
 
 /** project.json 的数据版本号，用于写入 pages/cases 时补齐顶部字段 */
@@ -251,7 +252,8 @@ async function latestApitestRun(projectId) {
 
 /** 列出 review/runs 下最新的运行记录；每个运行一个目录，目录内有 run.json。 */
 async function latestReviewRun(projectId) {
-  const dir = projectFile(projectId, 'review', 'runs')
+  const mode = await currentMode(projectId)
+  const dir = join(modeDir(projectId, 'review', mode), 'runs')
   const entries = await listEntries(dir)
   const runDirs = entries
     .filter(entry => entry.isDirectory())
@@ -267,7 +269,7 @@ async function latestReviewRun(projectId) {
 
 /** 读取 reports 下全部 report.json，按 reportId 升序返回。 */
 async function listReports(projectId) {
-  const dir = projectFile(projectId, 'reports')
+  const dir = await reportsDirOf(projectId)
   const entries = await listEntries(dir)
   const reports = []
   for (const entry of entries.filter(item => item.isDirectory()).sort((a, b) => (a.name < b.name ? -1 : 1))) {
@@ -285,8 +287,8 @@ export async function getProjectData(projectId) {
   const { casesFileNameOf, readBasis } = await import('./basis.mjs')
   const basis = await readBasis(projectId, {})
   const [pages, cases, catalog, apitest, review, reports] = await Promise.all([
-    readOptionalJson(projectFile(projectId, 'design', 'pages.json')),
-    readOptionalJson(projectFile(projectId, 'design', casesFileNameOf(basis.mode))),
+    readOptionalJson(await modeFile(projectId, 'design', 'pages.json', basis.mode)),
+    readOptionalJson(await modeFile(projectId, 'design', 'cases.json', basis.mode)),
     readOptionalJson(projectFile(projectId, 'apitest', 'catalog.json')),
     latestApitestRun(projectId),
     latestReviewRun(projectId),

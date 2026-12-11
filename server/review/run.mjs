@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import { AppError } from '../errors.mjs'
 import { log as defaultLog } from '../log.mjs'
 import { projectFile } from '../paths.mjs'
+import { currentMode, modeDir } from '../store/mode-paths.mjs'
 import { readJson, updateJson, writeJson } from '../store/json-file.mjs'
 import { appendHistory, getProject } from '../store/projects.mjs'
 import { taskQueue as defaultTaskQueue } from '../tasks/queue.mjs'
@@ -35,7 +36,6 @@ export const CANCELLED_ERROR = '任务已取消，未执行'
 /** 服务重启恢复时的统一文案 */
 export const RECOVERED_ERROR = '服务重启，本条未执行'
 /** run.json 的顶层目录（相对项目目录） */
-const RUNS_DIR_PARTS = ['review', 'runs']
 const STATUS_LABELS = Object.freeze({
   passed: '通过',
   conditional: '有条件通过',
@@ -88,20 +88,21 @@ function formatUtcStamp(date) {
   return `${day}T${pad2(date.getUTCHours())}${pad2(date.getUTCMinutes())}${pad2(date.getUTCSeconds())}`
 }
 
-function runDirOf(projectId, runId) {
-  return projectFile(projectId, ...RUNS_DIR_PARTS, runId)
+// 运行目录按模式分流：PRD 模式的运行记录在 review/prd/runs/，与源码模式互不可见。
+async function runDirOf(projectId, runId) {
+  return join(modeDir(projectId, 'review', await currentMode(projectId)), 'runs', runId)
 }
 
-function runFileOf(projectId, runId) {
-  return join(runDirOf(projectId, runId), 'run.json')
+async function runFileOf(projectId, runId) {
+  return join(await runDirOf(projectId, runId), 'run.json')
 }
 
 /** 生成不与磁盘已有目录冲突的运行编号。 */
-function newRunId(projectId, date) {
+async function newRunId(projectId, date) {
   const stamp = formatUtcStamp(date)
   for (let attempt = 0; attempt < 50; attempt += 1) {
     const id = `r_${stamp}_${randomBytes(2).toString('hex')}`
-    if (!existsSync(runDirOf(projectId, id))) return id
+    if (!existsSync(await runDirOf(projectId, id))) return id
   }
   throw new AppError('INTERNAL', '无法生成评审运行编号。', '请重试；如果反复出现，请把日志文件提供给开发者。')
 }
@@ -173,7 +174,7 @@ async function loadSettings(deps) {
 
 /** 读取全部运行记录，用于“默认最近一次”。 */
 async function listRunRecords(projectId, log) {
-  const dir = projectFile(projectId, ...RUNS_DIR_PARTS)
+  const dir = join(modeDir(projectId, 'review', await currentMode(projectId)), 'runs')
   let entries
   try {
     entries = await readdir(dir, { withFileTypes: true })
@@ -222,8 +223,8 @@ export async function runReview({ projectId, caseIds, deps, ctl } = {}) {
   const recorder = typeof runDeps.recorder === 'function' ? runDeps.recorder : runRecorderProcess
 
   const startedAt = nowIsoOf(runDeps)
-  const runId = newRunId(projectId, new Date(startedAt))
-  const runDir = runDirOf(projectId, runId)
+  const runId = await newRunId(projectId, new Date(startedAt))
+  const runDir = await runDirOf(projectId, runId)
   const runFile = join(runDir, 'run.json')
   const targetIds = [...includedCaseIds]
   const targetSet = new Set(targetIds)
@@ -246,7 +247,7 @@ export async function runReview({ projectId, caseIds, deps, ctl } = {}) {
     if (targetSet.has(item.id)) continue
     if (item.included === true && prevResults && isPlainObject(prevResults[item.id])) {
       results[item.id] = prevResults[item.id]
-      const srcEv = prevRunId ? join(runDirOf(projectId, prevRunId), 'evidence', item.id) : ''
+      const srcEv = prevRunId ? join(await runDirOf(projectId, prevRunId), 'evidence', item.id) : ''
       if (srcEv && existsSync(srcEv)) {
         try { await cp(srcEv, join(runDir, 'evidence', item.id), { recursive: true, force: true }) } catch (err) { await log.debug('review', `复制继承证据失败：${describeError(err)}`) }
       }
@@ -410,7 +411,7 @@ export async function getRun(projectId, runId, options = {}) {
   if (runId !== undefined && runId !== null && runId !== '') {
     const id = textOf(runId)
     if (!RUN_ID_PATTERN.test(id)) throw notFound('运行记录不存在。', '请刷新评审记录后重试。')
-    const record = await readJson(runFileOf(projectId, id), null, { log })
+    const record = await readJson(await runFileOf(projectId, id), null, { log })
     if (!isPlainObject(record)) throw notFound('运行记录不存在。', '请先完成一次评审后再查看。')
     return record
   }
@@ -445,7 +446,7 @@ export async function setManualVerdict({ projectId, runId, caseId, status, reaso
   }
   if (!(await getProject(projectId))) throw notFound()
 
-  const updated = await updateJson(runFileOf(projectId, id), null, current => {
+  const updated = await updateJson(await runFileOf(projectId, id), null, current => {
     if (!isPlainObject(current)) throw notFound('运行记录不存在。', '请先完成一次评审后再改判。')
     const results = isPlainObject(current.results) ? current.results : {}
     const result = results[targetCaseId]
@@ -484,7 +485,7 @@ async function recoverRun(task) {
     await defaultLog.warn('review', '重启恢复时运行编号不合法，跳过', { taskId: textOf(task?.id), runId })
     return
   }
-  const runFile = runFileOf(projectId, runId)
+  const runFile = await runFileOf(projectId, runId)
   const exists = await readJson(runFile, null, { log: defaultLog })
   if (!isPlainObject(exists)) {
     await defaultLog.warn('review', '重启恢复时找不到运行记录，跳过', { runId })
