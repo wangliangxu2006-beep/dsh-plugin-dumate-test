@@ -219,8 +219,10 @@ function CaseEditorDrawer(props) {
     ? (ORIGIN_LABELS[caseItem.origin] || caseItem.origin || "未知")
     : "手动";
   const generatedAt = caseItem && caseItem.originDetail ? caseItem.originDetail.at : "";
+  // 模型生成的用例补上具体模型名；没记录就不写，不猜。
+  const originModel = caseItem ? caseOriginModelOf(caseItem) : "";
   const originText = caseItem
-    ? `来源：${originLabel}${generatedAt ? ` · 生成于 ${formatTime(generatedAt)}` : ""}${caseItem.edited ? " · 已编辑" : ""}`
+    ? `来源：${originLabel}${originModel ? `（${originModel}）` : ""}${generatedAt ? ` · 生成于 ${formatTime(generatedAt)}` : ""}${caseItem.edited ? " · 已编辑" : ""}`
     : "来源：手动新增，保存后记为手动";
 
   const footer = h(Fragment, null,

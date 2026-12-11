@@ -716,3 +716,16 @@ test('覆盖率界面：需求面板调 design.coverage 并列出未覆盖 AC', 
   assert.ok(req.includes('design.coverage.refresh'), '要有刷新入口')
   assert.ok(req.includes('casesWithoutAc'), '没有挂 AC 的用例也要说出来')
 })
+
+test('来源列显示具体模型名：只读 originDetail.model，规则模板文案不变', () => {
+  const origin = source('32a-case-origin.js')
+  assert.ok(origin.includes('caseOriginModelOf'), '要读取 originDetail.model')
+  assert.ok(origin.includes('" · " + model'), '模型名要显示在来源列')
+  assert.ok(origin.includes('规则模板，未经模型分析'), '规则模板文案不能改')
+  const cases = source('32-design-cases.js')
+  assert.equal(cases.includes('function caseOriginCell'), false, 'caseOriginCell 已搬到 32a')
+  const editor = source('33-case-editor.js')
+  assert.ok(editor.includes('caseOriginModelOf(caseItem)'), '编辑器也要显示模型名')
+  const files = readManifest().files
+  assert.ok(files.indexOf('32a-case-origin.js') > files.indexOf('32-design-cases.js'), '32a 排在 32 之后')
+})

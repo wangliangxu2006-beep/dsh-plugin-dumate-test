@@ -21,14 +21,6 @@ function pageNameOf(pages, pageId) {
   return page.name || page.route || page.id;
 }
 
-function caseOriginCell(item) {
-  const label = ORIGIN_LABELS[item.origin] || item.origin || "—";
-  if (item.origin !== "rule") return label;
-  return h("span", { title: "规则模板，未经模型分析" },
-    label,
-    h("span", { className: "zc-muted" }, "，未经模型分析"));
-}
-
 function filterCases(cases, filters) {
   const query = String(filters.query || "").trim().toLowerCase();
   return (cases || []).filter(item => {
@@ -336,7 +328,7 @@ function CasesPanel(props) {
     { key: "title", title: "标题", render: item => h("span", { title: item.title }, item.title || "—") },
     { key: "page", title: "页面", width: 96, render: item => pageNameOf(pages, item.pageId) },
     { key: "priority", title: "优先级", width: 68 },
-    { key: "origin", title: "来源", width: 108, render: item => caseOriginCell(item) },
+    { key: "origin", title: "来源", width: 132, render: item => caseOriginCell(item) },
     {
       key: "included",
       title: "纳入",
