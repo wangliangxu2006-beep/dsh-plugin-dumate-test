@@ -5116,7 +5116,8 @@ window.__ModuleLoader__.load({
 
     /** 高级选项：门禁、用例模式、超时与自动登录；开场动作收在最后，默认折叠。 */
     function ConfigAdvancedSection(props) {
-      const { values, update } = props || {};
+      // numberField / radioGroup 是 ConfigPage 里的局部渲染函数（依赖 errors 与 update），必须由调用方传进来。
+      const { values, update, numberField, radioGroup } = props || {};
       return h("details", { className: "zc-details", "data-zc-id": "cfg.advancedSection" },
         h("summary", { className: "zc-details__summary" }, "高级选项（门禁、用例模式与超时策略）"),
         h("div", { className: "zc-stack" },
@@ -5532,7 +5533,7 @@ window.__ModuleLoader__.load({
               ...connectionRows(checkResult, initial),
               checkError ? h(ErrorBox, { key: "check-error", error: checkError }) : null),
             h(ConfigLoginSection, { values, update }),
-            h(ConfigAdvancedSection, { values, update })),
+            h(ConfigAdvancedSection, { values, update, numberField, radioGroup })),
         pickerOpen ? h(DirectoryPickerDialog, {
           open: true, initialPath: values.sourcePath, onClose: () => setPickerOpen(false),
           onPick: path => { setPickerOpen(false); update({ sourcePath: path, sourceKind: "dir" }); },
