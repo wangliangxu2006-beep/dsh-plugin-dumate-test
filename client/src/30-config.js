@@ -391,7 +391,7 @@ function ProjectForm({ initial, mode, onSubmit, onCancel, formRef, ctx, onTestCo
           ...connectionRows(checkResult, initial),
           checkError ? h(ErrorBox, { key: "check-error", error: checkError }) : null),
         h(ConfigLoginSection, { values, update }),
-        h(ConfigAdvancedSection, { values, update })),
+        h(ConfigAdvancedSection, { values, update, numberField, radioGroup })),
     pickerOpen ? h(DirectoryPickerDialog, {
       open: true, initialPath: values.sourcePath, onClose: () => setPickerOpen(false),
       onPick: path => { setPickerOpen(false); update({ sourcePath: path, sourceKind: "dir" }); },

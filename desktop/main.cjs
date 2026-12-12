@@ -85,6 +85,13 @@ async function createWindow(port) {
     show: false,
     webPreferences: { contextIsolation: true, nodeIntegration: false, spellcheck: false }
   })
+  // 渲染进程的报错留一份在内存里：白屏时能直接看出是哪一行挂了。
+  const consoleLines = []
+  win.webContents.on('console-message', (event, level, message, line, sourceId) => {
+    consoleLines.push('[' + level + '] ' + message + ' (' + sourceId + ':' + line + ')')
+    if (consoleLines.length > 50) consoleLines.shift()
+    if (DEVTOOLS) console.log('[renderer] ' + message)
+  })
   win.once('ready-to-show', () => win.show())
   // 站内链接留在应用里，外链交给系统浏览器，别把应用变成浏览器。
   win.webContents.setWindowOpenHandler(({ url: target }) => {
@@ -115,11 +122,21 @@ async function createWindow(port) {
     await new Promise(resolve => setTimeout(resolve, 400))
   }
   await new Promise(resolve => setTimeout(resolve, 1500))
+  const bodyLength = await win.webContents
+    .executeJavaScript("(document.body && document.body.innerText || '').trim().length", true)
+    .catch(() => 0)
   const image = await win.webContents.capturePage()
   const outDir = path.join(__dirname, '.ui-check')
   ensureDir(outDir)
   fs.writeFileSync(path.join(outDir, 'window.png'), image.toPNG())
   console.log('[shell] 自检截图：' + path.join(outDir, 'window.png'))
+  if (!bodyLength) {
+    // 截图成功不等于界面成功：正文为空基本就是渲染报错，直接判失败并留下渲染日志。
+    fs.writeFileSync(path.join(outDir, 'renderer.log'), consoleLines.join('\n'))
+    console.error('[shell] 自检失败：页面正文为空（渲染报错），见 ' + path.join(outDir, 'renderer.log'))
+    app.exit(1)
+    return
+  }
   app.quit()
 }
 
