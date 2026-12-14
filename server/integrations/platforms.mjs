@@ -104,6 +104,24 @@ export function parseRepoUrl(rawUrl, platform) {
     throw badInput('仓库地址必须以 http:// 或 https:// 开头。', '请复制浏览器地址栏中的仓库网址。')
   }
   const host = parsed.hostname.toLowerCase()
+  const segments = parsed.pathname.split('/').map(part => part.trim()).filter(Boolean)
+  if (platform === 'gitee' && (host === 'e.gitee.com' || host === 'edu.gitee.com')) {
+    const reposIdx = segments.indexOf('repos')
+    if (reposIdx >= 1 && segments[reposIdx + 1] && segments[reposIdx + 2]) {
+      const owner = segments[reposIdx + 1]
+      const repoName = segments[reposIdx + 2].replace(/\.git$/i, '')
+      return {
+        platform,
+        host: 'gitee.com',
+        owner,
+        repo: repoName,
+        webBase: `https://gitee.com/${owner}/${repoName}`,
+        apiBase: API_BASES.gitee,
+        url: text,
+      }
+    }
+    throw badInput('未能从 Gitee 企业版仓库地址中识别出仓库。', '请复制包含 /repos/所有者/仓库 的地址，或改用 https://gitee.com/所有者/仓库。')
+  }
   const allowed = PLATFORM_HOSTS[platform]
   if (!allowed.includes(host)) {
     throw badInput(
@@ -111,7 +129,6 @@ export function parseRepoUrl(rawUrl, platform) {
       `请把地址改为 https://${allowed[0]}/所有者/仓库。`,
     )
   }
-  const segments = parsed.pathname.split('/').map(part => part.trim()).filter(Boolean)
   if (segments.length < 2) {
     throw badInput('未能从地址中识别出仓库。', `仓库地址格式：https://${allowed[0]}/所有者/仓库。`)
   }
