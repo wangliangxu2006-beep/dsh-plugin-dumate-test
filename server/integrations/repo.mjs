@@ -221,38 +221,45 @@ export async function syncGiteeEnterpriseTestCases({ projectUrl, cases = [] } = 
   const fetchImpl = typeof options.fetchImpl === 'function' ? options.fetchImpl : fetch
   const apiBase = DEFAULT_API_BASE
   const enterprise = await resolveEnterprise(apiBase, token, parsed.enterprisePath, 0, fetchImpl)
+  let moduleId = 0
+  try {
+    const modList = await giteeRequest(apiBase, `/${enterprise.id}/case_modules`, {
+      method: 'GET', token, query: { program_id: parsed.programId, per_page: 100 }, fetchImpl,
+    })
+    const mods = Array.isArray(modList?.data) ? modList.data : (Array.isArray(modList) ? modList : [])
+    const picked = mods.find(m => m && m.name === '智测工坊') || mods[0]
+    if (picked && picked.id) moduleId = Number(picked.id)
+  } catch (err) {
+    await defaultLog.warn('repo', `读取测试模块列表失败：${describeError(err)}`)
+  }
+  if (!moduleId) {
+    const createdMod = await giteeRequest(apiBase, `/${enterprise.id}/case_modules`, {
+      method: 'POST', token, body: { program_id: parsed.programId, name: '智测工坊' }, fetchImpl,
+    })
+    moduleId = Number(createdMod?.id || createdMod?.data?.id || 0)
+  }
+  const priorityMap = { P0: 1, P1: 2, P2: 3, P3: 4 }
   let count = 0
   let failed = 0
   const errors = []
-  let endpoint = `/${enterprise.id}/test_cases`
+  const endpoint = `/${enterprise.id}/test_cases`
   for (const item of Array.isArray(cases) ? cases : []) {
     const stepsText = Array.isArray(item.steps) ? item.steps.map((s, i) => `${i + 1}. ${s}`).join('\n') : textOf(item.steps)
     const expectedText = Array.isArray(item.expected) ? item.expected.join('\n') : textOf(item.expected)
+    const rawPri = textOf(item.priority).toUpperCase()
     const payload = {
       program_id: parsed.programId,
-      project_id: parsed.programId,
+      module_id: moduleId,
       title: textOf(item.title) || textOf(item.id) || '未命名用例',
       precondition: textOf(item.precondition),
       steps: stepsText,
       expected_result: expectedText,
-      priority: textOf(item.priority) || 'P1',
+      priority: priorityMap[rawPri] || 2,
     }
     try {
       await giteeRequest(apiBase, endpoint, { method: 'POST', token, body: payload, fetchImpl })
       count += 1
     } catch (err) {
-      if (err?.status === 404 && endpoint === `/${enterprise.id}/test_cases`) {
-        endpoint = `/${enterprise.id}/programs/${parsed.programId}/test_cases`
-        try {
-          await giteeRequest(apiBase, endpoint, { method: 'POST', token, body: payload, fetchImpl })
-          count += 1
-          continue
-        } catch (retryErr) {
-          failed += 1
-          if (errors.length < 5) errors.push(`${item.id || ''}: ${describeError(retryErr)}`)
-          continue
-        }
-      }
       failed += 1
       if (errors.length < 5) errors.push(`${item.id || ''}: ${describeError(err)}`)
     }
