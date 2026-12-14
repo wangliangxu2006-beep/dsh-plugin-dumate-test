@@ -238,6 +238,22 @@ export async function syncGiteeEnterpriseTestCases({ projectUrl, cases = [] } = 
     })
     moduleId = Number(createdMod?.id || createdMod?.data?.id || 0)
   }
+  const existingByTitle = new Map()
+  try {
+    for (let page = 1; page <= 5; page += 1) {
+      const listRes = await giteeRequest(apiBase, `/${enterprise.id}/test_cases`, {
+        method: 'GET', token, query: { program_id: parsed.programId, page, per_page: 100 }, fetchImpl,
+      })
+      const rows = Array.isArray(listRes?.data) ? listRes.data : (Array.isArray(listRes) ? listRes : [])
+      for (const row of rows) {
+        const key = textOf(row?.title).trim()
+        if (key && row?.id && !existingByTitle.has(key)) existingByTitle.set(key, Number(row.id))
+      }
+      if (rows.length < 100) break
+    }
+  } catch (err) {
+    await defaultLog.warn('repo', `读取已有测试用例列表失败：${describeError(err)}`)
+  }
   const priorityMap = { P0: 1, P1: 2, P2: 3, P3: 4 }
   let count = 0
   let failed = 0
@@ -254,16 +270,24 @@ export async function syncGiteeEnterpriseTestCases({ projectUrl, cases = [] } = 
       }))
       : (expArr.length > 0 ? [{ sort: 1, description: textOf(item.title) || '执行用例', expected_result: expArr.join('；') }] : [])
     const rawPri = textOf(item.priority).toUpperCase()
+    const title = (textOf(item.title) || textOf(item.id) || '未命名用例').trim()
     const payload = {
       program_id: parsed.programId,
       module_id: moduleId,
-      title: textOf(item.title) || textOf(item.id) || '未命名用例',
+      title,
       precondition: textOf(item.precondition),
       case_steps: caseSteps,
       priority: priorityMap[rawPri] || 2,
     }
+    const existingId = existingByTitle.get(title)
     try {
-      await giteeRequest(apiBase, endpoint, { method: 'POST', token, body: payload, fetchImpl })
+      if (existingId) {
+        await giteeRequest(apiBase, `${endpoint}/${existingId}`, { method: 'PUT', token, body: payload, fetchImpl })
+      } else {
+        const created = await giteeRequest(apiBase, endpoint, { method: 'POST', token, body: payload, fetchImpl })
+        const newId = Number(created?.id || created?.data?.id || 0)
+        if (newId) existingByTitle.set(title, newId)
+      }
       count += 1
     } catch (err) {
       failed += 1
