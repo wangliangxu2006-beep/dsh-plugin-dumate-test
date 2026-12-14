@@ -269,10 +269,12 @@ function normalizeStoredRepo(raw) {
   const platform = PLATFORMS.includes(repo.platform) ? repo.platform : ''
   const url = textOf(repo.url).trim()
   const branch = textOf(repo.defaultBranch).trim()
+  const testCasesUrl = textOf(repo.testCasesUrl).trim()
   return {
     platform,
     url,
     defaultBranch: branch || 'main',
+    testCasesUrl,
     hasToken: repo.hasToken === true,
   }
 }
@@ -301,6 +303,7 @@ export async function publicRepoConfig(options = {}) {
     platform: repo.platform,
     url: repo.url,
     defaultBranch: repo.defaultBranch,
+    testCasesUrl: repo.testCasesUrl,
     hasToken,
     tokenMasked: token ? maskSecret(token) : '',
   }
@@ -333,11 +336,13 @@ export async function saveRepoConfig(input = {}, options = {}) {
   }
 
   const hasToken = await hasSecret(REPO_SECRET_KEY)
+  const testCasesUrl = textOf(input?.testCasesUrl).trim()
   await mergeSettings({
     repo: {
       platform,
       url: parsed.webBase,
       defaultBranch,
+      testCasesUrl,
       hasToken,
     },
   }, { log })
@@ -484,6 +489,7 @@ export function repoHandlers(deps = {}) {
         platform: { type: 'enum', values: [...PLATFORMS] },
         url: { type: 'string', min: 1, max: 300 },
         defaultBranch: { type: 'string', min: 0, max: DEFAULT_BRANCH_MAX, optional: true },
+        testCasesUrl: { type: 'string', min: 0, max: 500, optional: true },
         token: { type: 'string', min: 0, max: 500, optional: true },
       },
       async handler(params) {

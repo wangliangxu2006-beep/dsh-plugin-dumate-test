@@ -244,10 +244,10 @@ export function buildCreateIssueRequest(repo, token, title, body) {
   }
   if (repo.platform === 'gitee') {
     return {
-      url: `${repo.apiBase}/repos/${encodePart(repo.owner)}/${encodePart(repo.repo)}/issues?access_token=${encodePart(tokenText)}`,
+      url: `${repo.apiBase}/repos/${encodePart(repo.owner)}/issues?access_token=${encodePart(tokenText)}`,
       method: 'POST',
       headers: { ...baseHeaders(), 'Content-Type': 'application/json; charset=utf-8' },
-      body: JSON.stringify({ title: cleanTitle, body: cleanBody }),
+      body: JSON.stringify({ access_token: tokenText, repo: repo.repo, title: cleanTitle, body: cleanBody }),
     }
   }
   if (repo.platform === 'gitlab') {

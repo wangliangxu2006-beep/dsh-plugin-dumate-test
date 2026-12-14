@@ -279,7 +279,11 @@ function GitExportDialog({ open, projectId, onClose, onDone }) {
   useEffect(() => {
     if (!open) return;
     setKinds({ cases: true, report: false }); setSubdir("tests/zhice"); setSyncWeb(true);
-    setTargetUrl(""); setPreview(null); setError(null);
+    setPreview(null); setError(null);
+    api("app.bootstrap").then(boot => {
+      const saved = boot && boot.settings && boot.settings.repo && boot.settings.repo.testCasesUrl ? boot.settings.repo.testCasesUrl : "";
+      if (saved) setTargetUrl(saved);
+    }).catch(err => console.warn("[zhice] 读取测试用例库地址失败：", err));
   }, [open]);
   const selectedKinds = () => Object.keys(kinds).filter(key => kinds[key]);
   const params = () => ({
@@ -294,10 +298,11 @@ function GitExportDialog({ open, projectId, onClose, onDone }) {
     finally { setPreviewing(false); }
   };
   const run = async () => {
-    if (!preview) return;
     setBusy(true); setError(null);
     try {
-      const result = await api("gitExport.run", { ...params(), confirmToken: preview.confirmToken });
+      const p = params();
+      const pv = preview || await api("gitExport.preview", p);
+      const result = await api("gitExport.run", { ...p, confirmToken: pv.confirmToken });
       const written = result && Array.isArray(result.written) ? result.written.length : 0;
       let message = `已写入 ${formatNumber(written)} 个文件`;
       if (result && result.synced) {
@@ -312,9 +317,9 @@ function GitExportDialog({ open, projectId, onClose, onDone }) {
     }
   };
   const footer = dialogFooter("gitExport", onClose, {
-    label: "确认导出", busy, onClick: run,
-    disabled: !preview || selectedKinds().length === 0,
-    disabledReason: selectedKinds().length === 0 ? "请至少选择一种导出内容。" : "请先点「预览」确认写入内容。",
+    label: syncWeb ? "直接推送" : "直接导出", busy, onClick: run,
+    disabled: selectedKinds().length === 0 || (syncWeb && !targetUrl.trim()),
+    disabledReason: selectedKinds().length === 0 ? "请至少选择一种导出内容。" : "请填写目标测试页网址（或在设置→代码平台中保存）。",
   });
   return h(Dialog, { open: Boolean(open), title: "导出 / 推送测试用例", onClose, width: 660, footer, zcId: "gitExport" },
     h("div", { className: "zc-row" },
