@@ -17,6 +17,7 @@ import { run } from '../process.mjs'
 import { listReports } from '../report/build.mjs'
 import { readJson } from '../store/json-file.mjs'
 import { appendHistory, getProject } from '../store/projects.mjs'
+import { parseGiteeProjectUrl, syncGiteeEnterpriseTestCases } from './repo.mjs'
 // 默认导出子目录、固定提交信息、Git 超时与 stderr 摘要上限。
 export const DEFAULT_SUBDIR = 'tests/zhice'
 export const COMMIT_MESSAGE = 'test(zhice): 更新自动化测试用例与报告'
@@ -331,29 +332,26 @@ async function inspectExport(options = {}) {
   const kinds = normalizeKinds(options.kinds)
   const commit = options.commit === true
   const branch = typeof options.branch === 'string' ? options.branch.trim() : ''
+  const targetUrl = typeof options.targetUrl === 'string' ? options.targetUrl.trim() : ''
+  let cleanTargetUrl = ''
+  if (targetUrl) {
+    const parsedUrl = parseGiteeProjectUrl(targetUrl)
+    if (!parsedUrl.valid) throw badInput(parsedUrl.error, '请填写 Gitee 企业版测试用例页的完整网址。')
+    cleanTargetUrl = parsedUrl.cleanWebUrl
+  }
   const report = kinds.includes('report') ? await requireLatestReport(options.projectId, deps) : null
   const repoState = await inspectRepo(target, { commit, branch })
   return {
-    project,
-    target,
-    kinds,
-    commit,
-    branch,
-    report,
-    repo: repoState.repo,
-    warnings: repoState.warnings,
-    files: buildPreviewFiles(kinds),
+    project, target, kinds, commit, branch, targetUrl: cleanTargetUrl, report,
+    repo: repoState.repo, warnings: repoState.warnings, files: buildPreviewFiles(kinds),
   }
 }
 
-/**
- * 预览导出：只读当前状态，不写任何文件。
- * 返回 { targetDir, files, repo, warnings }。
- */
 export async function previewExport(options = {}) {
   const inspected = await inspectExport(options)
   return {
     targetDir: inspected.target.targetDir,
+    targetUrl: inspected.targetUrl,
     files: inspected.files,
     repo: inspected.repo,
     warnings: inspected.warnings,
@@ -512,16 +510,17 @@ export async function runExport(options = {}) {
 
   let commitInfo = null
   if (inspected.commit) {
-    commitInfo = await commitExport({
-      target,
-      repo: inspected.repo,
-      branch: inspected.branch,
-      log,
-    })
+    commitInfo = await commitExport({ target, repo: inspected.repo, branch: inspected.branch, log })
+  }
+  let synced = null
+  if (inspected.targetUrl) {
+    const casesFile = await readCases(options.projectId, { log })
+    const list = (Array.isArray(casesFile?.cases) ? casesFile.cases : []).filter(item => item && item.included !== false)
+    synced = await syncGiteeEnterpriseTestCases({ projectUrl: inspected.targetUrl, cases: list }, deps)
   }
 
-  await appendHistory(options.projectId, 'gitExport.run', `导出测试资产 · ${target.targetDir}`)
-  return commitInfo ? { written, commit: commitInfo } : { written }
+  await appendHistory(options.projectId, 'gitExport.run', `导出测试资产 · ${inspected.targetUrl || target.targetDir}`)
+  return { written, ...(commitInfo ? { commit: commitInfo } : {}), ...(synced ? { synced } : {}) }
 }
 
 function normalizePayload(params = {}) {
@@ -533,13 +532,10 @@ function normalizePayload(params = {}) {
     subdir: (subdirRaw || DEFAULT_SUBDIR).replace(/\\/g, '/'),
     commit: params.commit === true,
     branch: typeof params.branch === 'string' ? params.branch.trim() : '',
+    targetUrl: typeof params.targetUrl === 'string' ? params.targetUrl.trim() : '',
   }
 }
 
-/**
- * gitExport.preview / gitExport.run 两个路由处理器。
- * preview 只读并签发确认令牌；run 先消费令牌，再执行导出。
- */
 export function gitExportHandlers(deps = {}) {
   const confirm = deps.confirm ?? defaultConfirmStore
   const sharedDeps = { log: deps.log }
@@ -549,6 +545,7 @@ export function gitExportHandlers(deps = {}) {
     subdir: { type: 'string', min: 0, max: 200, optional: true },
     commit: { type: 'bool', optional: true },
     branch: { type: 'string', min: 0, max: 200, optional: true },
+    targetUrl: { type: 'string', min: 0, max: 500, optional: true },
   }
 
   return {
