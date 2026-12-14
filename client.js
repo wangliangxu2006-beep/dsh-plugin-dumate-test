@@ -3931,7 +3931,7 @@ window.__ModuleLoader__.load({
         h(Button, {
           variant: updateInfo && updateInfo.hasUpdate ? "primary" : "default",
           zcId: "top.update",
-          title: updateInfo && updateInfo.hasUpdate ? `发现新版本 ${updateInfo.remoteShort || ""}` : "检查插件更新",
+          title: updateInfo && updateInfo.hasUpdate ? `发现新版本 ${updateInfo.remoteShort || ""}` : "检查版本更新",
           onClick: onOpenUpdate,
         }, updateInfo && updateInfo.hasUpdate ? `发现新版 ${updateInfo.remoteShort || ""}` : "检查更新"),
         h(Button, {
@@ -4648,7 +4648,7 @@ window.__ModuleLoader__.load({
         h("div", { className: "zc-wb-run__actions" },
           h(BasisSwitch, { project }),
           h(Button, {
-            zcId: "top.update", onClick: onOpenUpdate, title: "检查插件更新",
+            zcId: "top.update", onClick: onOpenUpdate, title: "检查版本更新",
             className: updateInfo && updateInfo.hasUpdate ? "zc-btn--primary" : "",
           }, updateInfo && updateInfo.hasUpdate ? "有新版本 " + (updateInfo.remoteShort || "") : "检查更新"),
           h(Button, { zcId: "top.runtime", className: ready ? "" : "zc-runtime--warn" }, ready ? "环境就绪" : "环境未就绪")));
@@ -10829,7 +10829,7 @@ window.__ModuleLoader__.load({
         try {
           const res = await api("plugin.applyUpdate", {});
           setDoneMsg((res && res.message) || "已更新到最新版本，重启 DeepSeek Harness 后生效。");
-          showToast("插件代码已更新", { tone: "ok" });
+          showToast("版本已更新", { tone: "ok" });
           if (typeof onUpdated === "function") onUpdated({ ...data, hasUpdate: false });
         } catch (err) { setError(err); }
         finally { setBusy(false); }
@@ -10839,7 +10839,7 @@ window.__ModuleLoader__.load({
         h(Button, { zcId: "update.recheck", disabled: busy || checking, disabledReason: "正在检查更新。", onClick: recheck }, checking ? "检查中…" : "重新检查"),
         h(Button, { onClick: onClose, disabled: busy, disabledReason: "正在更新。" }, "关闭"),
         canUpdateNow ? h(Button, { variant: "primary", zcId: "update.apply", disabled: busy, disabledReason: "正在拉取更新。", onClick: apply }, busy ? "更新中…" : "立即更新") : null);
-      return h(Dialog, { open: Boolean(open), title: "插件版本更新", onClose: busy ? undefined : onClose, width: 520, footer, zcId: "update" },
+      return h(Dialog, { open: Boolean(open), title: "版本更新", onClose: busy ? undefined : onClose, width: 520, footer, zcId: "update" },
         error ? h(ErrorBox, { error, zcId: "update.error" }) : null,
         doneMsg ? h(Notice, { tone: "ok", title: "更新完成", zcId: "update.done" }, doneMsg) : null,
         h("p", null, `当前版本：v${data.localVersion || "2.0.0"}${data.localShort ? `（${data.localShort}）` : ""}`),

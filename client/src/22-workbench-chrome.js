@@ -131,7 +131,7 @@ function RunBar(props) {
     h("div", { className: "zc-wb-run__actions" },
       h(BasisSwitch, { project }),
       h(Button, {
-        zcId: "top.update", onClick: onOpenUpdate, title: "检查插件更新",
+        zcId: "top.update", onClick: onOpenUpdate, title: "检查版本更新",
         className: updateInfo && updateInfo.hasUpdate ? "zc-btn--primary" : "",
       }, updateInfo && updateInfo.hasUpdate ? "有新版本 " + (updateInfo.remoteShort || "") : "检查更新"),
       h(Button, { zcId: "top.runtime", className: ready ? "" : "zc-runtime--warn" }, ready ? "环境就绪" : "环境未就绪")));
