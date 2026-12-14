@@ -133,7 +133,7 @@ function TopBar(props) {
     h(Button, {
       variant: updateInfo && updateInfo.hasUpdate ? "primary" : "default",
       zcId: "top.update",
-      title: updateInfo && updateInfo.hasUpdate ? `发现新版本 ${updateInfo.remoteShort || ""}` : "检查插件更新",
+      title: updateInfo && updateInfo.hasUpdate ? `发现新版本 ${updateInfo.remoteShort || ""}` : "检查版本更新",
       onClick: onOpenUpdate,
     }, updateInfo && updateInfo.hasUpdate ? `发现新版 ${updateInfo.remoteShort || ""}` : "检查更新"),
     h(Button, {
