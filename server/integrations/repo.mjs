@@ -244,16 +244,22 @@ export async function syncGiteeEnterpriseTestCases({ projectUrl, cases = [] } = 
   const errors = []
   const endpoint = `/${enterprise.id}/test_cases`
   for (const item of Array.isArray(cases) ? cases : []) {
-    const stepsText = Array.isArray(item.steps) ? item.steps.map((s, i) => `${i + 1}. ${s}`).join('\n') : textOf(item.steps)
-    const expectedText = Array.isArray(item.expected) ? item.expected.join('\n') : textOf(item.expected)
+    const stepArr = Array.isArray(item.steps) ? item.steps.map(s => textOf(s).trim()).filter(Boolean) : (textOf(item.steps).trim() ? [textOf(item.steps).trim()] : [])
+    const expArr = Array.isArray(item.expected) ? item.expected.map(s => textOf(s).trim()).filter(Boolean) : (textOf(item.expected).trim() ? [textOf(item.expected).trim()] : [])
+    const caseSteps = stepArr.length > 0
+      ? stepArr.map((desc, idx) => ({
+        sort: idx + 1,
+        description: desc,
+        expected_result: expArr[idx] || (idx === stepArr.length - 1 && expArr.length > 0 ? expArr.slice(idx).join('；') || expArr[expArr.length - 1] : ''),
+      }))
+      : (expArr.length > 0 ? [{ sort: 1, description: textOf(item.title) || '执行用例', expected_result: expArr.join('；') }] : [])
     const rawPri = textOf(item.priority).toUpperCase()
     const payload = {
       program_id: parsed.programId,
       module_id: moduleId,
       title: textOf(item.title) || textOf(item.id) || '未命名用例',
       precondition: textOf(item.precondition),
-      steps: stepsText,
-      expected_result: expectedText,
+      case_steps: caseSteps,
       priority: priorityMap[rawPri] || 2,
     }
     try {
