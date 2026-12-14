@@ -281,21 +281,10 @@ function ReportPage(props) {
           description: "完成一次评审后，点右上角「生成报告…」就能得到带证据的报告。",
         })
         : null,
-      reports.length > 0 ? h("div", { className: "zc-col", "data-zc-id": "report.list" }, rows) : null,
-      reports.length > 0
-        ? h("div", { className: "zc-row", "data-zc-id": "report.exportRow" },
-          h(Button, {
-            zcId: "report.export", onClick: () => setExportOpen(true),
-            disabled: reports.length === 0, disabledReason: "还没有生成报告。",
-          }, "导出到源码目录 / 提交 Git…"))
-        : null),
+      reports.length > 0 ? h("div", { className: "zc-col", "data-zc-id": "report.list" }, rows) : null),
     h(ReportGenerateDialog, {
       open: generateOpen, latestRun, models, loading: generateLoading, error: genError, busy,
       withAi, onWithAi: setWithAi, onClose: () => { setGenerateOpen(false); setGenError(null); }, onGenerate: startGenerate,
-    }),
-    h(GitExportDialog, {
-      open: exportOpen, projectId, onClose: () => setExportOpen(false),
-      onDone: () => { setExportOpen(false); setActionError(null); },
     }),
     h(Dialog, {
       open: Boolean(previewModalOpen && selected), title: selected ? `报告预览 · ${formatTime(selected.generatedAt)}` : "报告预览",
@@ -326,9 +315,5 @@ STEP_ACTIONS.report = function ReportActions() {
     h(Button, {
       variant: "primary", zcId: "report.generate", disabled: Boolean(reason), disabledReason: reason,
       onClick: () => { if (typeof REPORT_ACTIONS.openGenerate === "function") REPORT_ACTIONS.openGenerate(); },
-    }, state.generating ? "生成中…" : "生成报告…"),
-    h(Button, {
-      zcId: "report.export", disabled: !state.hasReport, disabledReason: "还没有生成报告。",
-      onClick: () => { if (typeof REPORT_ACTIONS.export === "function") REPORT_ACTIONS.export(); },
-    }, "导出 / 提交 Git…"));
+    }, state.generating ? "生成中…" : "生成报告…"));
 };
