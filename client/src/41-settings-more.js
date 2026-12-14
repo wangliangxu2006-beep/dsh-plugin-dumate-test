@@ -162,10 +162,7 @@ function SettingsRepoTab({ ctx }) {
       const boot = await api("app.bootstrap");
       const stored = boot && boot.settings && boot.settings.repo ? boot.settings.repo : {};
       setRepo(stored);
-      setForm({
-        platform: stored.platform || "", url: stored.url || "",
-        defaultBranch: stored.defaultBranch || "main", token: "",
-      });
+      setForm({ platform: stored.platform || "", url: stored.url || "", defaultBranch: stored.defaultBranch || "main", testCasesUrl: stored.testCasesUrl || "", token: "" });
     } catch (requestError) {
       setError(requestError);
     } finally {
@@ -174,9 +171,7 @@ function SettingsRepoTab({ ctx }) {
   }, []);
   useEffect(() => { load(); }, [load]);
   const save = async () => {
-    const params = {
-      platform: form.platform, url: form.url.trim(), defaultBranch: form.defaultBranch.trim(),
-    };
+    const params = { platform: form.platform, url: form.url.trim(), defaultBranch: form.defaultBranch.trim(), testCasesUrl: (form.testCasesUrl || "").trim() };
     if (form.token.trim()) params.token = form.token.trim();
     setBusy("save");
     setActionError(null);
@@ -226,6 +221,8 @@ function SettingsRepoTab({ ctx }) {
         h(Field, { label: "默认分支" },
           h(TextInput, { value: form.defaultBranch, zcId: "set.repo.defaultBranch", ariaLabel: "默认分支",
             onChange: event => setForm(previous => ({ ...previous, defaultBranch: event.target.value })) })),
+        h(Field, { label: "测试用例库网址", hint: "保存后推送测试用例时自动填入，例如 https://e.gitee.com/企业名/projects/项目编号/tests/test_cases" },
+          h(TextInput, { value: form.testCasesUrl || "", zcId: "set.repo.testCasesUrl", ariaLabel: "测试用例库网址", placeholder: "https://e.gitee.com/my-testing-projects/projects/928806/tests/test_cases", onChange: event => setForm(previous => ({ ...previous, testCasesUrl: event.target.value })) })),
         h(Field, { label: "访问令牌", hint: hasToken ? "已保存令牌。留空表示保持不变。" : "还没有保存访问令牌。" },
           h(TextInput, { type: "password", value: form.token, zcId: "set.repo.token", ariaLabel: "访问令牌",
             placeholder: hasToken ? "已保存，留空不变" : "填写访问令牌",
