@@ -166,7 +166,6 @@ export async function createGiteeEnterpriseIssue({ config, title, body } = {}, f
     const enterprise = await resolveEnterprise(cfg.baseUrl, cfg.token, parsed.enterprisePath, cfg.enterpriseId, fetchImpl)
     const payload = {
       program_id: parsed.programId,
-      project_id: parsed.programId,
       title: cleanTitle,
       description: String(body || ''),
       issue_type: 'bug',
