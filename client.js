@@ -6671,7 +6671,7 @@ window.__ModuleLoader__.load({
         h(GenerateDialog, {
           open: Boolean(generateOpen), onClose: onCloseGenerate, projectId, selectedPages, existingPageIds, onStarted: onGenerateStarted,
         }),
-        h(GitExportDialog, { open: pushOpen, projectId, onClose: () => setPushOpen(false), onDone: () => setPushOpen(false) }));
+        h(GitExportDialog, { open: pushOpen, projectId, selectedCaseIds: caseSelection instanceof Set ? [...caseSelection] : [], onClose: () => setPushOpen(false), onDone: () => setPushOpen(false) }));
     }
 
     // ---- 32a-case-origin.js ----
@@ -10613,7 +10613,7 @@ window.__ModuleLoader__.load({
     }
 
     /** D5 导出 / 提交 Git：先预览再确认；提交只在本机仓库进行。 */
-    function GitExportDialog({ open, projectId, onClose, onDone }) {
+    function GitExportDialog({ open, projectId, selectedCaseIds, onClose, onDone }) {
       const [kinds, setKinds] = useState({ cases: true, report: false });
       const [subdir, setSubdir] = useState("tests/zhice");
       const [syncWeb, setSyncWeb] = useState(true);
@@ -10622,6 +10622,7 @@ window.__ModuleLoader__.load({
       const [previewing, setPreviewing] = useState(false);
       const [busy, setBusy] = useState(false);
       const [error, setError] = useState(null);
+      const pickedIds = Array.isArray(selectedCaseIds) ? selectedCaseIds : [];
       useEffect(() => {
         if (!open) return;
         setKinds({ cases: true, report: false }); setSubdir("tests/zhice"); setSyncWeb(true);
@@ -10634,7 +10635,7 @@ window.__ModuleLoader__.load({
       const selectedKinds = () => Object.keys(kinds).filter(key => kinds[key]);
       const params = () => ({
         projectId, kinds: selectedKinds(), subdir: subdir.trim(), commit: false, branch: "",
-        targetUrl: syncWeb ? targetUrl.trim() : "",
+        targetUrl: syncWeb ? targetUrl.trim() : "", caseIds: pickedIds,
       });
       const resetPreview = () => { setPreview(null); setError(null); };
       const runPreview = async () => {
@@ -10649,12 +10650,10 @@ window.__ModuleLoader__.load({
           const p = params();
           const pv = preview || await api("gitExport.preview", p);
           const result = await api("gitExport.run", { ...p, confirmToken: pv.confirmToken });
-          const written = result && Array.isArray(result.written) ? result.written.length : 0;
-          let message = `已写入 ${formatNumber(written)} 个文件`;
-          if (result && result.synced) {
-            message += `，已同步 ${formatNumber(result.synced.count || 0)} 条用例到目标测试页`;
-          }
-          showToast(message, { tone: "ok" });
+          const msg = result && result.synced
+            ? `已推送 ${formatNumber(result.synced.count || 0)} 条用例到 Gitee 测试用例库`
+            : `已写入 ${formatNumber(result && Array.isArray(result.written) ? result.written.length : 0)} 个文件`;
+          showToast(msg, { tone: "ok" });
           if (typeof onDone === "function") onDone(result);
         } catch (requestError) {
           setError(requestError);
@@ -10667,7 +10666,8 @@ window.__ModuleLoader__.load({
         disabled: selectedKinds().length === 0 || (syncWeb && !targetUrl.trim()),
         disabledReason: selectedKinds().length === 0 ? "请至少选择一种导出内容。" : "请填写目标测试页网址（或在设置→代码平台中保存）。",
       });
-      return h(Dialog, { open: Boolean(open), title: "导出 / 推送测试用例", onClose, width: 660, footer, zcId: "gitExport" },
+      return h(Dialog, { open: Boolean(open), title: "推送测试用例", onClose, width: 660, footer, zcId: "gitExport" },
+        h("p", { className: "zc-muted" }, pickedIds.length > 0 ? `已勾选 ${formatNumber(pickedIds.length)} 条用例，将只推送勾选的用例。` : "未勾选单条用例，将推送全部已纳入的用例。"),
         h("div", { className: "zc-row" },
           h(Checkbox, {
             ariaLabel: "用例 CSV", checked: kinds.cases, zcId: "gitExport.kind.cases",

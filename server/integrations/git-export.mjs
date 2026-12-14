@@ -333,6 +333,7 @@ async function inspectExport(options = {}) {
   const commit = options.commit === true
   const branch = typeof options.branch === 'string' ? options.branch.trim() : ''
   const targetUrl = typeof options.targetUrl === 'string' ? options.targetUrl.trim() : ''
+  const caseIds = Array.isArray(options.caseIds) ? options.caseIds.filter(id => typeof id === 'string' && id.trim()) : []
   let cleanTargetUrl = ''
   if (targetUrl) {
     const parsedUrl = parseGiteeProjectUrl(targetUrl)
@@ -342,7 +343,7 @@ async function inspectExport(options = {}) {
   const report = kinds.includes('report') ? await requireLatestReport(options.projectId, deps) : null
   const repoState = await inspectRepo(target, { commit, branch })
   return {
-    project, target, kinds, commit, branch, targetUrl: cleanTargetUrl, report,
+    project, target, kinds, commit, branch, targetUrl: cleanTargetUrl, caseIds, report,
     repo: repoState.repo, warnings: repoState.warnings, files: buildPreviewFiles(kinds),
   }
 }
@@ -515,7 +516,9 @@ export async function runExport(options = {}) {
   let synced = null
   if (inspected.targetUrl) {
     const casesFile = await readCases(options.projectId, { log })
-    const list = (Array.isArray(casesFile?.cases) ? casesFile.cases : []).filter(item => item && item.included !== false)
+    const all = Array.isArray(casesFile?.cases) ? casesFile.cases : []
+    const idSet = new Set(inspected.caseIds || [])
+    const list = idSet.size > 0 ? all.filter(item => item && idSet.has(item.id)) : all.filter(item => item && item.included !== false)
     synced = await syncGiteeEnterpriseTestCases({ projectUrl: inspected.targetUrl, cases: list }, deps)
   }
 
@@ -533,6 +536,7 @@ function normalizePayload(params = {}) {
     commit: params.commit === true,
     branch: typeof params.branch === 'string' ? params.branch.trim() : '',
     targetUrl: typeof params.targetUrl === 'string' ? params.targetUrl.trim() : '',
+    caseIds: Array.isArray(params.caseIds) ? params.caseIds.filter(id => typeof id === 'string' && id.trim()) : [],
   }
 }
 
@@ -546,6 +550,7 @@ export function gitExportHandlers(deps = {}) {
     commit: { type: 'bool', optional: true },
     branch: { type: 'string', min: 0, max: 200, optional: true },
     targetUrl: { type: 'string', min: 0, max: 500, optional: true },
+    caseIds: { type: 'array', item: { type: 'string', min: 1, max: 64 }, max: 500, optional: true },
   }
 
   return {

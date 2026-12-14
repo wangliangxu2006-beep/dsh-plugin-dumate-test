@@ -490,5 +490,5 @@ function CasesPanel(props) {
     h(GenerateDialog, {
       open: Boolean(generateOpen), onClose: onCloseGenerate, projectId, selectedPages, existingPageIds, onStarted: onGenerateStarted,
     }),
-    h(GitExportDialog, { open: pushOpen, projectId, onClose: () => setPushOpen(false), onDone: () => setPushOpen(false) }));
+    h(GitExportDialog, { open: pushOpen, projectId, selectedCaseIds: caseSelection instanceof Set ? [...caseSelection] : [], onClose: () => setPushOpen(false), onDone: () => setPushOpen(false) }));
 }
