@@ -326,11 +326,7 @@ function GitExportDialog({ open, projectId, onClose, onDone }) {
       h(Checkbox, {
         ariaLabel: "用例 CSV", checked: kinds.cases, zcId: "gitExport.kind.cases",
         onChange: event => { setKinds(previous => ({ ...previous, cases: event.target.checked })); resetPreview(); },
-      }, "用例 CSV"),
-      h(Checkbox, {
-        ariaLabel: "报告 HTML", checked: kinds.report, zcId: "gitExport.kind.report",
-        onChange: event => { setKinds(previous => ({ ...previous, report: event.target.checked })); resetPreview(); },
-      }, "报告 HTML")),
+      }, "用例 CSV")),
     h(Field, { label: "源码目录下的子目录" },
       h(TextInput, {
         ariaLabel: "源码目录下的子目录", value: subdir, zcId: "gitExport.subdir",

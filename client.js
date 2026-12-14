@@ -6379,6 +6379,7 @@ window.__ModuleLoader__.load({
       const [busy, setBusy] = useState(false);
       const [actionError, setActionError] = useState(null);
       const [confirmDelete, setConfirmDelete] = useState(false);
+      const [pushOpen, setPushOpen] = useState(false);
       const tplFileRef = useRef(null);
 
       const uploadTemplate = async file => {
@@ -6598,7 +6599,8 @@ window.__ModuleLoader__.load({
               triggerDownload({ download: "cases", projectId, format: "csv" });
               showToast("已开始下载用例 CSV", { tone: "ok" });
             },
-          }, "导出 CSV")),
+          }, "导出 CSV"),
+          h(Button, { zcId: "design.pushCases", disabled: cases.length === 0 || busy, disabledReason: cases.length === 0 ? "还没有用例可以推送。" : "正在处理其它操作，请稍候。", onClick: () => setPushOpen(true) }, "推送测试用例…")),
         filterRow,
         generateError ? h(Notice, { tone: "err", title: "这次生成没有完成", zcId: "design.generate.error" }, generateError) : null,
         actionError ? h(ErrorBox, { error: actionError, zcId: "design.cases.error" }) : null,
@@ -6668,7 +6670,8 @@ window.__ModuleLoader__.load({
           : null,
         h(GenerateDialog, {
           open: Boolean(generateOpen), onClose: onCloseGenerate, projectId, selectedPages, existingPageIds, onStarted: onGenerateStarted,
-        }));
+        }),
+        h(GitExportDialog, { open: pushOpen, projectId, onClose: () => setPushOpen(false), onDone: () => setPushOpen(false) }));
     }
 
     // ---- 32a-case-origin.js ----
@@ -9282,21 +9285,10 @@ window.__ModuleLoader__.load({
               description: "完成一次评审后，点右上角「生成报告…」就能得到带证据的报告。",
             })
             : null,
-          reports.length > 0 ? h("div", { className: "zc-col", "data-zc-id": "report.list" }, rows) : null,
-          reports.length > 0
-            ? h("div", { className: "zc-row", "data-zc-id": "report.exportRow" },
-              h(Button, {
-                zcId: "report.export", onClick: () => setExportOpen(true),
-                disabled: reports.length === 0, disabledReason: "还没有生成报告。",
-              }, "导出到源码目录 / 提交 Git…"))
-            : null),
+          reports.length > 0 ? h("div", { className: "zc-col", "data-zc-id": "report.list" }, rows) : null),
         h(ReportGenerateDialog, {
           open: generateOpen, latestRun, models, loading: generateLoading, error: genError, busy,
           withAi, onWithAi: setWithAi, onClose: () => { setGenerateOpen(false); setGenError(null); }, onGenerate: startGenerate,
-        }),
-        h(GitExportDialog, {
-          open: exportOpen, projectId, onClose: () => setExportOpen(false),
-          onDone: () => { setExportOpen(false); setActionError(null); },
         }),
         h(Dialog, {
           open: Boolean(previewModalOpen && selected), title: selected ? `报告预览 · ${formatTime(selected.generatedAt)}` : "报告预览",
@@ -9327,11 +9319,7 @@ window.__ModuleLoader__.load({
         h(Button, {
           variant: "primary", zcId: "report.generate", disabled: Boolean(reason), disabledReason: reason,
           onClick: () => { if (typeof REPORT_ACTIONS.openGenerate === "function") REPORT_ACTIONS.openGenerate(); },
-        }, state.generating ? "生成中…" : "生成报告…"),
-        h(Button, {
-          zcId: "report.export", disabled: !state.hasReport, disabledReason: "还没有生成报告。",
-          onClick: () => { if (typeof REPORT_ACTIONS.export === "function") REPORT_ACTIONS.export(); },
-        }, "导出 / 提交 Git…"));
+        }, state.generating ? "生成中…" : "生成报告…"));
     };
 
     // ---- 40-settings.js ----
@@ -10684,11 +10672,7 @@ window.__ModuleLoader__.load({
           h(Checkbox, {
             ariaLabel: "用例 CSV", checked: kinds.cases, zcId: "gitExport.kind.cases",
             onChange: event => { setKinds(previous => ({ ...previous, cases: event.target.checked })); resetPreview(); },
-          }, "用例 CSV"),
-          h(Checkbox, {
-            ariaLabel: "报告 HTML", checked: kinds.report, zcId: "gitExport.kind.report",
-            onChange: event => { setKinds(previous => ({ ...previous, report: event.target.checked })); resetPreview(); },
-          }, "报告 HTML")),
+          }, "用例 CSV")),
         h(Field, { label: "源码目录下的子目录" },
           h(TextInput, {
             ariaLabel: "源码目录下的子目录", value: subdir, zcId: "gitExport.subdir",

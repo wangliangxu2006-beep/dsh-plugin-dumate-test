@@ -198,6 +198,7 @@ function CasesPanel(props) {
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [pushOpen, setPushOpen] = useState(false);
   const tplFileRef = useRef(null);
 
   const uploadTemplate = async file => {
@@ -417,7 +418,8 @@ function CasesPanel(props) {
           triggerDownload({ download: "cases", projectId, format: "csv" });
           showToast("已开始下载用例 CSV", { tone: "ok" });
         },
-      }, "导出 CSV")),
+      }, "导出 CSV"),
+      h(Button, { zcId: "design.pushCases", disabled: cases.length === 0 || busy, disabledReason: cases.length === 0 ? "还没有用例可以推送。" : "正在处理其它操作，请稍候。", onClick: () => setPushOpen(true) }, "推送测试用例…")),
     filterRow,
     generateError ? h(Notice, { tone: "err", title: "这次生成没有完成", zcId: "design.generate.error" }, generateError) : null,
     actionError ? h(ErrorBox, { error: actionError, zcId: "design.cases.error" }) : null,
@@ -487,5 +489,6 @@ function CasesPanel(props) {
       : null,
     h(GenerateDialog, {
       open: Boolean(generateOpen), onClose: onCloseGenerate, projectId, selectedPages, existingPageIds, onStarted: onGenerateStarted,
-    }));
+    }),
+    h(GitExportDialog, { open: pushOpen, projectId, onClose: () => setPushOpen(false), onDone: () => setPushOpen(false) }));
 }
