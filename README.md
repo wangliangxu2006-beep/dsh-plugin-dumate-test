@@ -16,6 +16,60 @@
 
 **评审只在真实浏览器里执行，没有执行的结果显示"未执行"，不会当成通过。**
 
+## 四种形态与分支说明
+
+本仓库采用**一套核心测试引擎（`server/` + `python/`）、四种交付形态**的架构，按分支隔离，方便按需接入：
+
+| 形态 | 分支 | 核心目录 / 入口 | 适用场景 |
+|---|---|---|---|
+| **1. DeepSeek Harness 插件** | `v2` / `master` | `host.mjs`、`client.js` | 在 DeepSeek Harness 内使用完整图形化工作台 |
+| **2. 独立桌面端软件（EXE）** | `exe` | `electron/main.cjs` | 双击即用的 Windows 便携桌面端，无需宿主 |
+| **3. 测试领域 Agent Skill** | `skill` | `skills/zhice-testing/SKILL.md` | 给 Antigravity / Claude Code / Cursor 注入测试 SOP 与红线 |
+| **4. 本地 stdio MCP Server** | `mcp` | `mcp/server.mjs` | 零公网依赖，让任意支持 MCP 的 AI 工具调用 9 大测试工具 |
+
+### 本地接入方式速查
+
+#### 1) DeepSeek Harness 插件（`v2` / `master` 分支）
+在 DeepSeek Harness 插件管理中直接添加本仓库地址，或按下方「安装」章节本地打包安装。
+
+#### 2) 独立桌面软件（`exe` 分支）
+```bash
+git clone -b exe --depth 1 git@github.com:wangliangxu2006-beep/dsh-plugin-dumate-test.git
+cd dsh-plugin-dumate-test
+npm install
+npm run build
+npx electron-builder --win
+```
+打包产物位于 `./release/` 目录，双击便携版 `.exe` 即可运行。
+
+#### 3) 测试领域 Skill（`skill` 分支）
+```bash
+git clone -b skill --depth 1 git@github.com:wangliangxu2006-beep/dsh-plugin-dumate-test.git
+```
+将 `./skills/zhice-testing/` 目录复制到对应 AI 客户端的 Skills 目录（如 `~/.agents/skills/zhice-testing/`）即可生效。
+
+#### 4) 本地 stdio MCP Server（`mcp` 分支）
+```bash
+git clone -b mcp --depth 1 git@github.com:wangliangxu2006-beep/dsh-plugin-dumate-test.git
+cd dsh-plugin-dumate-test
+npm install
+```
+在 Cursor（`~/.cursor/mcp.json`）、Claude Desktop 或 Antigravity 的 MCP 配置中添加：
+```json
+{
+  "mcpServers": {
+    "zhice": {
+      "command": "node",
+      "args": ["<仓库本地路径>/mcp/server.mjs"],
+      "env": {
+        "DUMATE_STATE_DIR": "<自定义状态目录，可选>"
+      }
+    }
+  }
+}
+```
+详细工具列表与验收命令见 `mcp` 分支的 `mcp/README.md`。
+
 ## 安装
 
 插件随 DeepSeek Harness 的 profile 安装。`dsh plugin` 会把参数转发给 profile 目录里的 pnpm，因此安装前需要本机有 pnpm（`dsh` 找不到时会提示 `pnpm was not found; install pnpm and make it available on PATH.`）。
