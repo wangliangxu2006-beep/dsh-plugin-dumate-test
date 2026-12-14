@@ -213,19 +213,20 @@ test('目标分支已存在时拒绝提交且不改变原分支', async () => {
   })
 })
 
-test('工作区有目标目录以外的改动时拒绝提交', async () => {
+test('工作区有目标目录以外的改动时只提交目标子目录且保留外部改动', async () => {
   await withStateDir(async () => {
     await withRepo(async repo => {
       await writeFixture(repo)
-      const originalHead = gitText(repo, ['rev-parse', 'HEAD'])
       await writeFile(join(repo, 'README.md'), '# 被修改过的初始仓库\n', 'utf8')
 
-      await assert.rejects(
-        () => runExport({ projectId: PROJECT_ID, kinds: ['cases'], commit: true }),
-        error => isBadInput(error) && error.message.includes('未提交'),
-        '目标目录以外的改动应阻止提交',
-      )
-      assert.equal(gitText(repo, ['rev-parse', 'HEAD']), originalHead, '拒绝时不应产生提交')
+      const result = await runExport({ projectId: PROJECT_ID, kinds: ['cases'], commit: true })
+      assert.ok(result.commit, '目标目录以外的改动不应阻止提交')
+      const names = gitText(repo, ['log', '-1', '--name-only', '--pretty=format:'])
+        .split(/\r?\n/)
+        .filter(Boolean)
+      assert.deepEqual(names, ['tests/zhice/cases.csv'], '提交里应只包含目标子目录文件，不含 README.md')
+      const status = gitText(repo, ['status', '--porcelain=v1'])
+      assert.ok(status.includes('README.md'), '目标目录以外的本地改动应原样保留')
     })
   })
 })

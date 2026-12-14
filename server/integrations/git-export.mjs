@@ -241,7 +241,7 @@ async function inspectRepo(target, options = {}) {
     warnings = [...warnings, `无法读取 Git 工作区状态：${summarizeOutput(status.stderr || status.stdout)}`]
   } else {
     clean = outsideStatusLines(status.stdout, target.subdir).length === 0
-    if (!clean) warnings = [...warnings, '仓库有未提交的改动（目标目录以外）。']
+    if (!clean) warnings = [...warnings, '仓库有目标目录以外的未提交改动，提交时会自动忽略，只提交目标子目录。']
   }
   let branchExists = false
   if (commitRequested && requestedBranch) {
@@ -445,15 +445,6 @@ async function commitExport({ target, repo, branch, log }) {
     )
   }
 
-  const status = await gitExec(target.sourceDir, STATUS_ARGS)
-  if (!status.ok) gitFailure('读取工作区状态', status)
-  if (outsideStatusLines(status.stdout, target.subdir).length > 0) {
-    throw badInput(
-      '仓库里有其他未提交的改动，请先处理，以免混进这次提交。',
-      '请先提交或撤销目标子目录以外的改动，再重新导出。',
-    )
-  }
-
   const branchName = typeof branch === 'string' ? branch.trim() : ''
   if (branchName) {
     await assertBranchName(target.sourceDir, branchName)
@@ -479,7 +470,7 @@ async function commitExport({ target, repo, branch, log }) {
   const staged = await gitExec(target.sourceDir, ['add', '--', target.subdir])
   if (!staged.ok) gitFailure('暂存文件', staged)
 
-  const committed = await gitExec(target.sourceDir, ['commit', '-m', COMMIT_MESSAGE])
+  const committed = await gitExec(target.sourceDir, ['commit', '--only', '-m', COMMIT_MESSAGE, '--', target.subdir])
   if (!committed.ok) gitFailure('提交', committed)
 
   const head = await gitExec(target.sourceDir, ['rev-parse', 'HEAD'])

@@ -368,8 +368,8 @@ function GitExportDialog({ open, projectId, onClose, onDone }) {
           ? h(Notice, { tone: "warn", title: "分支已存在" }, `分支 ${branch} 已存在，请换一个分支名。`)
           : null,
         preview.repo.isGit && !preview.repo.clean
-          ? h(Notice, { tone: "warn", title: "仓库有目标目录以外的改动" },
-            "这些改动会阻止提交，请先提交或撤销它们。")
+          ? h(Notice, { tone: "info", title: "仓库有目标目录以外的改动" },
+            "提交时会自动剔除这些改动，仅提交目标子目录内的导出文件。")
           : null,
         (preview.warnings || []).map(item => h("p", { key: item, style: { color: "var(--zc-warn)" } }, item)))
       : null);
