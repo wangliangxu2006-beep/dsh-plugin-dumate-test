@@ -207,6 +207,62 @@ export async function createGiteeEnterpriseIssue({ config, title, body } = {}, f
   }
 }
 
+/** 将用例清单同步到 Gitee 企业版测试管理页面（不涉及 Git 分支）。 */
+export async function syncGiteeEnterpriseTestCases({ projectUrl, cases = [] } = {}, options = {}) {
+  const parsed = parseGiteeProjectUrl(projectUrl)
+  if (!parsed.valid) throw badInput(parsed.error, '请填写 Gitee 企业版测试用例页的完整网址。')
+  const token = textOf(options.token).trim() || textOf(await getSecret(REPO_SECRET_KEY)).trim()
+  if (!token) {
+    throw badInput(
+      '尚未配置 Gitee 企业版访问令牌。',
+      '请先在「设置 → 代码平台」中填写企业版 MCP 专属令牌（https://gitee.com/profile/mcp_gitee_ent_access_tokens）。',
+    )
+  }
+  const fetchImpl = typeof options.fetchImpl === 'function' ? options.fetchImpl : fetch
+  const apiBase = DEFAULT_API_BASE
+  const enterprise = await resolveEnterprise(apiBase, token, parsed.enterprisePath, 0, fetchImpl)
+  let count = 0
+  let failed = 0
+  const errors = []
+  let endpoint = `/${enterprise.id}/test_cases`
+  for (const item of Array.isArray(cases) ? cases : []) {
+    const stepsText = Array.isArray(item.steps) ? item.steps.map((s, i) => `${i + 1}. ${s}`).join('\n') : textOf(item.steps)
+    const expectedText = Array.isArray(item.expected) ? item.expected.join('\n') : textOf(item.expected)
+    const payload = {
+      program_id: parsed.programId,
+      project_id: parsed.programId,
+      title: textOf(item.title) || textOf(item.id) || '未命名用例',
+      precondition: textOf(item.precondition),
+      steps: stepsText,
+      expected_result: expectedText,
+      priority: textOf(item.priority) || 'P1',
+    }
+    try {
+      await giteeRequest(apiBase, endpoint, { method: 'POST', token, body: payload, fetchImpl })
+      count += 1
+    } catch (err) {
+      if (err?.status === 404 && endpoint === `/${enterprise.id}/test_cases`) {
+        endpoint = `/${enterprise.id}/programs/${parsed.programId}/test_cases`
+        try {
+          await giteeRequest(apiBase, endpoint, { method: 'POST', token, body: payload, fetchImpl })
+          count += 1
+          continue
+        } catch (retryErr) {
+          failed += 1
+          if (errors.length < 5) errors.push(`${item.id || ''}: ${describeError(retryErr)}`)
+          continue
+        }
+      }
+      failed += 1
+      if (errors.length < 5) errors.push(`${item.id || ''}: ${describeError(err)}`)
+    }
+  }
+  if (count === 0 && failed > 0) {
+    throw badInput(`同步用例到 Gitee 测试库失败：${errors[0] || '接口调用失败'}`, '请确认企业版令牌权限及目标测试页网址正确。')
+  }
+  return { ok: true, count, failed, targetUrl: parsed.cleanWebUrl, errors }
+}
+
 /** 读取并补齐 settings.repo 里给业务用的字段。 */
 function normalizeStoredRepo(raw) {
   const repo = isPlainObject(raw) ? raw : {}

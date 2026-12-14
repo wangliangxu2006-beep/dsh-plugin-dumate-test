@@ -270,32 +270,28 @@ function DefectDialog({ open, projectId, runId, caseId, onClose, onPushed }) {
 function GitExportDialog({ open, projectId, onClose, onDone }) {
   const [kinds, setKinds] = useState({ cases: true, report: false });
   const [subdir, setSubdir] = useState("tests/zhice");
-  const [commit, setCommit] = useState(false);
-  const [branch, setBranch] = useState("zhice/" + logDateStamp());
+  const [syncWeb, setSyncWeb] = useState(true);
+  const [targetUrl, setTargetUrl] = useState("");
   const [preview, setPreview] = useState(null);
   const [previewing, setPreviewing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   useEffect(() => {
     if (!open) return;
-    setKinds({ cases: true, report: false }); setSubdir("tests/zhice"); setCommit(false);
-    setBranch("zhice/" + logDateStamp()); setPreview(null); setError(null);
+    setKinds({ cases: true, report: false }); setSubdir("tests/zhice"); setSyncWeb(true);
+    setTargetUrl(""); setPreview(null); setError(null);
   }, [open]);
   const selectedKinds = () => Object.keys(kinds).filter(key => kinds[key]);
   const params = () => ({
-    projectId, kinds: selectedKinds(), subdir: subdir.trim(), commit,
-    branch: commit ? branch.trim() : "",
+    projectId, kinds: selectedKinds(), subdir: subdir.trim(), commit: false, branch: "",
+    targetUrl: syncWeb ? targetUrl.trim() : "",
   });
   const resetPreview = () => { setPreview(null); setError(null); };
   const runPreview = async () => {
     setPreviewing(true); setError(null);
-    try {
-      setPreview(await api("gitExport.preview", params()));
-    } catch (requestError) {
-      setError(requestError);
-    } finally {
-      setPreviewing(false);
-    }
+    try { setPreview(await api("gitExport.preview", params())); }
+    catch (requestError) { setError(requestError); }
+    finally { setPreviewing(false); }
   };
   const run = async () => {
     if (!preview) return;
@@ -304,10 +300,8 @@ function GitExportDialog({ open, projectId, onClose, onDone }) {
       const result = await api("gitExport.run", { ...params(), confirmToken: preview.confirmToken });
       const written = result && Array.isArray(result.written) ? result.written.length : 0;
       let message = `已写入 ${formatNumber(written)} 个文件`;
-      if (result && result.commit) {
-        message += `，已提交到分支 ${result.commit.branch}，提交号 ${String(result.commit.sha || "").slice(0, 12)}`;
-      } else {
-        message += "；没有提交到 Git，也没有推送到远端。";
+      if (result && result.synced) {
+        message += `，已同步 ${formatNumber(result.synced.count || 0)} 条用例到目标测试页`;
       }
       showToast(message, { tone: "ok" });
       if (typeof onDone === "function") onDone(result);
@@ -322,7 +316,7 @@ function GitExportDialog({ open, projectId, onClose, onDone }) {
     disabled: !preview || selectedKinds().length === 0,
     disabledReason: selectedKinds().length === 0 ? "请至少选择一种导出内容。" : "请先点「预览」确认写入内容。",
   });
-  return h(Dialog, { open: Boolean(open), title: "导出 / 提交 Git", onClose, width: 660, footer, zcId: "gitExport" },
+  return h(Dialog, { open: Boolean(open), title: "导出 / 推送测试用例", onClose, width: 660, footer, zcId: "gitExport" },
     h("div", { className: "zc-row" },
       h(Checkbox, {
         ariaLabel: "用例 CSV", checked: kinds.cases, zcId: "gitExport.kind.cases",
@@ -338,14 +332,15 @@ function GitExportDialog({ open, projectId, onClose, onDone }) {
         onChange: event => { setSubdir(event.target.value); resetPreview(); },
       })),
     h(Switch, {
-      ariaLabel: "同时提交到本地 Git", checked: commit, zcId: "gitExport.commit",
-      onChange: next => { setCommit(next); resetPreview(); },
-    }, "同时提交到本地 Git"),
-    commit
-      ? h(Field, { label: "新分支名", hint: "分支已存在时提交会失败。" },
+      ariaLabel: "推送到 Gitee 测试用例库", checked: syncWeb, zcId: "gitExport.commit",
+      onChange: next => { setSyncWeb(next); resetPreview(); },
+    }, "推送到 Gitee 测试用例库"),
+    syncWeb
+      ? h(Field, { label: "目标测试页网址", hint: "例如 https://e.gitee.com/企业名/projects/项目编号/tests/test_cases" },
         h(TextInput, {
-          ariaLabel: "新分支名", value: branch, zcId: "gitExport.branch",
-          onChange: event => { setBranch(event.target.value); resetPreview(); },
+          ariaLabel: "目标测试页网址", value: targetUrl, zcId: "gitExport.targetUrl",
+          placeholder: "https://e.gitee.com/my-testing-projects/projects/928806/tests/test_cases",
+          onChange: event => { setTargetUrl(event.target.value); resetPreview(); },
         }))
       : null,
     h("div", { className: "zc-row" },
@@ -354,23 +349,14 @@ function GitExportDialog({ open, projectId, onClose, onDone }) {
         disabled: previewing || selectedKinds().length === 0,
         disabledReason: "请至少选择一种导出内容。",
       }, previewing ? "预览中…" : "预览"),
-      h("span", { className: "zc-muted" }, "不会推送到远端。")),
+      h("span", { className: "zc-muted" }, syncWeb ? "填写测试页网址后将直接同步用例到对应测试库。" : "仅导出到本地目录。")),
     error ? h(ErrorBox, { error }) : null,
     preview
       ? h("div", { className: "zc-col" },
         h("p", null, `将在 ${preview.targetDir} 写入 ${formatNumber(preview.files.length)} 个文件：`),
         h("ul", { className: "zc-col" }, preview.files.map(file => h("li", { key: file.name },
           `${file.name} · ${file.description}`))),
-        h("p", { className: "zc-muted" }, preview.repo.isGit
-          ? `Git 仓库 · 当前分支 ${preview.repo.currentBranch || "未知"}`
-          : "源码目录不是 Git 仓库，勾选提交时会失败。"),
-        preview.repo.branchExists
-          ? h(Notice, { tone: "warn", title: "分支已存在" }, `分支 ${branch} 已存在，请换一个分支名。`)
-          : null,
-        preview.repo.isGit && !preview.repo.clean
-          ? h(Notice, { tone: "info", title: "仓库有目标目录以外的改动" },
-            "提交时会自动剔除这些改动，仅提交目标子目录内的导出文件。")
-          : null,
+        preview.targetUrl ? h("p", { className: "zc-muted" }, `同步目标：${preview.targetUrl}`) : null,
         (preview.warnings || []).map(item => h("p", { key: item, style: { color: "var(--zc-warn)" } }, item)))
       : null);
 }
